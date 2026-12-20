@@ -98,9 +98,10 @@ fun FilesScreen(nav: NavHostController) {
             when (val s = roots.state) {
                 is Load.Loading -> LoadingBox(); is Load.Err -> Column(Modifier.padding(16.dp)) { ErrorBanner(s.message, onRetry = { roots.reload() }) }
                 is Load.Ok -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { InfoBanner("Alleen expliciet geconfigureerde mappen zijn zichtbaar (config.toml → [files] roots).") }
+                    item { InfoBanner("Je thuismap en alle aangekoppelde schijven. Extra mappen voeg je toe in het serverprofiel. Rechten van je SSH-gebruiker blijven gelden.") }
                     if (s.value.isEmpty()) item { EmptyState(Icons.Rounded.FolderOff, "Geen mappen toegestaan", "Configureer [files] roots op de server.") }
-                    items(s.value, key = { it.name }) { r -> HubCard(onClick = { root = r; path = "" }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column { Text(r.name, style = MaterialTheme.typography.titleMedium); Text(r.path, style = MonoStyle) } } } }
+                    items(s.value, key = { it.name }) { r -> HubCard(onClick = { root = r; path = "" }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(if (r.percent >= 0) Icons.Rounded.Storage else Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(if (r.name == r.path) r.name else "${r.name}  (${r.path})", style = MaterialTheme.typography.titleMedium); if (r.info.isNotBlank()) Text(r.info, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (r.percent >= 0) LinearProgressIndicator(progress = { (r.percent / 100).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 6.dp).height(5.dp), color = if (r.percent >= 90) Palette.bad else if (r.percent >= 75) Palette.warn else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest) } } } }
                     snap.system?.disks?.let { d -> item { SectionHeader("Opslag op de server") }; items(d) { dk -> HubCard(contentPadding = PaddingValues(12.dp)) { Text("${dk.mount} · ${Fmt.bytes(dk.used)} / ${Fmt.bytes(dk.total)}"); LinearProgressIndicator(progress = { (dk.percent / 100).toFloat() }, Modifier.fillMaxWidth().padding(top = 6.dp)) } } }
                 }
             }

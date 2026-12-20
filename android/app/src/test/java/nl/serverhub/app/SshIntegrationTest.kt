@@ -34,7 +34,7 @@ class SshIntegrationTest {
         println("SERVICES: " + b.services().size)
         println("UPDATES: " + b.updates().count)
         println("DISCOVER: " + b.discover().apps.map { it.url })
-        val roots = b.fileRoots(); assertEquals("/home/$user", roots[0].path)
+        val roots = b.fileRoots(); assertEquals("/home/$user", roots[0].path); println("ROOTS: " + roots.map { it.name }); assertTrue("schijven moeten als map verschijnen", roots.any { it.name == "/" && it.percent >= 0 })
         assertTrue(b.list("Home", "docs").entries.any { it.name == "a.txt" })
         assertEquals("a.txt", b.search("Home", "", "a.tx").first().name)
         assertThrows(Exception::class.java) { runBlocking { b.list("Home", "../../etc") } }

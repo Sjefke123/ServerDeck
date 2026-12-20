@@ -207,7 +207,7 @@ class SshBackend(
             "running" -> BackupStatus("running", ts, 0.0, "Back-up bezig", true)
             "ok" -> BackupStatus("ok", ts, ts, "", true)
             "failed" -> BackupStatus("failed", ts, items.firstOrNull()?.mtime ?: 0.0, "Het back-upcommando eindigde met een foutcode.", true)
-            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Back-upbestanden gevonden; resultaat niet via Haven gestart.", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
+            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Back-upbestanden gevonden; resultaat niet via Aether gestart.", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
         }
         return BackupOverview(dir, items.map { BackupItem(it.name, it.size, it.mtime) }, status, profile.backupCommand.isNotBlank())
     }
@@ -226,9 +226,18 @@ class SshBackend(
     private suspend fun rootPath(name: String): String = fileRoots().firstOrNull { it.name == name }?.path ?: throw ApiException(403, "Map '$name' is niet toegestaan")
     private suspend fun resolve(root: String, rel: String): String = SshParsers.safeJoin(rootPath(root), rel) ?: throw ApiException(403, "Pad buiten de toegestane map")
 
+    private var rootsCache: Pair<Long, List<FileRoot>>? = null
+
+    /** Home + alle aangekoppelde schijven/mounts (automatisch) + door jou toegevoegde mappen. Gecachet (60 s). */
     override suspend fun fileRoots(): List<FileRoot> {
+        rootsCache?.takeIf { System.currentTimeMillis() - it.first < 60_000 }?.let { return it.second }
         val h = home()
-        return listOf(FileRoot("Home", h)) + profile.fileRoots.split(',', '\n').map { it.trim() }.filter { it.startsWith("/") && it != "/" }.distinct().map { FileRoot(it, it) }
+        val skip = listOf("/var/lib/docker", "/var/lib/containers", "/snap", "/run", "/sys", "/proc", "/boot/efi")
+        val mounts = SshParsers.dfAll(exec.run("df -P -B1 -T 2>/dev/null").out).filter { f -> skip.none { f.mount.startsWith(it) } }
+            .map { f -> FileRoot(f.mount, f.mount, "${f.type} · ${Fmt0.bytes(f.used)} van ${Fmt0.bytes(f.total)} (${f.percent.toInt()}%)", f.percent) }
+        val extra = profile.fileRoots.split(',', '\n').map { it.trim() }.filter { it.startsWith("/") && it != "/" }.distinct().map { FileRoot(it, it, "extra map") }
+        val list = (listOf(FileRoot("Home", h, "thuismap")) + mounts + extra).distinctBy { it.name }
+        return list.also { rootsCache = System.currentTimeMillis() to it }
     }
 
     override suspend fun list(root: String, path: String): FileListing {
@@ -279,3 +288,5 @@ class SshBackend(
         return ActionResult(true, "OK")
     }
 }
+
+private object Fmt0 { fun bytes(b: Long): String { val u = arrayOf("B", "KB", "MB", "GB", "TB"); var v = b.toDouble(); var i = 0; while (v >= 1024 && i < u.size - 1) { v /= 1024; i++ }; return "%.1f %s".format(v, u[i]) } }

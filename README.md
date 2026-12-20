@@ -1,6 +1,6 @@
-# Haven
+# Aether
 
-Eén Android-app voor je eigen Debian-server: inloggen met je (Tailscale-)adres + SSH-login en Haven scant zelf wat er draait.
+Eén Android-app voor je eigen Debian-server: inloggen met je (Tailscale-)adres + SSH-login en Aether scant zelf wat er draait.
 **Niets installeren op de server.**
 
 - **Home** met live status (CPU, RAM, opslag, netwerk, uptime, Docker), widgets per app/container, snelknoppen
@@ -11,7 +11,7 @@ Eén Android-app voor je eigen Debian-server: inloggen met je (Tailscale-)adres 
 - 9 thema's, biometrische vergrendeling, geheimen in de Android Keystore
 
 ## Aan de slag
-Download `output/Haven-<versie>-release.apk` → zie **[docs/INSTALLATIE.md](docs/INSTALLATIE.md)**.
+Download `output/Aether-<versie>-release.apk` → zie **[docs/INSTALLATIE.md](docs/INSTALLATIE.md)**.
 
 ## Documentatie
 - [Installeren en bouwen](docs/INSTALLATIE.md) · [Architectuur](docs/ARCHITECTUUR.md) · [Testrapport](docs/TESTRAPPORT.md) · [Versies](output/VERSIES.md)

@@ -47,7 +47,7 @@ data class ContainerInfo(
 
 @Serializable data class UpdatesInfo(val count: Int = 0, val packages: List<String> = emptyList(), @SerialName("checked_at") val checkedAt: Double = 0.0, val security: Int = 0)
 
-@Serializable data class FileRoot(val name: String, val path: String = "")
+@Serializable data class FileRoot(val name: String, val path: String = "", val info: String = "", val percent: Double = -1.0)
 @Serializable
 data class FileEntry(
     val name: String, val path: String, @SerialName("is_dir") val isDir: Boolean = false,

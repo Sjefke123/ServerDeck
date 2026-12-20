@@ -3,7 +3,7 @@ package nl.serverhub.app.serverapi
 import java.io.File
 
 /**
- * Alles wat Haven van de server nodig heeft. Twee implementaties:
+ * Alles wat Aether van de server nodig heeft. Twee implementaties:
  *  - [nl.serverhub.app.ssh.SshBackend]: agentloos via SSH (IP + gebruiker + wachtwoord/sleutel, niets te installeren)
  *  - [HubApi]: optionele server-API-service (server/ in deze repo)
  */

@@ -7,7 +7,7 @@ import nl.serverhub.app.storage.HubJson
 import nl.serverhub.app.storage.HubStore
 import nl.serverhub.app.security.SecretStore
 
-/** Volledige Haven-configuratie voor export/import. Geheimen alleen mee als de gebruiker een wachtwoord kiest. */
+/** Volledige Aether-configuratie voor export/import. Geheimen alleen mee als de gebruiker een wachtwoord kiest. */
 @Serializable
 data class ConfigSnapshot(
     val format: Int = 1,
@@ -36,7 +36,7 @@ object HubConfigBackup {
             require(passphrase != null && passphrase.isNotEmpty()) { "Deze back-up is versleuteld; voer het wachtwoord in." }
             ConfigBackupCodec.decrypt(t, passphrase)
         } else t
-        val snap = try { HubJson.decodeFromString(ConfigSnapshot.serializer(), json) } catch (e: Exception) { throw IllegalArgumentException("Geen geldige Haven-configuratie") }
+        val snap = try { HubJson.decodeFromString(ConfigSnapshot.serializer(), json) } catch (e: Exception) { throw IllegalArgumentException("Geen geldige Aether-configuratie") }
         require(snap.format <= 1) { "Back-up is gemaakt met een nieuwere versie van SERVER HUB" }
         return snap
     }
@@ -49,7 +49,7 @@ object HubConfigBackup {
         secrets = if (includeSecrets) secrets.keys().mapNotNull { k -> secrets.get(k)?.let { k to it } }.toMap() else emptyMap(),
     )
 
-    /** Herstelt de configuratie (vervangt lokale Haven-config; raakt de server nooit aan). */
+    /** Herstelt de configuratie (vervangt lokale Aether-config; raakt de server nooit aan). */
     suspend fun apply(snap: ConfigSnapshot, store: HubStore, secrets: SecretStore) {
         store.profiles.set(snap.profiles); store.apps.set(snap.apps); store.widgets.set(snap.widgets); store.notifRules.set(snap.notifRules)
         store.sshKeys.set(snap.sshKeys); store.knownHosts.set(snap.knownHosts)
