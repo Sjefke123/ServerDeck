@@ -65,7 +65,7 @@ fun BackupScreen(nav: NavHostController) {
                         KeyValueRow("Map", o.dir.ifBlank { "niet geconfigureerd" })
                         Spacer(Modifier.height(8.dp))
                         if (o.canRun) Button({ confirmRun = true }, enabled = o.status.state != "running") { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Back-up nu starten") }
-                        else Text("Starten is niet geconfigureerd: stel `backup.command` in /etc/serverhub/config.toml in om je bestaande back-upscript te koppelen. Aether verwijdert nooit back-ups.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text("Starten is niet geconfigureerd: stel `backup.command` in /etc/serverhub/config.toml in om je bestaande back-upscript te koppelen. ServerDeck verwijdert nooit back-ups.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     SectionHeader("Back-upgeschiedenis (${o.items.size})")
                     if (o.items.isEmpty()) Text(if (o.dir.isBlank()) "Geen back-upmap ingesteld (`backup.dir`)." else "Geen bestanden in ${o.dir}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -81,7 +81,7 @@ fun BackupScreen(nav: NavHostController) {
                 }
             }
 
-            SectionHeader("Aether-configuratie")
+            SectionHeader("ServerDeck-configuratie")
             HubCard {
                 Text("Exporteer profielen, apps, widgets en instellingen. Kies een wachtwoord om ook tokens/wachtwoorden/SSH-sleutels versleuteld mee te nemen.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
@@ -113,7 +113,7 @@ fun BackupScreen(nav: NavHostController) {
                     val txt = HubConfigBackup.encode(HubConfigBackup.collect(hub.store, hub.secrets, includeSecrets = pass.isNotEmpty()), pass.takeIf { it.isNotEmpty() }?.toCharArray())
                     exportAsk = false
                     ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Aether-configuratie").putExtra(android.content.Intent.EXTRA_TEXT, txt), "Mailen of delen"))
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "ServerDeck-configuratie").putExtra(android.content.Intent.EXTRA_TEXT, txt), "Mailen of delen"))
                 }
             }) { Text("Mailen") }
             TextButton({
@@ -141,7 +141,7 @@ fun BackupScreen(nav: NavHostController) {
         }) { Text("Controleren") } }, dismissButton = { TextButton({ importText = null }) { Text("Annuleren") } })
     }
     importConfirm?.let { snap ->
-        ConfirmDialog("Importeren en huidige configuratie vervangen?", "${snap.profiles.size} server(s), ${snap.apps.size} app(s), ${snap.secrets.size} geheim(en). Dit vervangt de huidige lokale Aether-configuratie.", "Importeren", true, {
+        ConfirmDialog("Importeren en huidige configuratie vervangen?", "${snap.profiles.size} server(s), ${snap.apps.size} app(s), ${snap.secrets.size} geheim(en). Dit vervangt de huidige lokale ServerDeck-configuratie.", "Importeren", true, {
             scope.launch { HubConfigBackup.apply(snap, hub.store, hub.secrets); hub.clients.invalidate(); msg = "Configuratie hersteld." }
         }, { importConfirm = null })
     }

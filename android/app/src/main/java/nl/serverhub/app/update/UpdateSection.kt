@@ -48,7 +48,7 @@ fun UpdateSection(settings: AppSettings, onSettings: ((AppSettings) -> AppSettin
                 busy = true; error = null; progress = 0.01f
                 try {
                     val f = Updater.download(ctx, hub.clients.plainHttp(), settings.updateRepo, settings.updateBranch, tok(), i) { progress = it }
-                    status = if (Updater.install(ctx, f)) "Download gecontroleerd. Bevestig de installatie in het systeemvenster." else "Geef Aether eerst toestemming om apps te installeren en druk daarna opnieuw op Downloaden."
+                    status = if (Updater.install(ctx, f)) "Download gecontroleerd. Bevestig de installatie in het systeemvenster." else "Geef ServerDeck eerst toestemming om apps te installeren en druk daarna opnieuw op Downloaden."
                 } catch (e: Exception) { error = e.message }
                 busy = false; progress = 0f
             } }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Downloaden en installeren (${i.versionName})") }

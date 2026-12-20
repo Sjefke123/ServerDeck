@@ -182,7 +182,7 @@ private fun SystemTab() {
                     if (u.checkedAt > 0) Text("Pakketlijst van ${Fmt.ago((u.checkedAt * 1000).toLong())} (apt-lijst van de server)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     u.packages.take(25).forEach { Text("• $it", style = MonoStyle) }
                     if (u.count > 25) Text("… en ${u.count - 25} meer", style = MaterialTheme.typography.labelSmall)
-                    Text("Installeren doe je bewust op de server (`apt upgrade`); Aether voert geen automatische upgrades uit.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Text("Installeren doe je bewust op de server (`apt upgrade`); ServerDeck voert geen automatische upgrades uit.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         HubCard {
@@ -298,7 +298,7 @@ private fun VersionsTab() {
                             Column(Modifier.weight(1f)) { Text(c.name, style = MaterialTheme.typography.titleMedium); Text("${c.image}:${c.tag}${if (c.imageAge.isNotBlank()) " · image ${c.imageAge}" else ""}", style = MonoStyle)
                                 TextButton({ upd = c.name }, contentPadding = PaddingValues(0.dp)) { Text("Bijwerken (pull + opnieuw starten)") }
                                 if (c.tag == "latest") Text("Tag 'latest': controleer zelf of er een nieuwere image is (docker pull).", style = MaterialTheme.typography.labelSmall, color = Palette.warn) } } } }
-                item { Text("Installeren van updates doe je bewust op de server; Aether voert geen upgrades uit. Nieuwere Docker-images kunnen zonder registry-toegang niet automatisch worden gedetecteerd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("Installeren van updates doe je bewust op de server; ServerDeck voert geen upgrades uit. Nieuwere Docker-images kunnen zonder registry-toegang niet automatisch worden gedetecteerd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -320,7 +320,7 @@ private fun HistoryTab() {
     val sel = pts.getOrNull(selIdx)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1, 6, 24).forEach { h -> PillChip("$h u", rangeH == h) { rangeH = h; pos = 1f } } } }
-        if (samples.isEmpty()) { item { EmptyState(Icons.Rounded.Timeline, "Nog geen geschiedenis", "Aether legt metingen vast zolang de app (of de achtergrondcontrole) draait. Kom straks terug.") }; return@LazyColumn }
+        if (samples.isEmpty()) { item { EmptyState(Icons.Rounded.Timeline, "Nog geen geschiedenis", "ServerDeck legt metingen vast zolang de app (of de achtergrondcontrole) draait. Kom straks terug.") }; return@LazyColumn }
         item {
             val up = HistoryMath.uptimePercent(samples)
             HubCard(accentBorder = true) {

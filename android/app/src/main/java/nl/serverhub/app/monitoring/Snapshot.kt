@@ -2,7 +2,7 @@ package nl.serverhub.app.monitoring
 
 import nl.serverhub.app.serverapi.*
 
-/** Eén momentopname van alles wat Aether bewaakt. Ontbrekende onderdelen zijn null (niet geconfigureerd / niet beschikbaar). */
+/** Eén momentopname van alles wat ServerDeck bewaakt. Ontbrekende onderdelen zijn null (niet geconfigureerd / niet beschikbaar). */
 data class Snapshot(
     val time: Long = 0,
     val serverReachable: Boolean = false,

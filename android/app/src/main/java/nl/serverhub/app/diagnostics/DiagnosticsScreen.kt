@@ -25,7 +25,7 @@ object Diagnostics {
         val p = hub.store.activeProfile()
         val snap = hub.monitor.snapshot.value
         val sb = StringBuilder()
-        sb.appendLine("Aether ${nl.serverhub.app.BuildConfig.VERSION_NAME} diagnostiek")
+        sb.appendLine("ServerDeck ${nl.serverhub.app.BuildConfig.VERSION_NAME} diagnostiek")
         sb.appendLine("Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
         sb.appendLine("Profiel: ${p?.name ?: "-"} (${p?.connectionType ?: "-"}) modus=${p?.backend ?: "-"}")
         sb.appendLine("Verbinding: ${hub.monitor.conn.value}  fout=${snap.error ?: "geen"}")

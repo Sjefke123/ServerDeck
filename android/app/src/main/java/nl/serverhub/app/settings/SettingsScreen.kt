@@ -107,7 +107,7 @@ fun SettingsScreen(nav: NavHostController) {
                 OutlinedButton({ confirm = "sessions" }, Modifier.fillMaxWidth()) { Text("Alle sessies (cookies, logins) wissen") }
                 OutlinedButton({ scope.launch { hub.store.browserHistory.set(emptyList()); msg = "Browsergeschiedenis gewist." } }, Modifier.fillMaxWidth()) { Text("Browsergeschiedenis wissen") }
                 OutlinedButton({ scope.launch { hub.store.notifHistory.set(emptyList()); hub.store.errorLog.set(emptyList()); hub.store.connHistory.set(emptyList()); msg = "Meldings-, fout- en verbindingsgeschiedenis gewist." } }, Modifier.fillMaxWidth()) { Text("Logs & meldingsgeschiedenis wissen") }
-                Text("Aether stuurt geen gegevens naar derden: geen analytics, geen cloud, alleen verbindingen naar jouw eigen server.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("ServerDeck stuurt geen gegevens naar derden: geen analytics, geen cloud, alleen verbindingen naar jouw eigen server.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             SectionHeader("Back-up & herstel")
@@ -118,11 +118,11 @@ fun SettingsScreen(nav: NavHostController) {
 
             SectionHeader("Gevaarlijk")
             HubCard {
-                OutlinedButton({ confirm = "reset" }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Alle Aether-gegevens op dit toestel wissen") }
+                OutlinedButton({ confirm = "reset" }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Alle ServerDeck-gegevens op dit toestel wissen") }
                 Text("Wist alleen lokale app-gegevens. Je server wordt niet gewijzigd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(24.dp))
-            Text("Aether ${nl.serverhub.app.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("ServerDeck ${nl.serverhub.app.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(24.dp))
         }
     }

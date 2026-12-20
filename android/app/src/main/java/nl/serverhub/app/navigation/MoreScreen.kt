@@ -23,7 +23,7 @@ fun MoreScreen(nav: NavHostController) {
     val entries = listOf(
         Entry(Routes.FILES, "Bestanden", "Bestandsbeheer op de server", Icons.Rounded.Folder),
         Entry(Routes.SSH, "SSH-terminal", "Meerdere sessies, hostkey-controle", Icons.Rounded.Terminal),
-        Entry(Routes.BACKUP, "Back-ups", "Server-back-ups & Aether-config", Icons.Rounded.Backup),
+        Entry(Routes.BACKUP, "Back-ups", "Server-back-ups & ServerDeck-config", Icons.Rounded.Backup),
         Entry(Routes.NOTIFICATIONS, "Notificaties", "${notifs.count { !it.read }} ongelezen · drempels & categorieën", Icons.Rounded.Notifications),
         Entry(Routes.AUDIT, "Auditlog", "Belangrijke serveracties", Icons.Rounded.History),
         Entry(Routes.SETTINGS, "Instellingen", "Thema, beveiliging, profielen, widgets", Icons.Rounded.Settings),

@@ -207,7 +207,7 @@ class SshBackend(
             "running" -> BackupStatus("running", ts, 0.0, "Back-up bezig", true)
             "ok" -> BackupStatus("ok", ts, ts, "", true)
             "failed" -> BackupStatus("failed", ts, items.firstOrNull()?.mtime ?: 0.0, "Het back-upcommando eindigde met een foutcode.", true)
-            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Back-upbestanden gevonden; resultaat niet via Aether gestart.", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
+            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Back-upbestanden gevonden; resultaat niet via ServerDeck gestart.", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
         }
         return BackupOverview(dir, items.map { BackupItem(it.name, it.size, it.mtime) }, status, profile.backupCommand.isNotBlank())
     }

@@ -1,7 +1,8 @@
-# Versies (app heette tot 1.2.0 "Haven"; bestanden van die versies behouden hun naam)
+# Versies (app heette Haven t/m 1.2.0 en Aether in 1.3.0–1.3.1; bestanden van die versies behouden hun naam)
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.3.2 | 7 | `ServerDeck-1.3.2-release.apk` | Nieuwe naam: **ServerDeck** (voorheen Haven/Aether). Nieuw app-icoon (gestapelde servers). Verder gelijk aan 1.3.1 |
 | 1.3.1 | 6 | `Aether-1.3.1-release.apk` | Bestanden: alle aangekoppelde schijven/mounts automatisch als map (met gebruiksbalk), snellere bestandsacties |
 | 1.3.0 | 5 | `Aether-1.3.0-release.apk` | Nieuwe naam: **Aether** (voorheen Haven). Verder gelijk aan 1.2.0 |
 | 1.2.0 | 4 | `Haven-1.2.0-release.apk` | Terminal-fix (leeg scherm: resize op achtergrondthread, thread-veilige weergave, prompt afdwingen), Server updaten (apt) en containers bijwerken (compose pull/up), app-update-melding op Home, fotogalerij in Bestanden (miniaturen, volledig scherm, zoom), kaarten met verloop/gloed |

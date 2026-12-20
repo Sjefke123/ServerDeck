@@ -69,7 +69,7 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
         val txt = r.contents ?: return@rememberLauncherForActivityResult
         val p = ProfileUtil.parsePairing(txt)
-        if (p == null) { error = "Deze QR-code is geen Aether-koppelcode."; return@rememberLauncherForActivityResult }
+        if (p == null) { error = "Deze QR-code is geen ServerDeck-koppelcode."; return@rememberLauncherForActivityResult }
         name = name.ifBlank { p.name }; ProfileUtil.splitApiUrl(p.url).let { host = it.first; port = it.second; https = it.third }; token = p.token; pin = p.pin ?: pin; error = null; test = TestState.Idle
     }
 

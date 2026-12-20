@@ -33,7 +33,7 @@ fun WelcomeScreen(nav: NavHostController) {
     val s by hub.store.settings.flow.collectAsState(initial = AppSettings())
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
         Spacer(Modifier.height(24.dp))
-        Text("Aether", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+        Text("ServerDeck", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
         Text("Je server, veilig binnen handbereik.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(28.dp))
         Text("Kies je stijl", style = MaterialTheme.typography.titleLarge)

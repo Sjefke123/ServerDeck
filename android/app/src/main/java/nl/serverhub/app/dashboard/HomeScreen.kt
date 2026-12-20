@@ -54,7 +54,7 @@ fun HomeScreen(nav: NavHostController) {
             item {
                 Row(Modifier.statusBarsPadding().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${greeting()} · Aether", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("${greeting()} · ServerDeck", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Box {
                             Row(Modifier.clickableNoRipple { profileMenu = true }, verticalAlignment = Alignment.CenterVertically) {
                                 Text(profile?.name ?: "Geen server", style = MaterialTheme.typography.headlineMedium)
@@ -71,7 +71,7 @@ fun HomeScreen(nav: NavHostController) {
                     IconButton({ edit = !edit }) { Icon(if (edit) Icons.Rounded.Check else Icons.Rounded.Tune, "Dashboard aanpassen") }
                 }
             }
-            hub.availableUpdate?.let { u -> item { HubCard(accentBorder = true, onClick = { nav.navigate(Routes.SETTINGS) }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text("Nieuwe Aether-versie ${u.versionName}", style = MaterialTheme.typography.titleMedium); Text("Tik om te updaten", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Icon(Icons.Rounded.ChevronRight, null) } } } }
+            hub.availableUpdate?.let { u -> item { HubCard(accentBorder = true, onClick = { nav.navigate(Routes.SETTINGS) }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text("Nieuwe ServerDeck-versie ${u.versionName}", style = MaterialTheme.typography.titleMedium); Text("Tik om te updaten", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Icon(Icons.Rounded.ChevronRight, null) } } } }
             if (profile == null) { item { EmptyState(Icons.Rounded.Dns, "Nog geen server", "Voeg je Debian-server toe met de verbindingswizard.", "Server toevoegen") { nav.navigate(Routes.WIZARD) } } ; return@LazyColumn }
 
             item { StatusCard(conn, snap, profile!!) { scope.launch { hub.monitor.refreshNow() } } }
