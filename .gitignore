@@ -1,1 +1,4 @@
 keys/
+.kotlin/
+*.log
+output/*-debug.apk
