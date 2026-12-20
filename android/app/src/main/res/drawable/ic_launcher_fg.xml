@@ -1,6 +1,29 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#00FF88" android:strokeWidth="4" android:strokeLineJoin="round" android:fillColor="#1800FF88"
-        android:pathData="M54,27L77.4,40.5L77.4,67.5L54,81L30.6,67.5L30.6,40.5Z" />
-    <path android:strokeColor="#00FF88" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M45,41L45,67M63,41L63,67M45,54L63,54" />
-    <path android:fillColor="#00FF88" android:pathData="M54,19.5a2.5,2.5 0,1 0,0.01 0z" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- zachte gloed achter de stapel -->
+    <path android:pathData="M54,54m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="30">
+                <item android:offset="0" android:color="#3300FF88" />
+                <item android:offset="1" android:color="#0000FF88" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- drie server-eenheden, oplopend feller: de "deck" -->
+    <path android:pathData="M36,30h36a5,5 0,0 1,5 5v8a5,5 0,0 1,-5 5h-36a5,5 0,0 1,-5 -5v-8a5,5 0,0 1,5 -5z" android:fillColor="#2200FF88" android:strokeColor="#9900FF88" android:strokeWidth="1.6" />
+    <path android:pathData="M36,50h36a5,5 0,0 1,5 5v8a5,5 0,0 1,-5 5h-36a5,5 0,0 1,-5 -5v-8a5,5 0,0 1,5 -5z" android:fillColor="#3300FF88" android:strokeColor="#CC00FF88" android:strokeWidth="1.6" />
+    <path android:pathData="M36,70h36a5,5 0,0 1,5 5v8a5,5 0,0 1,-5 5h-36a5,5 0,0 1,-5 -5v-8a5,5 0,0 1,5 -5z" android:strokeColor="#FF00FF88" android:strokeWidth="1.8">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="31" android:startY="70" android:endX="77" android:endY="88">
+                <item android:offset="0" android:color="#9900FF88" />
+                <item android:offset="1" android:color="#FF00D470" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- status-ledjes -->
+    <path android:pathData="M39,39m-2.4,0a2.4,2.4 0,1 1,4.8 0a2.4,2.4 0,1 1,-4.8 0" android:fillColor="#FF00FF88" />
+    <path android:pathData="M39,59m-2.4,0a2.4,2.4 0,1 1,4.8 0a2.4,2.4 0,1 1,-4.8 0" android:fillColor="#FF00FF88" />
+    <path android:pathData="M39,79m-2.4,0a2.4,2.4 0,1 1,4.8 0a2.4,2.4 0,1 1,-4.8 0" android:fillColor="#FFFFFFFF" />
+    <!-- sleuven -->
+    <path android:pathData="M52,39h16M52,59h16M52,79h16" android:strokeColor="#CC00FF88" android:strokeWidth="2.2" android:strokeLineCap="round" />
 </vector>
