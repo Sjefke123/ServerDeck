@@ -20,7 +20,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
-/** Client voor de SERVER HUB API (server/ in deze repo). Alle aanroepen zijn suspend en gooien [ApiException]. */
+/** Client voor de server-API (server/ in deze repo). Alle aanroepen zijn suspend en gooien [ApiException]. */
 class HubApi(baseUrl: String, private val token: String, val http: OkHttpClient, private val json: Json = HubJson) : HubBackend {
     val base: String = baseUrl.trimEnd('/')
     private val JSON = "application/json".toMediaType()
@@ -36,7 +36,7 @@ class HubApi(baseUrl: String, private val token: String, val http: OkHttpClient,
             }
         } catch (e: ApiException) { throw e }
         catch (e: UnknownHostException) { throw ApiException(-1, "Host niet gevonden (${e.message}). Controleer het serveradres.") }
-        catch (e: ConnectException) { throw ApiException(-1, "Verbinding geweigerd of server onbereikbaar. Draait de SERVER HUB API en klopt de poort?") }
+        catch (e: ConnectException) { throw ApiException(-1, "Verbinding geweigerd of server onbereikbaar. Draait de server-API en klopt de poort?") }
         catch (e: SocketTimeoutException) { throw ApiException(-1, "Time-out: de server reageert niet (firewall/VPN/Tailscale actief?).") }
         catch (e: SSLException) { throw ApiException(-1, "TLS-fout: ${e.message}. Certificaat niet vertrouwd; controleer HTTPS of keur de vingerafdruk goed.") }
         catch (e: IOException) { throw ApiException(-1, "Netwerkfout: ${e.message}") }

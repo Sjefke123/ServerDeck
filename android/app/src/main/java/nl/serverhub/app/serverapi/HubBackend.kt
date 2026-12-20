@@ -3,9 +3,9 @@ package nl.serverhub.app.serverapi
 import java.io.File
 
 /**
- * Alles wat SERVER HUB van de server nodig heeft. Twee implementaties:
+ * Alles wat Haven van de server nodig heeft. Twee implementaties:
  *  - [nl.serverhub.app.ssh.SshBackend]: agentloos via SSH (IP + gebruiker + wachtwoord/sleutel, niets te installeren)
- *  - [HubApi]: optionele SERVER HUB API-service (server/ in deze repo)
+ *  - [HubApi]: optionele server-API-service (server/ in deze repo)
  */
 interface HubBackend {
     suspend fun system(): SystemInfo
@@ -34,5 +34,8 @@ interface HubBackend {
     suspend fun copy(root: String, path: String, destDir: String): ActionResult
     suspend fun move(root: String, path: String, destDir: String): ActionResult
     suspend fun download(root: String, path: String, out: File): Long
+    suspend fun storage(): StorageInfo = throw ApiException(501, "Niet ondersteund in deze modus")
+    suspend fun dirUsage(path: String): List<DirUsage> = throw ApiException(501, "Niet ondersteund in deze modus")
+    suspend fun versions(): VersionsInfo = throw ApiException(501, "Niet ondersteund in deze modus")
     suspend fun upload(root: String, dir: String, fileName: String, file: File): ActionResult
 }

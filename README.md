@@ -1,11 +1,11 @@
-# SERVER HUB (Android)
+# Haven (Android)
 
 Eén Android-app voor je Debian-server: inloggen met **IP + gebruikersnaam + wachtwoord** (SSH). De app scant de server zelf
 (systeem, Docker-containers, services, poorten/apps) — **er wordt niets op de server geïnstalleerd of gewijzigd**.
 
 ## Installeren
-1. Zet `output/ServerHub-1.0.0-release.apk` op je telefoon en open hem (sta "installeren uit onbekende bronnen" toe).
-2. Open SERVER HUB → wizard → vul IP, SSH-poort, gebruiker en wachtwoord in → **Inloggen en server scannen**.
+1. Zet `output/Haven-1.1.0-release.apk` op je telefoon en open hem (sta "installeren uit onbekende bronnen" toe).
+2. Open Haven → wizard → vul IP, SSH-poort, gebruiker en wachtwoord in → **Inloggen en server scannen**.
 3. Controleer bij de eerste keer de getoonde SSH-vingerafdruk (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` op de server) en vertrouw.
 4. Apps → **Ontdekken** voegt Docker-apps (gepubliceerde poorten) en luisterende poorten toe. AMP/Immich/n8n stel je in het serverprofiel in.
 
@@ -31,7 +31,7 @@ Bewaar die sleutel: updates moeten met dezelfde sleutel getekend zijn.
 ## Beperkingen (eerlijk)
 - De app is **niet getest op een echt toestel of echte server** (zie TESTRAPPORT.md). Er is hier geen emulator/KVM en geen toegang tot jouw server.
 - Terminal: regelgebaseerd (kleuren, Ctrl-toetsen); geen volledig-scherm-programma's zoals vim/htop.
-- Immich-camerarol-back-up op de achtergrond kan alleen de officiële Immich-app. SERVER HUB opent Immich-web (uploaden via bestandskiezer werkt).
+- Immich-camerarol-back-up op de achtergrond kan alleen de officiële Immich-app. Haven opent Immich-web (uploaden via bestandskiezer werkt).
 - n8n's publieke API kan geen workflow "runnen"; wel (de)activeren en mislukte uitvoeringen opnieuw proberen.
 - Server-back-up **herstellen** gebeurt bewust niet vanuit de app.
 - De `Backend.API`-code (`HubApi`) is een overblijfsel van een eerder plan met een eigen serverservice; er is geen serverkant meer en de UI biedt het niet aan.

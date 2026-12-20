@@ -59,13 +59,6 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
     var sshHost by remember { mutableStateOf(existing?.sshHost ?: "") }
     var sshPort by remember { mutableStateOf((existing?.sshPort ?: 22).toString()) }
     var sshUser by remember { mutableStateOf(existing?.sshUser ?: "") }
-    var ampUrl by remember { mutableStateOf(existing?.ampUrl ?: "") }
-    var ampUser by remember { mutableStateOf(existing?.ampUser ?: "") }
-    var ampPw by remember { mutableStateOf("") }
-    var immichUrl by remember { mutableStateOf(existing?.immichUrl ?: "") }
-    var immichKey by remember { mutableStateOf("") }
-    var n8nUrl by remember { mutableStateOf(existing?.n8nUrl ?: "") }
-    var n8nKey by remember { mutableStateOf("") }
     var test by remember { mutableStateOf<TestState>(TestState.Idle) }
     var fingerprintOffer by remember { mutableStateOf<String?>(null) }
     var sshFingerprint by remember { mutableStateOf<nl.serverhub.app.ssh.SshState.UnknownHost?>(null) }
@@ -76,7 +69,7 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
         val txt = r.contents ?: return@rememberLauncherForActivityResult
         val p = ProfileUtil.parsePairing(txt)
-        if (p == null) { error = "Deze QR-code is geen SERVER HUB-koppelcode."; return@rememberLauncherForActivityResult }
+        if (p == null) { error = "Deze QR-code is geen Haven-koppelcode."; return@rememberLauncherForActivityResult }
         name = name.ifBlank { p.name }; ProfileUtil.splitApiUrl(p.url).let { host = it.first; port = it.second; https = it.third }; token = p.token; pin = p.pin ?: pin; error = null; test = TestState.Idle
     }
 
@@ -118,7 +111,7 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
             test = try {
                 val h = api.health()
                 val s = api.system()
-                TestState.Ok("Verbonden met ${s.hostname.ifBlank { "server" }} (SERVER HUB API ${h.version}). ${s.os}")
+                TestState.Ok("Verbonden met ${s.hostname.ifBlank { "server" }} (server-API ${h.version}). ${s.os}")
             } catch (e: ApiException) {
                 val tls = e.message?.startsWith("TLS-fout") == true
                 TestState.Fail(e.message ?: "Onbekende fout", tls)
@@ -188,16 +181,6 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
                 HubTextField(fileRoots, { fileRoots = it }, "Extra mappen voor bestandsbeheer", placeholder = "/srv/data, /mnt/media", supporting = "Standaard alleen je thuismap. Komma-gescheiden absolute paden.")
                 HubTextField(backupDir, { backupDir = it }, "Back-upmap (om te bekijken)", placeholder = "/mnt/backups")
                 HubTextField(backupCmd, { backupCmd = it }, "Back-upopdracht (optioneel)", placeholder = "pad naar je eigen back-upscript", supporting = "Wordt alleen uitgevoerd als jij op 'Back-up starten' drukt.")
-                SectionHeader("AMP")
-                HubTextField(ampUrl, { ampUrl = it }, "AMP-URL", placeholder = "http://host:poort (zoals je AMP al gebruikt)", keyboard = KeyboardType.Uri)
-                HubTextField(ampUser, { ampUser = it }, "AMP-gebruiker (aanbevolen: aparte gebruiker met beperkte rechten)")
-                HubTextField(ampPw, { ampPw = it }, "AMP-wachtwoord", password = true, supporting = if (existing != null) "Leeg = behouden" else null)
-                SectionHeader("Immich")
-                HubTextField(immichUrl, { immichUrl = it }, "Immich-URL", keyboard = KeyboardType.Uri)
-                HubTextField(immichKey, { immichKey = it }, "Immich API-sleutel (Account → API-sleutels)", password = true, supporting = if (existing != null) "Leeg = behouden" else null)
-                SectionHeader("n8n")
-                HubTextField(n8nUrl, { n8nUrl = it }, "n8n-URL", keyboard = KeyboardType.Uri)
-                HubTextField(n8nKey, { n8nKey = it }, "n8n API-sleutel (Settings → n8n API)", password = true, supporting = if (existing != null) "Leeg = behouden" else null)
             }
             error?.let { ErrorBanner(it) }
             val ok = test is TestState.Ok
@@ -213,12 +196,9 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
                         val p = (existing ?: ServerProfile(name = name)).copy(
                             name = name.trim(), backend = backend, sshKeyId = sshKeyId, fileRoots = fileRoots.trim(), backupDir = backupDir.trim(), backupCommand = backupCmd.trim(), apiUrl = if (backend == Backend.API) (url ?: "") else "", connectionType = type, homeUrl = homeUrl.trim(), pinnedCertSha256 = pin,
                             sshHost = sshHost.trim(), sshPort = sshPort.toIntOrNull() ?: 22, sshUser = sshUser.trim(),
-                            ampUrl = ampUrl.trim(), ampUser = ampUser.trim(), immichUrl = immichUrl.trim(), n8nUrl = n8nUrl.trim())
+                            )
                         if (sshPw.isNotEmpty()) hub.secrets.put(SecretStore.sshPassword(p.id), sshPw)
                         if (token.isNotBlank()) hub.secrets.put(SecretStore.hubToken(p.id), token.trim())
-                        if (ampPw.isNotEmpty()) hub.secrets.put(SecretStore.ampPassword(p.id), ampPw)
-                        if (immichKey.isNotEmpty()) hub.secrets.put(SecretStore.immichKey(p.id), immichKey.trim())
-                        if (n8nKey.isNotEmpty()) hub.secrets.put(SecretStore.n8nKey(p.id), n8nKey.trim())
                         hub.store.profiles.update { l -> if (l.any { it.id == p.id }) l.map { if (it.id == p.id) p else it } else l + p }
                         hub.store.settings.update { it.copy(activeProfileId = if (it.activeProfileId.isBlank() || existing == null) p.id else it.activeProfileId, onboardingDone = true) }
                         hub.clients.invalidate()

@@ -56,27 +56,6 @@ object AlertEvaluator {
             state[key] = if (failed) "failed" else "ok"
         }
 
-        // AMP / Minecraft
-        if (snap.amp != null) {
-            if (prev["amp"] == "down") emit(NotifCategory.AMP, "AMP weer bereikbaar", "AMP antwoordt weer.")
-            state["amp"] = "up"
-            snap.amp.filter { it.isMinecraft }.forEach { i ->
-                val key = "mc:${i.name}"
-                if (!i.running && prev[key] == "running") emit(NotifCategory.MINECRAFT, "Minecraft offline", "${i.friendlyName} is gestopt.")
-                state[key] = if (i.running) "running" else "stopped"
-            }
-        } else if (snap.ampError != null) {
-            if (prev["amp"] != "down") emit(NotifCategory.AMP, "AMP niet bereikbaar", snap.ampError)
-            state["amp"] = "down"
-        }
-
-        // Immich
-        snap.immich?.let { im ->
-            if (!im.reachable && prev["immich"] != "down") emit(NotifCategory.IMMICH, "Immich niet bereikbaar", "De Immich-server antwoordt niet.")
-            if (im.reachable && prev["immich"] == "down") emit(NotifCategory.IMMICH, "Immich weer bereikbaar", "Immich antwoordt weer.")
-            state["immich"] = if (im.reachable) "up" else "down"
-        }
-
         // Apps met monitoring aan
         snap.appHealth.forEach { (id, up) ->
             val key = "app:$id"

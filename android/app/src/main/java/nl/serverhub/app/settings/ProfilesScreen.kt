@@ -57,9 +57,9 @@ fun ProfilesScreen(nav: NavHostController) {
         }
     }
     delete?.let { p ->
-        ConfirmDialog("Profiel verwijderen?", "\"${p.name}\", de bijbehorende apps in de catalogus en opgeslagen geheimen worden uit SERVER HUB verwijderd. De server zelf wordt niet aangeraakt.", "Verwijderen", true, {
+        ConfirmDialog("Profiel verwijderen?", "\"${p.name}\", de bijbehorende apps in de catalogus en opgeslagen geheimen worden uit Haven verwijderd. De server zelf wordt niet aangeraakt.", "Verwijderen", true, {
             scope.launch {
-                hub.secrets.remove(SecretStore.hubToken(p.id)); hub.secrets.remove(SecretStore.ampPassword(p.id)); hub.secrets.remove(SecretStore.immichKey(p.id)); hub.secrets.remove(SecretStore.n8nKey(p.id)); hub.secrets.remove(SecretStore.sshPassword(p.id))
+                hub.secrets.remove(SecretStore.hubToken(p.id)); hub.secrets.remove(SecretStore.sshPassword(p.id))
                 hub.store.profiles.update { l -> l.filter { it.id != p.id } }; hub.store.apps.update { l -> l.filter { it.profileId != p.id } }
                 hub.store.settings.update { s -> if (s.activeProfileId == p.id) s.copy(activeProfileId = "") else s }
                 hub.clients.invalidate()

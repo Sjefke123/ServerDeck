@@ -44,7 +44,9 @@ object AutoDiscovery {
             AppCatalog.fromDiscovered(d.copy(url = p.url, name = if (generic) (p.title ?: d.name) else d.name), profile.id)
         }
         var added = 0
-        hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, entries); added = n; m }
+        var newOnes = emptyList<AppEntry>()
+        hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, entries); added = n; newOnes = m.filter { a -> cur.none { it.id == a.id } }; m }
+        if (newOnes.isNotEmpty()) hub.store.widgets.update { w -> var o = (w.maxOfOrNull { it.order } ?: 0); w + newOnes.map { WidgetConfig(WidgetType.APP, true, ++o, false, appId = it.id) } }
         hub.store.log("INFO", "discovery", "${found.size} gevonden, ${probed.size} websites, $added nieuw")
         return added
     }

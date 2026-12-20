@@ -42,7 +42,6 @@ fun AppEditScreen(nav: NavHostController, id: String) {
     var basicPw by remember(existing) { mutableStateOf("") }
     var monitoring by remember(existing) { mutableStateOf(existing?.monitoring ?: true) }
     var favorite by remember(existing) { mutableStateOf(existing?.favorite ?: false) }
-    var integration by remember(existing) { mutableStateOf(existing?.integration ?: Integration.NONE) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -64,7 +63,6 @@ fun AppEditScreen(nav: NavHostController, id: String) {
             }
             Dropdown("Categorie", category.label, AppCategory.values().map { it.label }) { category = AppCategory.values()[it] }
             Dropdown("Openen in", mode.label, BrowserMode.values().map { it.label }) { mode = BrowserMode.values()[it] }
-            Dropdown("Integratie", integration.label, Integration.values().map { it.label }) { integration = Integration.values()[it] }
             HubTextField(health, { health = it }, "Health-check pad", placeholder = "/api/server/ping", supporting = "Leeg = alleen de root-URL controleren. Elke respons < 500 telt als bereikbaar.")
             Dropdown("Authenticatie", auth.label, AppAuthMode.values().map { it.label }) { auth = AppAuthMode.values()[it] }
             if (auth == AppAuthMode.BASIC) {
@@ -85,7 +83,7 @@ fun AppEditScreen(nav: NavHostController, id: String) {
                     else -> scope.launch {
                         val entry = (existing ?: AppEntry(profileId = profile!!.id, name = name, url = url, order = (all.maxOfOrNull { it.order } ?: 0) + 1)).copy(
                             name = name.trim(), url = url.trim(), port = port.toIntOrNull(), description = desc.trim(), icon = icon, category = category, browserMode = mode,
-                            healthPath = health.trim(), authMode = auth, basicUser = basicUser.trim(), monitoring = monitoring, favorite = favorite, integration = integration)
+                            healthPath = health.trim(), authMode = auth, basicUser = basicUser.trim(), monitoring = monitoring, favorite = favorite)
                         hub.store.apps.update { l -> if (l.any { it.id == entry.id }) l.map { if (it.id == entry.id) entry else it } else l + entry }
                         if (auth == AppAuthMode.BASIC && basicPw.isNotEmpty()) hub.secrets.put(SecretStore.appBasicPassword(entry.id), basicPw)
                         if (auth != AppAuthMode.BASIC) hub.secrets.remove(SecretStore.appBasicPassword(entry.id))

@@ -21,8 +21,8 @@ android {
         applicationId = "nl.serverhub.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -52,7 +52,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST") }
+    packaging { resources.excludes += setOf("META-INF/versions/**", "META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST") }
     testOptions { unitTests { isIncludeAndroidResources = true; isReturnDefaultValues = true } }
     lint { abortOnError = false }
 }
@@ -79,6 +79,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.mwiede:jsch:0.2.20")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -87,4 +88,10 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// geef SSH-integratietest-variabelen door aan de test-JVM
+tasks.withType<Test>().configureEach {
+    listOf("SSHTEST_PORT", "SSHTEST_USER", "SSHTEST_PASS").forEach { k -> System.getenv(k)?.let { environment(k, it) } }
+    testLogging { showStandardStreams = true }
 }

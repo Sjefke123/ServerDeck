@@ -137,6 +137,13 @@ echo '###end'
         port to (Regex("users:\\(\\(\"([^\"]+)\"").find(l)?.groupValues?.get(1) ?: "")
     }.distinct().toList()
 
+    /** /proc/net/tcp(6): luisterende poorten (state 0A) zonder `ss` nodig te hebben. Poorten op loopback worden overgeslagen. */
+    fun procListening(text: String): List<Int> = text.lineSequence().mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 4 || f[3] != "0A") return@mapNotNull null
+        val local = f[1]; val addr = local.substringBefore(':'); val port = local.substringAfter(':').toIntOrNull(16) ?: return@mapNotNull null
+        if (addr == "0100007F" || addr == "00000000000000000000000001000000") null else port
+    }.distinct().toList()
+
     data class AptResult(val packages: List<String>, val security: Int)
     fun apt(text: String): AptResult {
         val p = text.lineSequence().filter { it.contains('/') && !it.startsWith("Listing") && !it.startsWith("WARNING") }.toList()
@@ -148,6 +155,58 @@ echo '###end'
         val f = l.trim().split(Regex("\\s+"), limit = 7); if (f.size < 7 || !f[0].startsWith("-")) null
         else BackupItem(f[6], f[4].toLongOrNull() ?: 0, f[5].toDoubleOrNull() ?: 0.0)
     }.toList()
+
+    /** `lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINT,ROTA` → platte lijst met inspringdiepte. */
+    fun lsblk(json: String): List<BlockDevice> {
+        val root = runCatching { HubJson.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptyList()
+        val out = ArrayList<BlockDevice>()
+        fun s(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        fun walk(arr: JsonArray?, depth: Int) {
+            arr?.forEach { e ->
+                val o = e as? JsonObject ?: return@forEach
+                val mounts = ((o["mountpoints"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: listOf(s(o, "mountpoint"))).filter { it.isNotBlank() }
+                val type = s(o, "type")
+                if (type != "loop") out += BlockDevice(s(o, "name"), depth, s(o, "size").toLongOrNull() ?: 0, type, s(o, "model").trim(), s(o, "fstype"), mounts.joinToString(", "), (o["rota"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull == "1") })
+                walk(o["children"] as? JsonArray, depth + 1)
+            }
+        }
+        walk(root["blockdevices"] as? JsonArray, 0)
+        return out
+    }
+
+    private val PSEUDO = setOf("tmpfs", "devtmpfs", "overlay", "squashfs", "efivarfs", "proc", "sysfs", "cgroup2", "devpts", "ramfs", "fuse.lxcfs", "nsfs")
+    /** `df -P -B1 -T`: alle echte bestandssystemen (ook nfs/zfs/btrfs/cifs), zonder pseudo-systemen, gededupliceerd. */
+    fun dfAll(text: String): List<FsEntry> = text.lineSequence().drop(1).mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 7 || f[1] in PSEUDO) return@mapNotNull null
+        val total = f[2].toLongOrNull() ?: return@mapNotNull null; val used = f[3].toLongOrNull() ?: return@mapNotNull null
+        if (total <= 0) return@mapNotNull null
+        FsEntry(f[0], f[1], f.drop(6).joinToString(" "), total, used, used * 100.0 / total)
+    }.groupBy { it.device + it.total }.map { (_, v) -> v.minBy { it.mount.length } }.sortedBy { it.mount }.toList()
+
+    /** `docker system df --format '{{json .}}'` */
+    fun dockerDf(text: String): List<DockerUsage> = text.lineSequence().mapNotNull { l ->
+        val o = runCatching { HubJson.parseToJsonElement(l.trim()) as? JsonObject }.getOrNull() ?: return@mapNotNull null
+        fun g(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        DockerUsage(g("Type"), g("TotalCount"), g("Size"), g("Reclaimable"))
+    }.toList()
+
+    /** `du -x -B1 --max-depth=1 PATH` → grootste eerst; de map zelf (laatste regel) wordt weggelaten. */
+    fun du(text: String, self: String): List<DirUsage> = text.lineSequence().mapNotNull { l ->
+        val t = l.split('\t', limit = 2); if (t.size < 2) return@mapNotNull null
+        val sz = t[0].trim().toLongOrNull() ?: return@mapNotNull null; if (t[1].trimEnd('/') == self.trimEnd('/')) null else DirUsage(t[1], sz)
+    }.sortedByDescending { it.size }.toList()
+
+    /** `apt list --upgradable`: naam, nieuwe en huidige versie. */
+    fun aptDetailed(text: String): List<PkgUpgrade> = text.lineSequence().filter { it.contains('/') && it.contains("upgradable from") }.map { l ->
+        val name = l.substringBefore('/'); val rest = l.substringAfter(' ')
+        PkgUpgrade(name, l.substringAfter("upgradable from: ").trimEnd(']', ' '), rest.substringBefore(' '), l.contains("-security"))
+    }.toList()
+
+    /** "nginx:1.25" -> (nginx, 1.25); zonder tag -> latest; registry met poort blijft heel. */
+    fun splitImage(image: String): Pair<String, String> {
+        val noDigest = image.substringBefore('@'); val i = noDigest.lastIndexOf(':')
+        return if (i > 0 && !noDigest.substring(i).contains('/')) noDigest.substring(0, i) to noDigest.substring(i + 1) else noDigest to "latest"
+    }
 
     /** Veilig quoten voor een POSIX-shell. */
     fun shq(s: String): String = "'" + s.replace("'", "'\\''") + "'"

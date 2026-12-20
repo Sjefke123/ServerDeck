@@ -28,10 +28,9 @@ object AppCatalog {
     /** Vertaalt een door de server ontdekte app naar een catalogus-item. Raadt geen poorten: gebruikt alleen wat de server rapporteert. */
     fun fromDiscovered(d: DiscoveredApp, profileId: String): AppEntry {
         val cat = runCatching { AppCategory.valueOf(d.category) }.getOrDefault(AppCategory.OTHER)
-        val integ = runCatching { Integration.valueOf(d.integration) }.getOrDefault(Integration.NONE)
         return AppEntry(
             profileId = profileId, name = d.name, url = d.url, port = d.port, description = d.description.ifBlank { d.image },
-            category = cat, integration = integ, source = d.source, icon = iconFor(cat),
+            category = cat, source = d.source, icon = iconFor(cat),
         )
     }
 

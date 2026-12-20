@@ -130,6 +130,8 @@ class TabManager(private val appCtx: Context, private val store: HubStore, priva
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(wv, settings.browserThirdPartyCookies)
         }
+        // Wachtwoordmanagers (Proton Pass, Bitwarden, Google…) via het Android-autofill-framework
+        wv.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
         wv.webViewClient = client(tab)
         wv.webChromeClient = chrome(tab)
         wv.setDownloadListener { url, ua, cd, mime, _ -> download(url, ua, cd, mime) }

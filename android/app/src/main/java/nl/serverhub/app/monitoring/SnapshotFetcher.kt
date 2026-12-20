@@ -21,22 +21,14 @@ class SnapshotFetcher(private val clients: Clients) {
         val updD = async { if (withSlow) runCatching { hub.updates() }.getOrNull() else null }
         val monitored = apps.filter { it.monitoring && !it.hidden && it.profileId == profile.id }
         val healthD = monitored.map { a -> a.id to async { checkUrl(clients, profile, a) } }
-        val ampD = async { clients.amp(profile)?.let { c -> runCatching { c.instances() } } }
-        val immichD = async { clients.immich(profile)?.let { c -> runCatching { c.info() } } }
-        val n8nWfD = async { clients.n8n(profile)?.let { c -> runCatching { c.workflows() } } }
-        val n8nExD = async { clients.n8n(profile)?.let { c -> runCatching { c.executions(20) } } }
 
         val sys = sysD.await()
         val reachable = sys.isSuccess
         val err = sys.exceptionOrNull()?.let { (it as? ApiException)?.message ?: it.message }
-        val ampR = ampD.await()
         Snapshot(
             time = now, serverReachable = reachable, error = err, system = sys.getOrNull(),
             docker = dockerD.await(), services = svcD.await(), backup = backupD.await(), updates = updD.await(),
             appHealth = healthD.associate { it.first to it.second.await() }, appNames = monitored.associate { it.id to it.name },
-            amp = ampR?.getOrNull(), ampError = ampR?.exceptionOrNull()?.message,
-            immich = immichD.await()?.let { r -> r.getOrNull() ?: nl.serverhub.app.immich.ImmichInfo(false, null, null, null, null, null, null, null, r.exceptionOrNull()?.message ?: "") },
-            n8nWorkflows = n8nWfD.await()?.getOrNull(), n8nExecutions = n8nExD.await()?.getOrNull(),
         )
     }
 

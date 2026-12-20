@@ -16,7 +16,7 @@ import nl.serverhub.app.model.*
 import nl.serverhub.app.serverapi.DiscoveredApp
 import nl.serverhub.app.ui.*
 
-/** Ontdekt apps via de SERVER HUB API (Docker-poorten, reverse-proxyconfig, handmatig geconfigureerde apps). */
+/** Ontdekt apps via de server-API (Docker-poorten, reverse-proxyconfig, handmatig geconfigureerde apps). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverScreen(nav: NavHostController) {

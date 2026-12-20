@@ -75,4 +75,17 @@ data class BackupStatus(
 /** Inhoud van een pairing-QR: {"v":1,"name":"..","url":"https://..","token":"..","pin":"AB:CD.."} */
 @Serializable data class PairingPayload(val v: Int = 1, val name: String = "", val url: String, val token: String, val pin: String? = null)
 
+@Serializable data class BlockDevice(val name: String, val depth: Int = 0, val size: Long = 0, val type: String = "", val model: String = "", val fstype: String = "", val mountpoint: String = "", val rotational: Boolean? = null)
+@Serializable data class FsEntry(val device: String, val type: String, val mount: String, val total: Long, val used: Long, val percent: Double)
+@Serializable data class DockerUsage(val type: String, val count: String = "", val size: String = "", val reclaimable: String = "")
+@Serializable data class StorageInfo(val devices: List<BlockDevice> = emptyList(), val filesystems: List<FsEntry> = emptyList(), val docker: List<DockerUsage> = emptyList())
+@Serializable data class DirUsage(val path: String, val size: Long)
+
+@Serializable data class PkgUpgrade(val name: String, val from: String = "", val to: String = "", val security: Boolean = false)
+@Serializable data class ContainerVersion(val name: String, val image: String, val tag: String, val state: String = "", val imageAge: String = "")
+@Serializable data class VersionsInfo(val os: String = "", val kernel: String = "", val docker: String = "", val compose: String = "", val containers: List<ContainerVersion> = emptyList(), val upgrades: List<PkgUpgrade> = emptyList())
+
+/** Eén meetpunt voor de tijdlijn (up/down + belasting). */
+@Serializable data class MetricSample(val t: Long, val up: Boolean, val cpu: Double = 0.0, val ram: Double = 0.0, val disk: Double = 0.0, val rx: Double = 0.0, val tx: Double = 0.0)
+
 class ApiException(val code: Int, message: String) : Exception(message)

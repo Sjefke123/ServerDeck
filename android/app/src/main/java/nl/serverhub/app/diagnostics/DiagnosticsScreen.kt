@@ -25,7 +25,7 @@ object Diagnostics {
         val p = hub.store.activeProfile()
         val snap = hub.monitor.snapshot.value
         val sb = StringBuilder()
-        sb.appendLine("SERVER HUB ${nl.serverhub.app.BuildConfig.VERSION_NAME} diagnostiek")
+        sb.appendLine("Haven ${nl.serverhub.app.BuildConfig.VERSION_NAME} diagnostiek")
         sb.appendLine("Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
         sb.appendLine("Profiel: ${p?.name ?: "-"} (${p?.connectionType ?: "-"}) modus=${p?.backend ?: "-"}")
         sb.appendLine("Verbinding: ${hub.monitor.conn.value}  fout=${snap.error ?: "geen"}")
@@ -61,9 +61,6 @@ fun DiagnosticsScreen(nav: NavHostController) {
                         out += "Docker" to runCatching { b.docker().let { if (it.available) "OK ${it.containers.size} containers" else "NIET BESCHIKBAAR: ${it.error}" } }.getOrElse { "MISLUKT: ${it.message}" }
                         out += "Services" to runCatching { "OK ${b.services().size}" }.getOrElse { "MISLUKT: ${it.message}" }
                     }
-                    out += "AMP" to (hub.clients.amp(p)?.let { runCatching { it.instances().size.let { n -> "OK $n instances" } }.getOrElse { e -> "MISLUKT: ${e.message}" } } ?: "NIET INGESTELD")
-                    out += "Immich" to (hub.clients.immich(p)?.let { runCatching { if (it.ping()) "OK" else "geen pong" }.getOrElse { e -> "MISLUKT: ${e.message}" } } ?: "NIET INGESTELD")
-                    out += "n8n" to (hub.clients.n8n(p)?.let { runCatching { "OK ${it.workflows().size} workflows" }.getOrElse { e -> "MISLUKT: ${e.message}" } } ?: "NIET INGESTELD")
                 }
                 result = out; running = false
             } }, Modifier.fillMaxWidth(), enabled = !running) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (running) "Bezig…" else "Alle verbindingen testen") }

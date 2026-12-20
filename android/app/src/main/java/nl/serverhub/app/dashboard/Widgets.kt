@@ -83,43 +83,6 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
                     dk.containers.filter { it.state != "running" }.take(3).forEach { Text("⏹ ${it.name}", style = MaterialTheme.typography.bodyMedium, color = Palette.warn) }
                 }
             }
-            WidgetType.MINECRAFT -> {
-                Title("Minecraft", Icons.Rounded.SportsEsports, onClick = { nav.navigate(Routes.AMP) })
-                val mc = s.amp?.filter { it.isMinecraft }
-                if (d.profile?.ampUrl.isNullOrBlank()) NA("AMP niet ingesteld") else if (mc == null) NA(s.ampError ?: "Laden…")
-                else if (mc.isEmpty()) Text("Geen Minecraft-instance gevonden", style = MaterialTheme.typography.bodyMedium)
-                else mc.take(3).forEach { i ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusDot(if (i.running) Status.OK else Status.BAD); Spacer(Modifier.width(8.dp))
-                        Column { Text(i.friendlyName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (i.running) "Online · ${i.users ?: 0}${i.maxUsers?.let { "/$it" } ?: ""} spelers" else "Offline", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
-                }
-            }
-            WidgetType.AMP -> {
-                Title("AMP", Icons.Rounded.Dns, onClick = { nav.navigate(Routes.AMP) })
-                if (d.profile?.ampUrl.isNullOrBlank()) NA("AMP niet ingesteld") else s.amp?.let { l ->
-                    Text("${l.count { it.running }} / ${l.size}", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("instances actief", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } ?: NA(s.ampError ?: "Laden…")
-            }
-            WidgetType.IMMICH -> {
-                Title("Immich", Icons.Rounded.PhotoLibrary, onClick = { nav.navigate(Routes.IMMICH) })
-                val im = s.immich
-                if (d.profile?.immichUrl.isNullOrBlank()) NA("Immich niet ingesteld") else if (im == null) NA("Laden…") else {
-                    Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(if (im.reachable) Status.OK else Status.BAD); Spacer(Modifier.width(8.dp)); Text(if (im.reachable) "Bereikbaar" else "Niet bereikbaar", fontWeight = FontWeight.Medium) }
-                    if (im.photos != null) Text("${im.photos} foto's · ${im.videos ?: 0} video's", style = MaterialTheme.typography.bodyMedium)
-                    im.version?.let { Text("v$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            }
-            WidgetType.N8N -> {
-                Title("n8n", Icons.Rounded.AccountTree, onClick = { nav.navigate(Routes.N8N) })
-                if (d.profile?.n8nUrl.isNullOrBlank()) NA("n8n niet ingesteld") else s.n8nWorkflows?.let { w ->
-                    Text("${w.count { it.active }} / ${w.size}", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("workflows actief", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val failed = s.n8nExecutions?.count { it.status == "error" || it.status == "crashed" } ?: 0
-                    if (failed > 0) Text("$failed mislukte uitvoeringen", color = Palette.warn, style = MaterialTheme.typography.bodyMedium)
-                } ?: NA("Geen API-sleutel of niet bereikbaar")
-            }
             WidgetType.BACKUPS -> {
                 Title("Back-ups", Icons.Rounded.Backup, onClick = { nav.navigate(Routes.BACKUP) })
                 val b = s.backup
@@ -149,6 +112,7 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
                     }
                 }
             }
+            WidgetType.APP -> {}
         }
     }
 }

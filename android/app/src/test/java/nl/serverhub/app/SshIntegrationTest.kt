@@ -1,0 +1,78 @@
+package nl.serverhub.app
+
+import kotlinx.coroutines.runBlocking
+import nl.serverhub.app.model.KnownHost
+import nl.serverhub.app.model.ServerProfile
+import nl.serverhub.app.ssh.*
+import org.junit.Assume.assumeTrue
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+/** Draait alleen als er een echte sshd is: SSHTEST_PORT=2222 SSHTEST_USER=.. SSHTEST_PASS=.. */
+class SshIntegrationTest {
+    private val port = System.getenv("SSHTEST_PORT")?.toIntOrNull()
+    private val user = System.getenv("SSHTEST_USER") ?: ""
+    private val pass = System.getenv("SSHTEST_PASS") ?: ""
+    private val known = ArrayList<KnownHost>()
+    private fun exec(password: String = pass) = SshExec({ SshTarget("127.0.0.1", port!!, user, password, null, null, "t") }, { known.toList() }, { known.add(it) })
+    private fun backend(e: SshExec) = SshBackend(ServerProfile(name = "t", sshHost = "127.0.0.1", sshPort = port!!, sshUser = user), e, pass, null)
+
+    @Test fun fullFlowAgainstRealSshd() = runBlocking<Unit> {
+        assumeTrue(port != null)
+        val e = exec()
+        val first = e.connect()
+        assertTrue("verwacht UnknownHost, kreeg $first", first is SshState.UnknownHost)
+        val fp = (first as SshState.UnknownHost).fingerprint; assertTrue(fp.startsWith("SHA256:"))
+        assertEquals(SshState.Connected, e.connect(fp)); assertEquals(1, known.size)
+        val b = backend(e)
+        val sys = b.system(); println("SYSTEM: $sys")
+        assertTrue(sys.hostname.isNotBlank()); assertTrue(sys.cpuCount > 0); assertTrue(sys.mem.total > 0); assertTrue(sys.uptimeS > 0); assertTrue(sys.cpuPercent in 0.0..100.0)
+        val st = b.storage(); println("STORAGE fs=${st.filesystems.size} dev=${st.devices.size}"); assertTrue(st.filesystems.isNotEmpty())
+        println("PROCS: " + b.processes(3)); assertTrue(b.processes(3).isNotEmpty())
+        println("DOCKER: " + b.docker().let { it.available to it.error })
+        println("SERVICES: " + b.services().size)
+        println("UPDATES: " + b.updates().count)
+        println("DISCOVER: " + b.discover().apps.map { it.url })
+        val roots = b.fileRoots(); assertEquals("/home/$user", roots[0].path)
+        assertTrue(b.list("Home", "docs").entries.any { it.name == "a.txt" })
+        assertEquals("a.txt", b.search("Home", "", "a.tx").first().name)
+        assertThrows(Exception::class.java) { runBlocking { b.list("Home", "../../etc") } }
+        b.mkdir("Home", "nieuw"); val tmp = File.createTempFile("upload", ".txt").apply { writeText("upload!") }
+        b.upload("Home", "nieuw", "u.txt", tmp)
+        val back = File.createTempFile("download", ".txt"); b.download("Home", "nieuw/u.txt", back); assertEquals("upload!", back.readText())
+        b.rename("Home", "nieuw/u.txt", "v.txt"); assertTrue(b.list("Home", "nieuw").entries.any { it.name == "v.txt" })
+        b.copy("Home", "nieuw/v.txt", "docs"); assertTrue(b.list("Home", "docs").entries.any { it.name == "v.txt" })
+        b.delete("Home", "nieuw"); b.delete("Home", "docs/v.txt")
+        assertFalse(b.list("Home", "").entries.any { it.name == "nieuw" })
+        val du = b.dirUsage("/home/$user"); println("DU: $du")
+        assertThrows(Exception::class.java) { runBlocking { b.dirUsage("relatief") } }
+        e.close()
+    }
+
+    @Test fun wrongPasswordAndChangedHostKey() = runBlocking<Unit> {
+        assumeTrue(port != null)
+        val bad = exec("fout").connect(); println("BAD: $bad")
+        // eerst vertrouwen, dan met het verkeerde wachtwoord => Auth-fout (niet Unknown)
+        val e0 = exec(); val fp = (e0.connect() as SshState.UnknownHost).fingerprint
+        val e1 = exec("fout"); val r = e1.connect(fp); println("WRONGPW: $r"); assertTrue("kreeg $r", r is SshState.Failed && r.message.contains("Inloggen mislukt"))
+        // gewijzigde sleutel
+        val tampered = listOf(KnownHost("127.0.0.1:$port", "ssh-ed25519", "SHA256:AAAA"))
+        val e2 = SshExec({ SshTarget("127.0.0.1", port!!, user, pass, null, null, "t") }, { tampered.toList() }, { _: KnownHost -> })
+        val c = e2.connect(); assertTrue("kreeg $c", c is SshState.HostKeyChanged)
+        val closed = SshExec({ SshTarget("127.0.0.1", 1, user, pass, null, null, "t") }, { emptyList<KnownHost>() }, { _: KnownHost -> }).connect(); println("CLOSED: $closed"); assertTrue(closed is SshState.Failed)
+    }
+
+    @Test fun interactiveShellSession() = runBlocking<Unit> {
+        assumeTrue(port != null)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        val s = SshSession("t1", SshTarget("127.0.0.1", port!!, user, pass, null, null, "t"), { known.toList() }, { known.add(it) }, scope)
+        s.connect(); var w = 0; while (s.state.value is SshState.Connecting && w++ < 100) Thread.sleep(100)
+        val st = s.state.value; assertTrue("kreeg $st", st is SshState.UnknownHost || st is SshState.Connected)
+        if (st is SshState.UnknownHost) { s.connect(st.fingerprint); w = 0; while (s.state.value !is SshState.Connected && w++ < 100) Thread.sleep(100) }
+        assertEquals(SshState.Connected, s.state.value)
+        s.sendLine("printf '\\033[31mrood\\033[0m %s\\n' \$((6*7))"); Thread.sleep(1500)
+        val text = s.terminal.plainText(); println("TERMINAL:\n$text"); assertTrue(text.contains("rood 42"))
+        s.sendLine("exit"); Thread.sleep(1000); s.disconnect(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+}

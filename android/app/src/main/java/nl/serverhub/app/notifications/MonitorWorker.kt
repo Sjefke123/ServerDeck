@@ -13,6 +13,7 @@ class MonitorWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val profile = app.store.activeProfile() ?: return Result.success()
         val snap = SnapshotFetcher(app.clients).fetch(profile, app.store.apps.get(), withSlow = true)
         app.notifier.process(snap)
+        app.store.metrics.update { m -> m + (profile.id to ((m[profile.id].orEmpty() + nl.serverhub.app.monitoring.HistoryMath.sample(System.currentTimeMillis(), if (snap.serverReachable) snap.system else null)).filter { it.t >= System.currentTimeMillis() - 24 * 3600_000L }.takeLast(3000))) }
         return Result.success()
     }
 

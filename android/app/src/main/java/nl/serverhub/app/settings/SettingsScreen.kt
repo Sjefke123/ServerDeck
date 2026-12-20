@@ -93,6 +93,8 @@ fun SettingsScreen(nav: NavHostController) {
             HubCard {
                 SwitchRow("JavaScript toestaan", s.browserJavaScript, "Uitzetten breekt vrijwel alle moderne webapps") { v -> set { it.copy(browserJavaScript = v) } }
                 SwitchRow("Cookies van derden", s.browserThirdPartyCookies) { v -> set { it.copy(browserThirdPartyCookies = v) } }
+                OutlinedButton({ runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, android.net.Uri.parse("package:")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { msg = "Open Android-instellingen → Wachtwoorden en autofill." } }, Modifier.fillMaxWidth()) { Text("Wachtwoordmanager kiezen (Proton Pass, Bitwarden…)") }
+                Text("Inloggegevens van je wachtwoordmanager worden in de ingebouwde browser automatisch aangeboden en kunnen worden opgeslagen. Kies hierboven Proton Pass als autofill-service.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Wijzigingen gelden voor nieuw geopende tabs.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
@@ -105,19 +107,22 @@ fun SettingsScreen(nav: NavHostController) {
                 OutlinedButton({ confirm = "sessions" }, Modifier.fillMaxWidth()) { Text("Alle sessies (cookies, logins) wissen") }
                 OutlinedButton({ scope.launch { hub.store.browserHistory.set(emptyList()); msg = "Browsergeschiedenis gewist." } }, Modifier.fillMaxWidth()) { Text("Browsergeschiedenis wissen") }
                 OutlinedButton({ scope.launch { hub.store.notifHistory.set(emptyList()); hub.store.errorLog.set(emptyList()); hub.store.connHistory.set(emptyList()); msg = "Meldings-, fout- en verbindingsgeschiedenis gewist." } }, Modifier.fillMaxWidth()) { Text("Logs & meldingsgeschiedenis wissen") }
-                Text("SERVER HUB stuurt geen gegevens naar derden: geen analytics, geen cloud, alleen verbindingen naar jouw eigen server.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Haven stuurt geen gegevens naar derden: geen analytics, geen cloud, alleen verbindingen naar jouw eigen server.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             SectionHeader("Back-up & herstel")
             HubCard(onClick = { nav.navigate(Routes.BACKUP) }) { LinkRow(Icons.Rounded.Backup, "Configuratie exporteren/importeren", "Inclusief optioneel versleutelde geheimen") }
 
+            SectionHeader("App-update")
+            nl.serverhub.app.update.UpdateSection(s) { f -> set(f) }
+
             SectionHeader("Gevaarlijk")
             HubCard {
-                OutlinedButton({ confirm = "reset" }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Alle SERVER HUB-gegevens op dit toestel wissen") }
+                OutlinedButton({ confirm = "reset" }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Alle Haven-gegevens op dit toestel wissen") }
                 Text("Wist alleen lokale app-gegevens. Je server wordt niet gewijzigd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(24.dp))
-            Text("SERVER HUB ${nl.serverhub.app.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Haven ${nl.serverhub.app.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -162,6 +167,7 @@ fun SettingsScreen(nav: NavHostController) {
 fun WidgetSettingsScreen(nav: NavHostController) {
     val hub = rememberHub(); val scope = rememberCoroutineScope()
     val widgets by hub.store.widgets.flow.collectAsState(initial = emptyList())
+    val apps by hub.store.apps.flow.collectAsState(initial = emptyList())
     val sorted = widgets.sortedBy { it.order }
     fun save(l: List<WidgetConfig>) { scope.launch { hub.store.widgets.set(l) } }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -172,14 +178,16 @@ fun WidgetSettingsScreen(nav: NavHostController) {
             sorted.forEachIndexed { i, w ->
                 HubCard(contentPadding = PaddingValues(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(w.enabled, { v -> save(widgets.map { if (it.type == w.type) it.copy(enabled = v) else it }) })
-                        Spacer(Modifier.width(10.dp)); Text(w.type.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        FilterChip(w.wide, { save(widgets.map { if (it.type == w.type) it.copy(wide = !it.wide) else it }) }, label = { Text("Breed") })
-                        IconButton({ if (i > 0) { val o = sorted[i - 1]; save(widgets.map { when (it.type) { w.type -> it.copy(order = o.order); o.type -> it.copy(order = w.order); else -> it } }) } }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Omhoog") }
-                        IconButton({ if (i < sorted.size - 1) { val o = sorted[i + 1]; save(widgets.map { when (it.type) { w.type -> it.copy(order = o.order); o.type -> it.copy(order = w.order); else -> it } }) } }, enabled = i < sorted.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Omlaag") }
+                        Switch(w.enabled, { v -> save(widgets.map { if (it.key == w.key) it.copy(enabled = v) else it }) })
+                        Spacer(Modifier.width(10.dp)); Text(widgetLabel(w, apps), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        FilterChip(w.wide, { save(widgets.map { if (it.key == w.key) it.copy(wide = !it.wide) else it }) }, label = { Text("Breed") })
+                        IconButton({ if (i > 0) { val o = sorted[i - 1]; save(widgets.map { when (it.key) { w.key -> it.copy(order = o.order); o.key -> it.copy(order = w.order); else -> it } }) } }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Omhoog") }
+                        IconButton({ if (i < sorted.size - 1) { val o = sorted[i + 1]; save(widgets.map { when (it.key) { w.key -> it.copy(order = o.order); o.key -> it.copy(order = w.order); else -> it } }) } }, enabled = i < sorted.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Omlaag") }
                     }
                 }
             }
         }
     }
 }
+
+private fun widgetLabel(w: WidgetConfig, apps: List<AppEntry>): String = if (w.type == WidgetType.APP) (w.appId?.let { id -> apps.firstOrNull { it.id == id }?.name } ?: w.container ?: "App") else w.type.label

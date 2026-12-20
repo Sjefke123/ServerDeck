@@ -13,12 +13,12 @@ import java.io.File
  * Er wordt niets op de server geïnstalleerd of gewijzigd, behalve acties die de gebruiker zelf start.
  */
 class SshBackend(
-    private val profile: ServerProfile, val exec: SshExec, private val sudoPassword: String?, private val store: HubStore,
+    private val profile: ServerProfile, val exec: SshExec, private val sudoPassword: String?, private val store: HubStore?,
 ) : HubBackend {
     private val isRoot get() = profile.sshUser == "root"
 
     private suspend fun audit(action: String, target: String, ok: Boolean, detail: String = "") {
-        store.audit.update { (it + AuditEntry(System.currentTimeMillis() / 1000.0, action, target, ok, detail.take(200), "app")).takeLast(300) }
+        store?.audit?.update { (it + AuditEntry(System.currentTimeMillis() / 1000.0, action, target, ok, detail.take(200), "app")).takeLast(300) }
     }
 
     /** Voert een commando uit met sudo (wachtwoord via stdin, nooit in de commandoregel). */
@@ -119,9 +119,11 @@ class SshBackend(
                 out += DiscoveredApp(k?.first ?: c.name, "$scheme://$host:$p", p, "docker", c.image, k?.second ?: "", k?.third ?: "", k?.fourth ?: "")
             }
         }
-        val ss = exec.run("ss -tlnpH 2>/dev/null || ss -tln 2>/dev/null | tail -n +2")
-        SshParsers.listening(ss.out).filter { it.first !in dockerPorts && it.first != 22 && it.first > 0 }.forEach { (p, proc) ->
-            out += DiscoveredApp("Poort $p${if (proc.isNotBlank()) " ($proc)" else ""}", "http://$host:$p", p, "poort", proc, "", "", "Luistert op de server; protocol onbekend (http/https) — controleer voor je toevoegt.")
+        val ss = exec.run("ss -tlnpH 2>/dev/null")
+        val listening: List<Pair<Int, String>> = if (ss.exit == 0 && ss.out.isNotBlank()) SshParsers.listening(ss.out)
+            else SshParsers.procListening(exec.run("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").out).map { it to "" }
+        listening.filter { it.first !in dockerPorts && it.first != 22 && it.first > 0 }.forEach { (p, proc) ->
+            out += DiscoveredApp("Poort $p${if (proc.isNotBlank()) " ($proc)" else ""}", "http://$host:$p", p, "poort", proc, "", "", "Luistert op de server; wordt getest of het een website is.")
         }
         return DiscoverResult(out.distinctBy { it.url }, host)
     }
@@ -131,10 +133,10 @@ class SshBackend(
     private fun knownApp(s: String): K4? {
         val l = s.lowercase()
         return when {
-            "immich" in l && "server" in l || l.contains("immich-server") -> K4("Immich", "IMMICH", "PHOTOS", "Foto's en video's")
-            "n8n" in l -> K4("n8n", "N8N", "AUTOMATION", "Workflow-automatisering")
-            "portainer" in l -> K4("Portainer", "PORTAINER", "SERVER", "Docker-beheer")
-            "ampinstmgr" in l || "cubecoders" in l -> K4("AMP", "AMP", "GAMING", "Game-serverbeheer")
+            "immich" in l && "server" in l || l.contains("immich-server") -> K4("Immich", "", "PHOTOS", "Foto's en video's")
+            "n8n" in l -> K4("n8n", "", "AUTOMATION", "Workflow-automatisering")
+            "portainer" in l -> K4("Portainer", "", "SERVER", "Docker-beheer")
+            "ampinstmgr" in l || "cubecoders" in l -> K4("AMP", "", "GAMING", "Game-serverbeheer")
             "grafana" in l -> K4("Grafana", "", "MONITORING", "Dashboards")
             "nextcloud" in l -> K4("Nextcloud", "", "FILES", "Bestanden")
             "jellyfin" in l -> K4("Jellyfin", "", "OTHER", "Media")
@@ -143,7 +145,30 @@ class SshBackend(
         }
     }
 
-    override suspend fun audit(limit: Int): List<AuditEntry> = store.audit.get().takeLast(limit).reversed()
+    override suspend fun storage(): StorageInfo {
+        val devs = SshParsers.lsblk(exec.run("lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINTS,ROTA 2>/dev/null || lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINT,ROTA 2>/dev/null").out)
+        val fs = SshParsers.dfAll(exec.run("df -P -B1 -T 2>/dev/null").out)
+        val dk = docker("system df --format '{{json .}}'").takeIf { it.exit == 0 }?.let { SshParsers.dockerDf(it.out) } ?: emptyList()
+        return StorageInfo(devs, fs, dk)
+    }
+
+    override suspend fun dirUsage(path: String): List<DirUsage> {
+        if (!path.startsWith("/")) throw ApiException(400, "Geef een absoluut pad op, bv. /var of /home")
+        val r = exec.run("du -x -B1 --max-depth=1 -- ${shq(path)} 2>/dev/null | sort -rn | head -n 40", timeoutMs = 90_000)
+        return SshParsers.du(r.out, path).take(25)
+    }
+
+    override suspend fun versions(): VersionsInfo {
+        val s = SshParsers.sections(exec.run("echo '###os'; (. /etc/os-release 2>/dev/null && echo \"\$PRETTY_NAME\"); echo '###k'; uname -r; echo '###apt'; apt list --upgradable 2>/dev/null").out)
+        val dv = docker("version --format '{{.Server.Version}}'").takeIf { it.exit == 0 }?.out?.trim().orEmpty()
+        val cv = docker("compose version --short").takeIf { it.exit == 0 }?.out?.trim().orEmpty()
+        val ps = docker("ps -a --format '{{json .}}'").takeIf { it.exit == 0 }?.let { SshParsers.dockerPs(it.out) } ?: emptyList()
+        val ages = docker("images --format '{{json .}}'").takeIf { it.exit == 0 }?.let { SshParsers.dockerImages(it.out) } ?: emptyList()
+        val cont = ps.map { c -> val (img, tag) = SshParsers.splitImage(c.image); ContainerVersion(c.name, img, tag, c.state, ages.firstOrNull { it.repository == img && it.tag == tag }?.created.orEmpty()) }
+        return VersionsInfo(s["os"].orEmpty(), s["k"].orEmpty(), dv, cv, cont, SshParsers.aptDetailed(s["apt"].orEmpty()))
+    }
+
+    override suspend fun audit(limit: Int): List<AuditEntry> = (store?.audit?.get() ?: emptyList()).takeLast(limit).reversed()
 
     // ---------- Back-ups: leest bestaande back-upmap; start jouw eigen opdracht ----------
     private val statusFile = "\$HOME/.serverhub-backup.status"
@@ -157,7 +182,7 @@ class SshBackend(
             "running" -> BackupStatus("running", ts, 0.0, "Back-up bezig", true)
             "ok" -> BackupStatus("ok", ts, ts, "", true)
             "failed" -> BackupStatus("failed", ts, items.firstOrNull()?.mtime ?: 0.0, "Het back-upcommando eindigde met een foutcode.", true)
-            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Back-upbestanden gevonden; resultaat niet via SERVER HUB gestart.", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
+            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Back-upbestanden gevonden; resultaat niet via Haven gestart.", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
         }
         return BackupOverview(dir, items.map { BackupItem(it.name, it.size, it.mtime) }, status, profile.backupCommand.isNotBlank())
     }

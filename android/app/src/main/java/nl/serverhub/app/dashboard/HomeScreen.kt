@@ -2,6 +2,7 @@ package nl.serverhub.app.dashboard
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -34,6 +35,7 @@ fun HomeScreen(nav: NavHostController) {
     val notifs by hub.store.notifHistory.flow.collectAsState(initial = emptyList())
     var edit by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
+    var pickDialog by remember { mutableStateOf(false) }
     var profileMenu by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     val myApps = apps.filter { it.profileId == profile?.id && !it.hidden }.sortedWith(compareByDescending<AppEntry> { it.favorite }.thenBy { it.order }.thenBy { it.name.lowercase() })
@@ -45,7 +47,7 @@ fun HomeScreen(nav: NavHostController) {
             item {
                 Row(Modifier.statusBarsPadding().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("SERVER HUB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("${greeting()} · Haven", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Box {
                             Row(Modifier.clickableNoRipple { profileMenu = true }, verticalAlignment = Alignment.CenterVertically) {
                                 Text(profile?.name ?: "Geen server", style = MaterialTheme.typography.headlineMedium)
@@ -65,6 +67,14 @@ fun HomeScreen(nav: NavHostController) {
             if (profile == null) { item { EmptyState(Icons.Rounded.Dns, "Nog geen server", "Voeg je Debian-server toe met de verbindingswizard.", "Server toevoegen") { nav.navigate(Routes.WIZARD) } } ; return@LazyColumn }
 
             item { StatusCard(conn, snap, profile!!) { scope.launch { hub.monitor.refreshNow() } } }
+            item {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(Triple("Terminal", Icons.Rounded.Terminal, Routes.SSH), Triple("Bestanden", Icons.Rounded.Folder, Routes.FILES), Triple("Server", Icons.Rounded.Dns, Routes.SERVER), Triple("Back-ups", Icons.Rounded.Backup, Routes.BACKUP), Triple("Meldingen", Icons.Rounded.Notifications, Routes.NOTIFICATIONS))) { (l, ic, r) ->
+                        AssistChip({ nav.navigate(r) }, { Text(l) }, leadingIcon = { Icon(ic, null, Modifier.size(18.dp)) }, shape = androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    }
+                }
+                snap.updates?.takeIf { it.count > 0 }?.let { u -> Spacer(Modifier.height(8.dp)); AssistChip({ nav.navigate(Routes.SERVER) }, { Text("${u.count} updates op de server${if (u.security > 0) " (${u.security} beveiliging)" else ""}") }, leadingIcon = { Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(18.dp)) }) }
+            }
 
             if (edit) item {
                 InfoBanner("Dashboard aanpassen: gebruik de pijlen om te verplaatsen, ↔ voor volle breedte en ✕ om te verwijderen.")
@@ -73,11 +83,11 @@ fun HomeScreen(nav: NavHostController) {
             val rows = mutableListOf<List<WidgetConfig>>(); var buf = mutableListOf<WidgetConfig>()
             shown.forEach { w -> if (w.wide) { if (buf.isNotEmpty()) { rows += buf; buf = mutableListOf() }; rows += listOf(w) } else { buf += w; if (buf.size == 2) { rows += buf; buf = mutableListOf() } } }
             if (buf.isNotEmpty()) rows += buf
-            items(rows, key = { r -> r.joinToString { it.type.name } }) { row ->
+            items(rows, key = { r -> r.joinToString { it.key } }) { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { w ->
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            WidgetCard(w.type, data, nav, { openApp(hub, nav, it) }, Modifier.fillMaxSize())
+                            if (w.type == WidgetType.APP) AppWidget(w, data, nav, Modifier.fillMaxSize()) else WidgetCard(w.type, data, nav, { openApp(hub, nav, it) }, Modifier.fillMaxSize())
                             if (edit) EditControls(w, shown, widgets) { new -> scope.launch { hub.store.widgets.set(new) } }
                         }
                     }
@@ -99,33 +109,36 @@ fun HomeScreen(nav: NavHostController) {
     }
 
     if (addDialog) {
-        val missing = WidgetType.values().filter { t -> widgets.none { it.type == t && it.enabled } }
+        val missing = WidgetType.values().filter { t -> t != WidgetType.APP && widgets.none { it.type == t && it.enabled } }
         AlertDialog(onDismissRequest = { addDialog = false }, title = { Text("Widget toevoegen") }, text = {
             Column { if (missing.isEmpty()) Text("Alle widgets staan al op het dashboard.")
                 missing.forEach { t -> TextButton({ scope.launch {
                     hub.store.widgets.update { l -> val max = (l.maxOfOrNull { it.order } ?: 0) + 1
                         if (l.any { it.type == t }) l.map { if (it.type == t) it.copy(enabled = true, order = max) else it } else l + WidgetConfig(t, true, max) } }
                     addDialog = false }) { Text(t.label) } } }
-        }, confirmButton = { TextButton({ addDialog = false }) { Text("Sluiten") } })
+        }, confirmButton = { Row { TextButton({ addDialog = false; pickDialog = true }) { Text("Apps & containers kiezen…") }; TextButton({ addDialog = false }) { Text("Sluiten") } } })
     }
+    if (pickDialog) AppWidgetPicker(myApps, snap.docker?.containers.orEmpty(), widgets, { pickDialog = false }) { new -> scope.launch { hub.store.widgets.set(new) } }
 }
+
+fun greeting(): String = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) { in 5..11 -> "Goedemorgen"; in 12..17 -> "Goedemiddag"; in 18..22 -> "Goedenavond"; else -> "Goedenacht" }
 
 object BuiltIn { val defaultWidgets = nl.serverhub.app.storage.HubStore.defaultWidgets() }
 
 @Composable
 private fun BoxScope.EditControls(w: WidgetConfig, shown: List<WidgetConfig>, all: List<WidgetConfig>, save: (List<WidgetConfig>) -> Unit) {
-    val idx = shown.indexOfFirst { it.type == w.type }
+    val idx = shown.indexOfFirst { it.key == w.key }
     fun swap(a: Int, b: Int) {
         if (b !in shown.indices) return
         val x = shown[a]; val y = shown[b]
-        save(all.map { when (it.type) { x.type -> it.copy(order = y.order); y.type -> it.copy(order = x.order); else -> it } })
+        save(all.map { when (it.key) { x.key -> it.copy(order = y.order); y.key -> it.copy(order = x.order); else -> it } })
     }
     Surface(Modifier.align(Alignment.TopEnd).padding(4.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.95f)) {
         Row {
             IconButton({ swap(idx, idx - 1) }, Modifier.size(32.dp), enabled = idx > 0) { Icon(Icons.Rounded.ArrowUpward, "Omhoog", Modifier.size(18.dp)) }
             IconButton({ swap(idx, idx + 1) }, Modifier.size(32.dp), enabled = idx < shown.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Omlaag", Modifier.size(18.dp)) }
-            IconButton({ save(all.map { if (it.type == w.type) it.copy(wide = !it.wide) else it }) }, Modifier.size(32.dp)) { Icon(Icons.Rounded.UnfoldMore, "Breedte", Modifier.size(18.dp)) }
-            IconButton({ save(all.map { if (it.type == w.type) it.copy(enabled = false) else it }) }, Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, "Verwijderen", Modifier.size(18.dp)) }
+            IconButton({ save(all.map { if (it.key == w.key) it.copy(wide = !it.wide) else it }) }, Modifier.size(32.dp)) { Icon(Icons.Rounded.UnfoldMore, "Breedte", Modifier.size(18.dp)) }
+            IconButton({ save(all.map { if (it.key == w.key) it.copy(enabled = false) else it }) }, Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, "Verwijderen", Modifier.size(18.dp)) }
         }
     }
 }
@@ -167,3 +180,30 @@ private fun StatusCard(conn: ConnState, snap: nl.serverhub.app.monitoring.Snapsh
 @Composable
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
     this.then(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onClick))
+
+
+/** Selecteerbare lijst: kies voor welke apps en containers een widget op Home komt. */
+@Composable
+private fun AppWidgetPicker(apps: List<AppEntry>, containers: List<nl.serverhub.app.serverapi.ContainerInfo>, current: List<WidgetConfig>, onDismiss: () -> Unit, onSave: (List<WidgetConfig>) -> Unit) {
+    val appKeys = apps.map { WidgetConfig(WidgetType.APP, appId = it.id).key }
+    val extra = containers.filter { c -> apps.none { AppMatch.container(it, containers)?.id == c.id } }
+    val contKeys = extra.map { WidgetConfig(WidgetType.APP, container = it.name).key }
+    val on = remember { mutableStateMapOf<String, Boolean>().also { m -> (appKeys + contKeys).forEach { k -> m[k] = current.any { it.key == k && it.enabled } } } }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Widgets kiezen") }, text = {
+        Column(Modifier.heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Row { TextButton({ on.keys.forEach { on[it] = true } }) { Text("Alles") }; TextButton({ on.keys.forEach { on[it] = false } }) { Text("Niets") } }
+            if (apps.isNotEmpty()) Text("Apps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            apps.forEach { a -> val k = WidgetConfig(WidgetType.APP, appId = a.id).key; Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(on[k] == true, { on[k] = it }); Text(a.name) } }
+            if (extra.isNotEmpty()) Text("Containers zonder website", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            extra.forEach { c -> val k = WidgetConfig(WidgetType.APP, container = c.name).key; Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(on[k] == true, { on[k] = it }); Text(c.name) } }
+            if (apps.isEmpty() && extra.isEmpty()) Text("Nog geen apps of containers gevonden.")
+        }
+    }, confirmButton = { TextButton({
+        var list = current; var order = (current.maxOfOrNull { it.order } ?: 0)
+        (apps.map { WidgetConfig(WidgetType.APP, appId = it.id) } + extra.map { WidgetConfig(WidgetType.APP, container = it.name) }).forEach { w ->
+            val want = on[w.key] == true; val ex = list.firstOrNull { it.key == w.key }
+            list = if (ex != null) list.map { if (it.key == w.key) it.copy(enabled = want) else it } else if (want) list + w.copy(order = ++order) else list
+        }
+        onSave(list); onDismiss()
+    }) { Text("Opslaan") } }, dismissButton = { TextButton(onDismiss) { Text("Annuleren") } })
+}

@@ -1,9 +1,6 @@
 package nl.serverhub.app
 
-import nl.serverhub.app.amp.AmpClient
-import nl.serverhub.app.immich.ImmichClient
 import nl.serverhub.app.model.ServerProfile
-import nl.serverhub.app.n8n.N8nClient
 import nl.serverhub.app.security.SecretStore
 import nl.serverhub.app.model.Backend
 import nl.serverhub.app.serverapi.HubApi
@@ -16,7 +13,6 @@ import okhttp3.OkHttpClient
 /** Bouwt (en cachet) API-clients voor een profiel. Geheimen komen uit de SecretStore. */
 class Clients(private val store: HubStore, private val secrets: SecretStore) {
     private val httpCache = HashMap<String, OkHttpClient>()
-    private val ampCache = HashMap<String, Pair<String, AmpClient>>()
 
     @Synchronized fun http(p: ServerProfile): OkHttpClient =
         httpCache.getOrPut("${p.id}:${p.pinnedCertSha256}") { Tls.client(p.pinnedCertSha256) }
@@ -47,26 +43,12 @@ class Clients(private val store: HubStore, private val secrets: SecretStore) {
         return HubApi(p.apiUrl, token, http(p))
     }
 
-    /** Backend volgens de keuze in het profiel (SSH of SERVER HUB API). */
+    /** Backend volgens de keuze in het profiel (SSH of server-API). */
     fun backend(p: ServerProfile): HubBackend? = if (p.backend == Backend.SSH) sshBackend(p) else api(p)
     fun hub(p: ServerProfile): HubBackend? = backend(p)
 
-    @Synchronized fun amp(p: ServerProfile): AmpClient? {
-        if (p.ampUrl.isBlank() || p.ampUser.isBlank()) return null
-        val pw = secrets.get(SecretStore.ampPassword(p.id)) ?: return null
-        val sig = "${p.ampUrl}|${p.ampUser}|${pw.hashCode()}"
-        ampCache[p.id]?.let { if (it.first == sig) return it.second }
-        return AmpClient(p.ampUrl, p.ampUser, pw, http(p)).also { ampCache[p.id] = sig to it }
-    }
+    /** Gewone HTTP-client (voor GitHub); niet aan een serverprofiel gebonden. */
+    fun plainHttp(): OkHttpClient = nl.serverhub.app.serverapi.Tls.client(null)
 
-    fun immich(p: ServerProfile): ImmichClient? =
-        if (p.immichUrl.isBlank()) null else ImmichClient(p.immichUrl, secrets.get(SecretStore.immichKey(p.id)), http(p))
-
-    fun n8n(p: ServerProfile): N8nClient? {
-        if (p.n8nUrl.isBlank()) return null
-        val key = secrets.get(SecretStore.n8nKey(p.id)) ?: return null
-        return N8nClient(p.n8nUrl, key, http(p))
-    }
-
-    fun invalidate() { synchronized(this) { httpCache.clear(); ampCache.clear(); sshCache.values.forEach { it.second.exec.close() }; sshCache.clear() } }
+    fun invalidate() { synchronized(this) { httpCache.clear(); sshCache.values.forEach { it.second.exec.close() }; sshCache.clear() } }
 }

@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import nl.serverhub.app.ui.*
 
-/** Auditlog van de server (door de SERVER HUB API bijgehouden): wie deed welke beheeractie. */
+/** Auditlog van de server (door de server-API bijgehouden): wie deed welke beheeractie. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuditScreen(nav: NavHostController) {

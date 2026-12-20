@@ -16,3 +16,5 @@
 -keep class com.jcraft.jsch.** { *; }
 -keep class nl.serverhub.app.model.** { *; }
 -keep class nl.serverhub.app.serverapi.** { *; }
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**

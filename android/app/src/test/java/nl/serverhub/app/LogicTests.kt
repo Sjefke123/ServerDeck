@@ -2,7 +2,6 @@ package nl.serverhub.app
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import nl.serverhub.app.amp.AmpClient
 import nl.serverhub.app.appmanager.AppCatalog
 import nl.serverhub.app.backup.ConfigSnapshot
 import nl.serverhub.app.backup.HubConfigBackup
@@ -10,7 +9,6 @@ import nl.serverhub.app.browser.TabManager
 import nl.serverhub.app.model.*
 import nl.serverhub.app.monitoring.AlertEvaluator
 import nl.serverhub.app.monitoring.Snapshot
-import nl.serverhub.app.n8n.N8nClient
 import nl.serverhub.app.serverapi.*
 import nl.serverhub.app.settings.ProfileUtil
 import nl.serverhub.app.ssh.AnsiTerminal
@@ -68,12 +66,10 @@ class AlertEvaluatorTest {
         val b1 = AlertEvaluator.evaluate(emptyMap(), Snapshot(serverReachable = true, backup = b), rules); assertEquals(NotifCategory.BACKUP, b1.alerts.single().category)
         assertTrue(AlertEvaluator.evaluate(b1.newState, Snapshot(serverReachable = true, backup = b), rules).alerts.isEmpty())
     }
-    @Test fun appHealthAndMinecraft() {
+    @Test fun appHealth() {
         val a = Snapshot(serverReachable = true, appHealth = mapOf("a" to true), appNames = mapOf("a" to "Immich"))
         val s1 = AlertEvaluator.evaluate(emptyMap(), a, rules)
         val s2 = AlertEvaluator.evaluate(s1.newState, a.copy(appHealth = mapOf("a" to false)), rules); assertTrue(s2.alerts.single().title.contains("Immich"))
-        fun mc(run: Boolean) = Snapshot(serverReachable = true, amp = listOf(nl.serverhub.app.amp.AmpInstance("1", "mc", "MC", run, "Minecraft", null, null, null, null)))
-        val m1 = AlertEvaluator.evaluate(emptyMap(), mc(true), rules); assertEquals(NotifCategory.MINECRAFT, AlertEvaluator.evaluate(m1.newState, mc(false), rules).alerts.single().category)
     }
 }
 
@@ -91,8 +87,8 @@ class AppCatalogTest {
         val back = AppCatalog.import(AppCatalog.export(m), "other"); assertEquals(2, back.size); assertTrue(back.all { it.profileId == "other" }); assertNotEquals(m[0].id, back[0].id)
     }
     @Test fun fromDiscoveredUsesServerPortOnly() {
-        val e = AppCatalog.fromDiscovered(DiscoveredApp("Immich", "http://h:2283", 2283, "docker", "img", "IMMICH", "", "PHOTOS"), "p")
-        assertEquals(Integration.IMMICH, e.integration); assertEquals(AppCategory.PHOTOS, e.category); assertEquals(2283, e.port)
+        val e = AppCatalog.fromDiscovered(DiscoveredApp("Immich", "http://h:2283", 2283, "docker", "img", "", "", "PHOTOS"), "p")
+        assertEquals(AppCategory.PHOTOS, e.category); assertEquals(2283, e.port)
     }
     @Test fun validate() { assertNull(AppCatalog.validateUrl("https://a.b")); assertNotNull(AppCatalog.validateUrl("a.b")); assertNotNull(AppCatalog.validateUrl("javascript:alert(1)")) }
     @Test fun healthUrl() { assertEquals("http://h:1/api/ping", app("x", url = "http://h:1/").copy(healthPath = "/api/ping").healthUrl()) }
@@ -200,49 +196,6 @@ tmpfs          100       1        99       1% /run
     @Test fun shellQuoting() { assertEquals("'a'\\''b; rm -rf /'", SshParsers.shq("a'b; rm -rf /")); assertTrue(SshParsers.validName("my-svc@1.service")); assertFalse(SshParsers.validName("a; reboot")) }
 }
 
-class IntegrationParsingTest {
-    @Test fun ampInstances() {
-        val j = Json.parseToJsonElement("""[{"AvailableInstances":[{"InstanceID":"i1","InstanceName":"MC01","FriendlyName":"Survival","Running":true,"Module":"Minecraft","AppState":10,"Metrics":{"CPU Usage":{"RawValue":12.5},"Active Users":{"RawValue":3,"MaxValue":20}}},{"InstanceName":"ADS01","Module":"ADS","IsRemote":true}]}]""")
-        val i = AmpClient.parseInstances(j).single(); assertTrue(i.isMinecraft && i.running); assertEquals(3, i.users); assertEquals(20, i.maxUsers); assertEquals(12.5, i.cpuPercent!!, 0.01)
-        assertTrue(AmpClient.parseInstances(Json.parseToJsonElement("{}")).isEmpty())
-    }
-    @Test fun ampLoginAndStartAgainstMockServer() = runBlocking {
-        val srv = MockWebServer()
-        srv.enqueue(MockResponse().setBody("""{"success":true,"sessionID":"S1"}"""))
-        srv.enqueue(MockResponse().setBody("""[{"AvailableInstances":[{"InstanceName":"MC01","FriendlyName":"MC","Running":false,"Module":"Minecraft"}]}]"""))
-        srv.enqueue(MockResponse().setBody("""{"Status":true}"""))
-        srv.start()
-        val c = AmpClient(srv.url("/").toString(), "u", "p", OkHttpClient())
-        assertEquals(1, c.instances().size); c.start("MC01")
-        val r1 = srv.takeRequest(); assertEquals("/API/Core/Login", r1.path); assertTrue(r1.body.readUtf8().contains("\"username\":\"u\""))
-        val r2 = srv.takeRequest(); assertEquals("/API/ADSModule/GetInstances", r2.path); assertTrue(r2.body.readUtf8().contains("\"SESSIONID\":\"S1\""))
-        val r3 = srv.takeRequest(); assertEquals("/API/ADSModule/StartInstance", r3.path); assertTrue(r3.body.readUtf8().contains("MC01"))
-        srv.shutdown()
-    }
-    @Test fun ampLoginFailureIsReported() = runBlocking {
-        val srv = MockWebServer(); srv.enqueue(MockResponse().setBody("""{"success":false,"resultReason":"Bad password"}""")); srv.start()
-        val e = runCatching { AmpClient(srv.url("/").toString(), "u", "x", OkHttpClient()).instances() }.exceptionOrNull()
-        assertTrue(e is ApiException && e.message!!.contains("Bad password")); srv.shutdown()
-    }
-    @Test fun n8n() {
-        val w = N8nClient.parseWorkflows(Json.parseToJsonElement("""{"data":[{"id":"1","name":"A","active":true},{"id":"2","name":"B","active":false}]}"""))
-        assertEquals(listOf(true, false), w.map { it.active })
-        val x = N8nClient.parseExecutions(Json.parseToJsonElement("""{"data":[{"id":"9","workflowId":"1","status":"error","mode":"trigger"},{"id":"10","finished":true}]}"""))
-        assertEquals("error", x[0].status); assertEquals("success", x[1].status)
-    }
-    @Test fun n8nSendsApiKeyHeader() = runBlocking {
-        val srv = MockWebServer(); srv.enqueue(MockResponse().setBody("""{"data":[]}""")); srv.start()
-        N8nClient(srv.url("/").toString(), "KEY", OkHttpClient()).workflows(); assertEquals("KEY", srv.takeRequest().getHeader("X-N8N-API-KEY")); srv.shutdown()
-    }
-    @Test fun immich() = runBlocking {
-        val srv = MockWebServer()
-        srv.enqueue(MockResponse().setBody("""{"res":"pong"}""")); srv.enqueue(MockResponse().setBody("""{"major":1,"minor":120,"patch":2}"""))
-        srv.enqueue(MockResponse().setBody("""{"photos":10,"videos":2,"usage":1000}""")); srv.enqueue(MockResponse().setBody("""{"diskSizeRaw":100,"diskUseRaw":40,"diskUsagePercentage":40.0}""")); srv.start()
-        val i = nl.serverhub.app.immich.ImmichClient(srv.url("/").toString(), "K", OkHttpClient()).info()
-        assertTrue(i.reachable); assertEquals("1.120.2", i.version); assertEquals(10L, i.photos); assertEquals(40.0, i.diskPercent!!, 0.01); srv.shutdown()
-    }
-}
-
 class HubApiTest {
     @Test fun authHeaderAndParsing() = runBlocking {
         val srv = MockWebServer(); srv.enqueue(MockResponse().setBody("""{"hostname":"h","cpu_percent":12.5,"uptime_s":5,"mem":{"total":10,"used":5,"percent":50.0},"extra":"x"}""")); srv.start()
@@ -267,5 +220,65 @@ class AutoDiscoveryTest {
     @Test fun titleExtraction() {
         assertEquals("Immich", nl.serverhub.app.appmanager.AutoDiscovery.extractTitle("<html><head><TITLE>\n  Immich \n</title>"))
         assertNull(nl.serverhub.app.appmanager.AutoDiscovery.extractTitle("<html>geen titel</html>"))
+    }
+}
+
+class StorageParsersTest {
+    @Test fun lsblkTree() {
+        val j = """{"blockdevices":[{"name":"sda","size":"500107862016","type":"disk","model":"Samsung SSD ","fstype":null,"mountpoints":[null],"rota":false,"children":[{"name":"sda1","size":"1000","type":"part","fstype":"ext4","mountpoints":["/"],"rota":false}]},{"name":"loop0","type":"loop","size":"1"}]}"""
+        val d = SshParsers.lsblk(j); assertEquals(2, d.size); assertEquals(0, d[0].depth); assertEquals("Samsung SSD", d[0].model); assertEquals(false, d[0].rotational)
+        assertEquals(1, d[1].depth); assertEquals("/", d[1].mountpoint); assertEquals(500107862016L, d[0].size)
+    }
+    @Test fun dfAllFiltersPseudoAndDupes() {
+        val t = "Filesystem Type 1-blocks Used Available Capacity Mounted on\n/dev/sda1 ext4 1000 400 600 40% /\ntmpfs tmpfs 100 1 99 1% /run\n/dev/sda1 ext4 1000 400 600 40% /var/lib/docker/x\nnas:/vol nfs4 2000 1000 1000 50% /mnt/nas share\noverlay overlay 1000 1 1 1% /var/lib/docker/overlay2/a"
+        val f = SshParsers.dfAll(t); assertEquals(listOf("/", "/mnt/nas share"), f.map { it.mount }); assertEquals(50.0, f[1].percent, 0.01)
+    }
+    @Test fun dockerDfAndDu() {
+        assertEquals("Images", SshParsers.dockerDf("""{"Type":"Images","TotalCount":"5","Size":"2GB","Reclaimable":"1GB (50%)"}""").single().type)
+        val u = SshParsers.du("10\t/var/a\n500\t/var/b\n600\t/var\n", "/var"); assertEquals(listOf("/var/b", "/var/a"), u.map { it.path })
+    }
+}
+
+class UpdaterTest {
+    @Test fun parseAndCompare() {
+        val i = nl.serverhub.app.update.Updater.parse("""{"versionCode":3,"versionName":"1.2","apk":"output/a.apk","sha256":"ab"}""")!!
+        assertTrue(nl.serverhub.app.update.Updater.isNewer(i, 2)); assertFalse(nl.serverhub.app.update.Updater.isNewer(i, 3))
+        assertNull(nl.serverhub.app.update.Updater.parse("kapot"))
+    }
+}
+
+class HistoryMathTest {
+    private fun s(t: Long, up: Boolean) = nl.serverhub.app.serverapi.MetricSample(t, up, cpu = if (up) 10.0 else 0.0)
+    @Test fun segmentsAndUptime() {
+        val m = 60_000L
+        val l = listOf(s(0, true), s(m, true), s(2 * m, false), s(3 * m, false), s(4 * m, true), s(5 * m, true))
+        val seg = nl.serverhub.app.monitoring.HistoryMath.segments(l); assertEquals(listOf(true, false, true), seg.map { it.up })
+        val up = nl.serverhub.app.monitoring.HistoryMath.uptimePercent(l)!!; assertTrue(up in 55.0..65.0)
+        assertNull(nl.serverhub.app.monitoring.HistoryMath.uptimePercent(emptyList()))
+    }
+    @Test fun bigGapIsNotCountedAsDowntime() {
+        val l = listOf(s(0, true), s(1 * 60_000L, true), s(5 * 3600_000L, true), s(5 * 3600_000L + 60_000L, true))
+        assertEquals(100.0, nl.serverhub.app.monitoring.HistoryMath.uptimePercent(l)!!, 0.001); assertEquals(2, nl.serverhub.app.monitoring.HistoryMath.segments(l).size)
+    }
+    @Test fun downsampleAndNearest() {
+        val l = (0 until 1000).map { s(it * 1000L, true) }
+        assertEquals(120, nl.serverhub.app.monitoring.HistoryMath.downsample(l, 120).size); assertEquals(5, nl.serverhub.app.monitoring.HistoryMath.downsample(l.take(5), 120).size)
+        assertEquals(3000L, nl.serverhub.app.monitoring.HistoryMath.nearest(l, 3100)!!.t)
+    }
+    @Test fun aptAndImageParsing() {
+        val a = SshParsers.aptDetailed("openssl/stable-security 3.0.2 amd64 [upgradable from: 3.0.1]\nvim/stable 9.0 amd64 [upgradable from: 8.9]")
+        assertEquals("3.0.1", a[0].from); assertEquals("3.0.2", a[0].to); assertTrue(a[0].security); assertFalse(a[1].security)
+        assertEquals("nginx" to "1.25", SshParsers.splitImage("nginx:1.25")); assertEquals("nginx" to "latest", SshParsers.splitImage("nginx"))
+        assertEquals("localhost:5000/app" to "2", SshParsers.splitImage("localhost:5000/app:2")); assertEquals("reg:5000/app" to "latest", SshParsers.splitImage("reg:5000/app"))
+    }
+}
+
+class AppMatchTest {
+    @Test fun matchesContainerByPublishedPort() {
+        val cs = listOf(nl.serverhub.app.serverapi.ContainerInfo("1", "a", "i", "running", "Up", "0.0.0.0:8080->80/tcp"), nl.serverhub.app.serverapi.ContainerInfo("2", "b", "i", "exited", "", "0.0.0.0:2283->2283/tcp"))
+        assertEquals("b", nl.serverhub.app.dashboard.AppMatch.container(AppEntry(profileId = "p", name = "x", url = "http://h:2283"), cs)?.name)
+        assertEquals("a", nl.serverhub.app.dashboard.AppMatch.container(AppEntry(profileId = "p", name = "x", url = "http://h/", port = 8080), cs)?.name)
+        assertNull(nl.serverhub.app.dashboard.AppMatch.container(AppEntry(profileId = "p", name = "x", url = "http://h:9999"), cs))
+        assertEquals("APP:app1", WidgetConfig(WidgetType.APP, appId = "app1").key)
     }
 }

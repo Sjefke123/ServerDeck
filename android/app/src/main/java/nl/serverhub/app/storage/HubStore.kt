@@ -17,6 +17,8 @@ class HubStore(context: Context) {
     val widgets = JsonStore(ds, "widgets", ListSerializer(WidgetConfig.serializer())) { defaultWidgets() }
     val notifRules = JsonStore(ds, "notif_rules", ListSerializer(NotifRule.serializer())) { defaultRules() }
     val notifHistory = JsonStore(ds, "notif_history", ListSerializer(NotifRecord.serializer())) { emptyList() }
+    /** Tijdlijn-metingen per profiel-sleutel 'profileId'. Maximaal 24 u bij 30 s. */
+    val metrics = JsonStore(ds, "metrics", MapSerializer(String.serializer(), ListSerializer(nl.serverhub.app.serverapi.MetricSample.serializer()))) { emptyMap() }
     val audit = JsonStore(ds, "audit", ListSerializer(nl.serverhub.app.serverapi.AuditEntry.serializer())) { emptyList() }
     val errorLog = JsonStore(ds, "error_log", ListSerializer(LogEntry.serializer())) { emptyList() }
     val connHistory = JsonStore(ds, "conn_history", ListSerializer(ConnectionEvent.serializer())) { emptyList() }
@@ -42,8 +44,7 @@ class HubStore(context: Context) {
 
     companion object {
         fun defaultWidgets(): List<WidgetConfig> = listOf(
-            WidgetType.CPU, WidgetType.RAM, WidgetType.STORAGE, WidgetType.NETWORK, WidgetType.UPTIME, WidgetType.DOCKER,
-            WidgetType.AMP, WidgetType.MINECRAFT, WidgetType.IMMICH, WidgetType.N8N, WidgetType.BACKUPS,
+            WidgetType.CPU, WidgetType.RAM, WidgetType.STORAGE, WidgetType.NETWORK, WidgetType.UPTIME, WidgetType.DOCKER, WidgetType.BACKUPS,
             WidgetType.NOTIFICATIONS, WidgetType.RECENT
         ).mapIndexed { i, t ->
             WidgetConfig(t, enabled = t in setOf(WidgetType.CPU, WidgetType.RAM, WidgetType.STORAGE, WidgetType.NETWORK, WidgetType.UPTIME, WidgetType.DOCKER, WidgetType.RECENT), order = i)

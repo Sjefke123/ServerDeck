@@ -65,7 +65,7 @@ fun BackupScreen(nav: NavHostController) {
                         KeyValueRow("Map", o.dir.ifBlank { "niet geconfigureerd" })
                         Spacer(Modifier.height(8.dp))
                         if (o.canRun) Button({ confirmRun = true }, enabled = o.status.state != "running") { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Back-up nu starten") }
-                        else Text("Starten is niet geconfigureerd: stel `backup.command` in /etc/serverhub/config.toml in om je bestaande back-upscript te koppelen. SERVER HUB verwijdert nooit back-ups.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Text("Starten is niet geconfigureerd: stel `backup.command` in /etc/serverhub/config.toml in om je bestaande back-upscript te koppelen. Haven verwijdert nooit back-ups.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     SectionHeader("Back-upgeschiedenis (${o.items.size})")
                     if (o.items.isEmpty()) Text(if (o.dir.isBlank()) "Geen back-upmap ingesteld (`backup.dir`)." else "Geen bestanden in ${o.dir}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -81,7 +81,7 @@ fun BackupScreen(nav: NavHostController) {
                 }
             }
 
-            SectionHeader("SERVER HUB-configuratie")
+            SectionHeader("Haven-configuratie")
             HubCard {
                 Text("Exporteer profielen, apps, widgets en instellingen. Kies een wachtwoord om ook tokens/wachtwoorden/SSH-sleutels versleuteld mee te nemen.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
@@ -106,15 +106,25 @@ fun BackupScreen(nav: NavHostController) {
                 HubTextField(pass, { pass = it }, "Wachtwoord (optioneel)", password = true)
                 if (pass.isNotEmpty()) HubTextField(pass2, { pass2 = it }, "Herhaal wachtwoord", password = true, isError = pass != pass2)
             }
-        }, confirmButton = { TextButton({
+        }, confirmButton = { Row { 
+            TextButton({
+                if (pass.isNotEmpty() && pass != pass2) return@TextButton
+                scope.launch {
+                    val txt = HubConfigBackup.encode(HubConfigBackup.collect(hub.store, hub.secrets, includeSecrets = pass.isNotEmpty()), pass.takeIf { it.isNotEmpty() }?.toCharArray())
+                    exportAsk = false
+                    ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Haven-configuratie").putExtra(android.content.Intent.EXTRA_TEXT, txt), "Mailen of delen"))
+                }
+            }) { Text("Mailen") }
+            TextButton({
             if (pass.isNotEmpty() && pass != pass2) return@TextButton
             scope.launch {
                 val snap = HubConfigBackup.collect(hub.store, hub.secrets, includeSecrets = pass.isNotEmpty())
                 pendingExport = HubConfigBackup.encode(snap, pass.takeIf { it.isNotEmpty() }?.toCharArray())
                 exportAsk = false
-                createDoc.launch("serverhub-config-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}${if (pass.isNotEmpty()) ".shub" else ".json"}")
+                createDoc.launch("haven-config-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}${if (pass.isNotEmpty()) ".shub" else ".json"}")
             }
-        }) { Text("Exporteren") } }, dismissButton = { TextButton({ exportAsk = false }) { Text("Annuleren") } })
+        }) { Text("Bestand") } } }, dismissButton = { TextButton({ exportAsk = false }) { Text("Annuleren") } })
     }
 
     importText?.let { txt ->
@@ -131,7 +141,7 @@ fun BackupScreen(nav: NavHostController) {
         }) { Text("Controleren") } }, dismissButton = { TextButton({ importText = null }) { Text("Annuleren") } })
     }
     importConfirm?.let { snap ->
-        ConfirmDialog("Importeren en huidige configuratie vervangen?", "${snap.profiles.size} server(s), ${snap.apps.size} app(s), ${snap.secrets.size} geheim(en). Dit vervangt de huidige lokale SERVER HUB-configuratie.", "Importeren", true, {
+        ConfirmDialog("Importeren en huidige configuratie vervangen?", "${snap.profiles.size} server(s), ${snap.apps.size} app(s), ${snap.secrets.size} geheim(en). Dit vervangt de huidige lokale Haven-configuratie.", "Importeren", true, {
             scope.launch { HubConfigBackup.apply(snap, hub.store, hub.secrets); hub.clients.invalidate(); msg = "Configuratie hersteld." }
         }, { importConfirm = null })
     }

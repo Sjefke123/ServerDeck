@@ -22,9 +22,6 @@ import nl.serverhub.app.browser.BrowserScreen
 import nl.serverhub.app.diagnostics.DiagnosticsScreen
 import nl.serverhub.app.files.FilesScreen
 import nl.serverhub.app.hub
-import nl.serverhub.app.immich.ImmichScreen
-import nl.serverhub.app.amp.AmpScreen
-import nl.serverhub.app.n8n.N8nScreen
 import nl.serverhub.app.notifications.NotificationsScreen
 import nl.serverhub.app.server.ServerScreen
 import nl.serverhub.app.settings.*
@@ -47,7 +44,7 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
     val ready = profiles != null
     if (!ready) return
 
-    val start = if (!settings.onboardingDone && profiles!!.isEmpty()) Routes.WIZARD else when (settings.startPage) { "apps" -> Routes.APPS; "server" -> Routes.SERVER; else -> Routes.HOME }
+    val start = if (!settings.onboardingDone && profiles!!.isEmpty()) Routes.WELCOME else when (settings.startPage) { "apps" -> Routes.APPS; "server" -> Routes.SERVER; else -> Routes.HOME }
 
     LaunchedEffect(pendingRoute) {
         val r = pendingRoute ?: return@LaunchedEffect
@@ -62,7 +59,7 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
         Tab(Routes.HOME, "Home", Icons.Rounded.Dashboard), Tab(Routes.APPS, "Apps", Icons.Rounded.Apps),
         Tab(Routes.SERVER, "Server", Icons.Rounded.Dns), Tab(Routes.SWITCHER, "Tabs", Icons.Rounded.Tab), Tab(Routes.MORE, "Meer", Icons.Rounded.MoreHoriz),
     )
-    val showBar = route in bottom.map { it.route } + listOf(Routes.AMP, Routes.IMMICH, Routes.N8N, Routes.FILES, Routes.SSH, Routes.BACKUP, Routes.NOTIFICATIONS, Routes.SETTINGS, Routes.DIAGNOSTICS)
+    val showBar = route in bottom.map { it.route } + listOf(Routes.FILES, Routes.SSH, Routes.BACKUP, Routes.NOTIFICATIONS, Routes.SETTINGS, Routes.DIAGNOSTICS)
 
     // Back-knop: vanuit een hoofdtab terug naar Home; vanuit Home laat het systeem de app sluiten
     BackHandler(enabled = route in listOf(Routes.APPS, Routes.SERVER, Routes.SWITCHER, Routes.MORE)) {
@@ -75,7 +72,7 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
             if (showBar) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 bottom.forEach { t ->
                     val selected = backEntry?.destination?.hierarchy?.any { it.route == t.route } == true ||
-                        (t.route == Routes.MORE && route in listOf(Routes.AMP, Routes.IMMICH, Routes.N8N, Routes.FILES, Routes.SSH, Routes.BACKUP, Routes.NOTIFICATIONS, Routes.SETTINGS, Routes.DIAGNOSTICS))
+                        (t.route == Routes.MORE && route in listOf(Routes.FILES, Routes.SSH, Routes.BACKUP, Routes.NOTIFICATIONS, Routes.SETTINGS, Routes.DIAGNOSTICS))
                     NavigationBarItem(selected, onClick = {
                         nav.navigate(t.route) { popUpTo(nav.graph.findStartDestination().id) { saveState = false }; launchSingleTop = true }
                     }, icon = {
@@ -87,21 +84,19 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
     ) { pad ->
         val anim = settings.animations
         NavHost(
-            nav, startDestination = start, modifier = Modifier.padding(if (route == Routes.BROWSER || route == Routes.WIZARD) PaddingValues() else pad),
+            nav, startDestination = start, modifier = Modifier.padding(if (route == Routes.BROWSER || route == Routes.WIZARD || route == Routes.WELCOME) PaddingValues() else pad),
             enterTransition = { if (anim) fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 12 } else EnterTransition.None },
             exitTransition = { if (anim) fadeOut(tween(150)) else ExitTransition.None },
             popEnterTransition = { if (anim) fadeIn(tween(220)) else EnterTransition.None },
             popExitTransition = { if (anim) fadeOut(tween(150)) + slideOutHorizontally(tween(220)) { it / 12 } else ExitTransition.None },
         ) {
+            composable(Routes.WELCOME) { nl.serverhub.app.settings.WelcomeScreen(nav) }
             composable(Routes.HOME) { HomeScreen(nav) }
             composable(Routes.APPS) { AppsScreen(nav) }
             composable(Routes.SERVER) { ServerScreen(nav) }
             composable(Routes.SWITCHER) { SwitcherScreen(nav) }
             composable(Routes.MORE) { MoreScreen(nav) }
             composable(Routes.BROWSER) { BrowserScreen(nav) }
-            composable(Routes.AMP) { AmpScreen(nav) }
-            composable(Routes.IMMICH) { ImmichScreen(nav) }
-            composable(Routes.N8N) { N8nScreen(nav) }
             composable(Routes.FILES) { FilesScreen(nav) }
             composable(Routes.SSH) { SshScreen(nav) }
             composable(Routes.BACKUP) { BackupScreen(nav) }

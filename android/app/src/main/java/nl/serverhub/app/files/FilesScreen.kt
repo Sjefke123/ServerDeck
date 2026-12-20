@@ -31,7 +31,7 @@ import java.io.File
 
 private data class Clip(val move: Boolean, val root: String, val path: String, val name: String)
 
-/** Bestandsbeheer via de SERVER HUB API; beperkt tot mappen die op de server expliciet zijn geconfigureerd. */
+/** Bestandsbeheer via de server-API; beperkt tot mappen die op de server expliciet zijn geconfigureerd. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilesScreen(nav: NavHostController) {

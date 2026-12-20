@@ -40,7 +40,7 @@ class MonitorRepository(
         job = scope.launch { loop() }
     }
 
-    fun stop() { job?.cancel(); job = null; ws?.cancel(); ws = null }
+    fun stop() { scope.launch { store.activeProfile()?.let { flushMetrics(it.id) } }; job?.cancel(); job = null; ws?.cancel(); ws = null }
 
     /** Forceer onmiddellijk verversen (pull-to-refresh / na een actie). */
     suspend fun refreshNow() { runOnce(withSlow = true) }
@@ -72,11 +72,25 @@ class MonitorRepository(
         _conn.value = if (snap.serverReachable) ConnState.ONLINE else ConnState.OFFLINE
         snap.system?.let { pushHistory(it) }
         recordConnection(profile, snap)
+        recordMetric(profile.id, HistoryMath.sample(System.currentTimeMillis(), if (snap.serverReachable) snap.system else null))
         if (snap.serverReachable && store.settings.get().offlineCache) cache(profile, snap)
         if (!snap.serverReachable) loadCache(profile)
         notifier.process(snap)
         if (snap.serverReachable && profile.backend == nl.serverhub.app.model.Backend.SSH && scanned.add(profile.id)) scope.launch { runCatching { nl.serverhub.app.appmanager.AutoDiscovery.run(ctx.applicationContext as nl.serverhub.app.HubApp, profile) } }
         return snap.serverReachable
+    }
+
+    private val pending = ArrayList<nl.serverhub.app.serverapi.MetricSample>()
+    private var lastFlush = 0L
+    private suspend fun recordMetric(profileId: String, s: nl.serverhub.app.serverapi.MetricSample) {
+        pending += s
+        if (pending.size >= 6 || System.currentTimeMillis() - lastFlush > 120_000) flushMetrics(profileId)
+    }
+    suspend fun flushMetrics(profileId: String) {
+        if (pending.isEmpty()) return
+        val add = pending.toList(); pending.clear(); lastFlush = System.currentTimeMillis()
+        val cutoff = lastFlush - 24 * 3600_000L
+        store.metrics.update { m -> m + (profileId to ((m[profileId].orEmpty() + add).filter { it.t >= cutoff }.takeLast(3000))) }
     }
 
     private fun pushHistory(s: SystemInfo) { _history.value = (_history.value + s).takeLast(90) }

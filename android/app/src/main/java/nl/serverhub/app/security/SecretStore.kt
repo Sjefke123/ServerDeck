@@ -64,9 +64,6 @@ open class SecretStore(context: Context, private val cipher: SecretCipher = Keys
 
     companion object {
         fun hubToken(profileId: String) = "hub_token:$profileId"
-        fun ampPassword(profileId: String) = "amp_pw:$profileId"
-        fun immichKey(profileId: String) = "immich_key:$profileId"
-        fun n8nKey(profileId: String) = "n8n_key:$profileId"
         fun sshPassword(profileId: String) = "ssh_pw:$profileId"
         fun sshPrivateKey(keyId: String) = "ssh_key:$keyId"
         fun sshPassphrase(keyId: String) = "ssh_kp:$keyId"

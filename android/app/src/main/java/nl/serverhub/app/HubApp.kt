@@ -22,6 +22,9 @@ class HubApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Android levert een afgeslankte 'BC'-provider; JSch heeft de volledige nodig (Ed25519, curve25519, chacha20 enz.).
+        java.security.Security.removeProvider("BC")
+        java.security.Security.insertProviderAt(org.bouncycastle.jce.provider.BouncyCastleProvider(), 1)
         store = HubStore(this)
         secrets = SecretStore(this)
         clients = Clients(store, secrets)

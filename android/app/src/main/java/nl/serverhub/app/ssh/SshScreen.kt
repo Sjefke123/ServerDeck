@@ -63,7 +63,9 @@ fun SshScreen(nav: NavHostController) {
             actions = { IconButton({ keysDialog = true }) { Icon(Icons.Rounded.Key, "SSH-sleutels") }; IconButton({ newDialog = true }) { Icon(Icons.Rounded.Add, "Nieuwe sessie") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         if (sessions.isEmpty()) {
-            EmptyState(Icons.Rounded.Terminal, "Geen SSH-sessies", "Maak verbinding met je server. Hostkeys worden gecontroleerd; privésleutels blijven versleuteld op dit toestel.", "Nieuwe sessie") { newDialog = true }
+            val t = profile?.let { hub.clients.sshTarget(it) }
+            if (t != null) Column(Modifier.padding(16.dp)) { Button({ val s = hub.ssh.open(t); activeId = s.id }, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Terminal, null); Spacer(Modifier.width(8.dp)); Text("Verbinden met ${profile?.name ?: t.label}") } }
+            EmptyState(Icons.Rounded.Terminal, "Geen SSH-sessies", "Met één tik verbinden gebruikt de inloggegevens van je serverprofiel. Hostkeys worden gecontroleerd; wachtwoorden en sleutels blijven versleuteld op dit toestel.", "Andere sessie…") { newDialog = true }
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 sessions.forEach { s -> FilterChip(s.id == active?.id, { activeId = s.id }, label = { Text(s.target.label) },

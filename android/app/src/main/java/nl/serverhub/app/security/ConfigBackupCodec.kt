@@ -32,7 +32,7 @@ object ConfigBackupCodec {
 
     /** @throws IllegalArgumentException bij fout wachtwoord of beschadigde data */
     fun decrypt(blob: String, pass: CharArray): String {
-        require(blob.startsWith(PREFIX)) { "Geen SERVER HUB-versleutelde back-up" }
+        require(blob.startsWith(PREFIX)) { "Geen Haven-versleutelde back-up" }
         val raw = Base64.getDecoder().decode(blob.removePrefix(PREFIX))
         require(raw.size > 28 + 16) { "Beschadigde back-up" }
         val salt = raw.copyOfRange(0, 16); val iv = raw.copyOfRange(16, 28)

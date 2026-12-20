@@ -10,7 +10,7 @@ enum class ConnectionType(val label: String) { LAN("LAN / lokaal IP"), TAILSCALE
 data class ServerProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    /** Basis-URL van de SERVER HUB API, bv. https://host:8443 */
+    /** Basis-URL van de server-API, bv. https://host:8443 */
     val apiUrl: String = "",
     val backend: Backend = Backend.SSH,
     val sshKeyId: String = "",
@@ -26,16 +26,12 @@ data class ServerProfile(
     val sshHost: String = "",
     val sshPort: Int = 22,
     val sshUser: String = "",
-    val ampUrl: String = "",
-    val ampUser: String = "",
-    val immichUrl: String = "",
-    val n8nUrl: String = "",
 ) {
     /** Adres om aan de gebruiker te tonen. */
     fun address(): String = if (backend == Backend.SSH) (sshHost.ifBlank { "(geen host)" } + ":" + sshPort) else apiUrl
 }
 
-enum class Backend(val label: String) { SSH("Direct via SSH (niets installeren op de server)"), API("SERVER HUB API-service (optioneel)") }
+enum class Backend(val label: String) { SSH("Direct via SSH (niets installeren op de server)"), API("server-API-service (optioneel)") }
 
 enum class AppCategory(val label: String) {
     PHOTOS("Foto's"), GAMING("Gaming"), AI("AI"), AUTOMATION("Automatisering"), DEVELOPMENT("Development"),
@@ -44,7 +40,6 @@ enum class AppCategory(val label: String) {
 
 enum class BrowserMode(val label: String) { INTERNAL("In SERVER HUB"), CUSTOM_TAB("Custom Tab"), EXTERNAL("Externe browser") }
 enum class AppAuthMode(val label: String) { NONE("Geen"), SESSION("Inloggen in de app (cookies)"), BASIC("HTTP Basic") }
-enum class Integration(val label: String) { NONE("Geen"), AMP("AMP"), IMMICH("Immich"), N8N("n8n"), PORTAINER("Portainer") }
 
 @Serializable
 data class AppEntry(
@@ -66,7 +61,6 @@ data class AppEntry(
     val authMode: AppAuthMode = AppAuthMode.NONE,
     val basicUser: String = "",
     val monitoring: Boolean = true,
-    val integration: Integration = Integration.NONE,
     /** manual | docker | config */
     val source: String = "manual",
     val lastOpened: Long = 0L,
@@ -90,23 +84,27 @@ data class AppSettings(
     val activeProfileId: String = "",
     val onboardingDone: Boolean = false,
     val startPage: String = "home",
+    val updateRepo: String = "sjefke123/homepage",
+    val updateBranch: String = "claude/zealous-goodall-aucvhu",
     /** URL's die de gebruiker bewust uit de catalogus verwijderde; automatisch scannen voegt ze niet opnieuw toe. */
     val ignoredUrls: List<String> = emptyList(),
 )
 
 enum class WidgetType(val label: String) {
-    CPU("CPU"), RAM("RAM"), STORAGE("Opslag"), NETWORK("Netwerk"), UPTIME("Uptime"), DOCKER("Docker"),
-    MINECRAFT("Minecraft"), AMP("AMP"), IMMICH("Immich"), N8N("n8n"), BACKUPS("Back-ups"),
-    NOTIFICATIONS("Notificaties"), RECENT("Recent geopend")
+    CPU("CPU"), RAM("RAM"), STORAGE("Opslag"), NETWORK("Netwerk"), UPTIME("Uptime"), DOCKER("Docker"), BACKUPS("Back-ups"),
+    NOTIFICATIONS("Notificaties"), RECENT("Recent geopend"), APP("App/container")
 }
 
 @Serializable
-data class WidgetConfig(val type: WidgetType, val enabled: Boolean = true, val order: Int = 0, val wide: Boolean = false)
+data class WidgetConfig(val type: WidgetType, val enabled: Boolean = true, val order: Int = 0, val wide: Boolean = false,
+    /** Alleen bij type APP: een app uit de catalogus, of een containernaam. */
+    val appId: String? = null, val container: String? = null) {
+    val key: String get() = type.name + ":" + (appId ?: container ?: "")
+}
 
 enum class NotifCategory(val label: String, val channel: String) {
     SERVER("Server online/offline", "server"), CPU("CPU te hoog", "resources"), RAM("RAM te hoog", "resources"),
-    DISK("Opslag bijna vol", "resources"), MINECRAFT("Minecraft", "apps"), AMP("AMP", "apps"), IMMICH("Immich", "apps"),
-    DOCKER("Docker-container gestopt", "apps"), BACKUP("Back-up mislukt", "backup"), SERVICE("Serviceproblemen", "apps"),
+    DISK("Opslag bijna vol", "resources"), DOCKER("Docker-container gestopt", "apps"), BACKUP("Back-up mislukt", "backup"), SERVICE("Serviceproblemen", "apps"),
     MAINTENANCE("Onderhoud", "server")
 }
 
