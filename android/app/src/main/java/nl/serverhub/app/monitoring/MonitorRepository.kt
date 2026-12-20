@@ -33,6 +33,7 @@ class MonitorRepository(
     private var ws: WebSocket? = null
     private var lastWsAt = 0L
     private var lastConnOk: Boolean? = null
+    private val scanned = HashSet<String>()
 
     fun start() {
         if (job?.isActive == true) return
@@ -74,6 +75,7 @@ class MonitorRepository(
         if (snap.serverReachable && store.settings.get().offlineCache) cache(profile, snap)
         if (!snap.serverReachable) loadCache(profile)
         notifier.process(snap)
+        if (snap.serverReachable && profile.backend == nl.serverhub.app.model.Backend.SSH && scanned.add(profile.id)) scope.launch { runCatching { nl.serverhub.app.appmanager.AutoDiscovery.run(ctx.applicationContext as nl.serverhub.app.HubApp, profile) } }
         return snap.serverReachable
     }
 

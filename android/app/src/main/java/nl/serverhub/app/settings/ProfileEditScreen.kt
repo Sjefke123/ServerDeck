@@ -133,14 +133,14 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
         } else TopAppBar(title = { Text(if (existing == null) "Server toevoegen" else "Server bewerken") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (backend == Backend.SSH) InfoBanner("Vul alleen het IP-adres en je SSH-inloggegevens in. De app logt in, scant de server (systeem, Docker, services, apps) en toont alles. Er wordt niets op de server geïnstalleerd.")
+            if (backend == Backend.SSH) InfoBanner("Vul je Tailscale-adres (100.x.x.x of naam.ts.net) en je SSH-login in. De app scant dan automatisch alles: systeem, containers en websites/apps, en voegt ze toe. Er wordt niets op de server geïnstalleerd. Tailscale moet op deze telefoon aan staan.")
             if (backend == Backend.API) OutlinedButton({ scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan de koppel-QR van je server").setBeepEnabled(false).setOrientationLocked(false)) }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("QR-code scannen")
             }
             HubTextField(name, { name = it }, "Naam van de server", placeholder = "Bijv. Thuisserver")
             Dropdown("Verbindingstype", type.label, ConnectionType.values().map { it.label }) { type = ConnectionType.values()[it] }
             if (backend == Backend.SSH) {
-                HubTextField(sshHost, { sshHost = it }, "IP-adres of hostnaam van de server", placeholder = "bijv. het lokale IP of Tailscale-naam", keyboard = KeyboardType.Uri)
+                HubTextField(sshHost, { sshHost = it }, "Tailscale-IP of -naam van de server", placeholder = "100.x.x.x of server.tailnet.ts.net", keyboard = KeyboardType.Uri)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(0.35f)) { HubTextField(sshPort, { sshPort = it.filter(Char::isDigit) }, "SSH-poort", keyboard = KeyboardType.Number) }
                     Box(Modifier.weight(0.65f)) { HubTextField(sshUser, { sshUser = it }, "Gebruikersnaam") }
@@ -223,6 +223,7 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
                         hub.store.settings.update { it.copy(activeProfileId = if (it.activeProfileId.isBlank() || existing == null) p.id else it.activeProfileId, onboardingDone = true) }
                         hub.clients.invalidate()
                         hub.monitor.refreshNow()
+                        if (p.backend == Backend.SSH) hub.appScope.launch { runCatching { nl.serverhub.app.appmanager.AutoDiscovery.run(hub, p) } }
                         if (wizard) nav.navigate(Routes.HOME) { popUpTo(Routes.WIZARD) { inclusive = true } } else nav.popBackStack()
                     }
                 }

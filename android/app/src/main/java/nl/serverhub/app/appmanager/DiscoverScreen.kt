@@ -64,6 +64,7 @@ fun DiscoverScreen(nav: NavHostController) {
                     scope.launch {
                         val picks = found.filter { selected[keyOf(it)] ?: existing.none { e -> e.profileId == profile?.id && e.url.trimEnd('/').equals(it.url.trimEnd('/'), true) } }
                         var added = 0
+                        hub.store.settings.update { s -> s.copy(ignoredUrls = s.ignoredUrls - picks.map { it.url }.toSet()) }
                         hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, picks.map { AppCatalog.fromDiscovered(it, profile!!.id) }); added = n; m }
                         done = "$added app(s) toegevoegd aan de catalogus."
                     }

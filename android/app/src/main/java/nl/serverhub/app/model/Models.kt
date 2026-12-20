@@ -20,7 +20,7 @@ data class ServerProfile(
     val backupCommand: String = "",
     /** Optionele startpagina/homepage van de server (bv. dashboard). */
     val homeUrl: String = "",
-    val connectionType: ConnectionType = ConnectionType.LAN,
+    val connectionType: ConnectionType = ConnectionType.TAILSCALE,
     /** SHA-256 (hex) van het servercertificaat dat de gebruiker expliciet heeft vertrouwd (self-signed). */
     val pinnedCertSha256: String? = null,
     val sshHost: String = "",
@@ -90,6 +90,8 @@ data class AppSettings(
     val activeProfileId: String = "",
     val onboardingDone: Boolean = false,
     val startPage: String = "home",
+    /** URL's die de gebruiker bewust uit de catalogus verwijderde; automatisch scannen voegt ze niet opnieuw toe. */
+    val ignoredUrls: List<String> = emptyList(),
 )
 
 enum class WidgetType(val label: String) {

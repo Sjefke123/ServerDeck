@@ -70,7 +70,8 @@ fun AppsScreen(nav: NavHostController) {
                     DropdownMenuItem({ Text(if (showHidden) "Verborgen apps verbergen" else "Verborgen apps tonen") }, { showHidden = !showHidden; topMenu = false })
                     DropdownMenuItem({ Text("Exporteren (JSON)") }, { topMenu = false; exportLauncher.launch("serverhub-apps.json") })
                     DropdownMenuItem({ Text("Importeren (JSON)") }, { topMenu = false; importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
-                    DropdownMenuItem({ Text("Opnieuw ontdekken") }, { topMenu = false; nav.navigate(Routes.DISCOVER) })
+                    DropdownMenuItem({ Text("Nu alles automatisch scannen") }, { topMenu = false; scope.launch { msg = try { AutoDiscovery.run(hub, profile!!).let { n -> if (n == 0) "Geen nieuwe apps gevonden." else "$n nieuwe app(s) toegevoegd." } } catch (e: Exception) { "Scan mislukt: ${e.message}" } } })
+                    DropdownMenuItem({ Text("Handmatig kiezen…") }, { topMenu = false; nav.navigate(Routes.DISCOVER) })
                 }
             }
         }
@@ -112,7 +113,7 @@ fun AppsScreen(nav: NavHostController) {
     }
     removeFor?.let { a ->
         ConfirmDialog("Uit catalogus verwijderen?", "\"${a.name}\" verdwijnt alleen uit SERVER HUB. De echte applicatie op je server blijft ongemoeid.", "Verwijderen", danger = true,
-            onConfirm = { scope.launch { hub.store.apps.update { l -> l.filter { it.id != a.id } }; hub.tabs.tabs.value.firstOrNull { it.appId == a.id }?.let { hub.tabs.close(it.id) } } }, onDismiss = { removeFor = null })
+            onConfirm = { scope.launch { hub.store.settings.update { it.copy(ignoredUrls = it.ignoredUrls + a.url) }; hub.store.apps.update { l -> l.filter { it.id != a.id } }; hub.tabs.tabs.value.firstOrNull { it.appId == a.id }?.let { hub.tabs.close(it.id) } } }, onDismiss = { removeFor = null })
     }
     LaunchedEffect(all, profile) { Shortcuts.publish(ctx, all.filter { it.favorite && it.profileId == profile?.id }) }
 }

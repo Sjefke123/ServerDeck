@@ -262,3 +262,10 @@ class MiscTest {
     @Test fun urlNormalizeDefaultsToHttps() { assertEquals("https://a.nl", TabManager.normalize("a.nl")); assertEquals("http://1.2.3.4:8080", TabManager.normalize("http://1.2.3.4:8080")); assertEquals("about:blank", TabManager.normalize(" ")) }
     @Test fun jsonDefaultsSurviveUnknownKeys() { val p = HubJson.decodeFromString(ServerProfile.serializer(), """{"name":"x","futureField":1}"""); assertEquals(Backend.SSH, p.backend) }
 }
+
+class AutoDiscoveryTest {
+    @Test fun titleExtraction() {
+        assertEquals("Immich", nl.serverhub.app.appmanager.AutoDiscovery.extractTitle("<html><head><TITLE>\n  Immich \n</title>"))
+        assertNull(nl.serverhub.app.appmanager.AutoDiscovery.extractTitle("<html>geen titel</html>"))
+    }
+}
