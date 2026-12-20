@@ -38,10 +38,11 @@ fun WelcomeScreen(nav: NavHostController) {
         Spacer(Modifier.height(28.dp))
         Text("Kies je stijl", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
-        listOf(ThemeMode.AMOLED to "Echt zwart: mooi en zuinig op OLED", ThemeMode.DARK to "Donkergrijs", ThemeMode.LIGHT to "Licht", ThemeMode.SYSTEM to "Volgt je telefoon").forEach { (m, sub) ->
+        listOf(ThemeMode.AMOLED to "Echt zwart: mooi en zuinig op OLED", ThemeMode.DARK to "Donkergrijs", ThemeMode.LIGHT to "Licht", ThemeMode.OCEAN to "Diepblauw met ijsblauw accent", ThemeMode.SUNSET to "Paars met warm oranje", ThemeMode.FOREST to "Donkergroen met lichtgroen", ThemeMode.ROSE to "Donkerroze met roze accent", ThemeMode.PAPER to "Warm papierlicht", ThemeMode.SYSTEM to "Volgt je telefoon").forEach { (m, sub) ->
             val sel = s.themeMode == m
-            HubCard(Modifier.padding(vertical = 5.dp), onClick = { scope.launch { hub.store.settings.update { it.copy(themeMode = m) } } }, accentBorder = sel) {
+            HubCard(Modifier.padding(vertical = 5.dp), onClick = { scope.launch { hub.store.settings.update { it.copy(themeMode = m, accentHex = ThemePresets.all[m]?.accent ?: it.accentHex) } } }, accentBorder = sel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThemePresets.all[m]?.let { p -> Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(p.bg)).border(2.dp, parseAccent(p.accent), RoundedCornerShape(10.dp))); Spacer(Modifier.width(12.dp)) }
                     Column(Modifier.weight(1f)) { Text(m.label, style = MaterialTheme.typography.titleMedium); Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (sel) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
                 }

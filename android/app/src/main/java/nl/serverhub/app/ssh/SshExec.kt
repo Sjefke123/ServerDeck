@@ -21,9 +21,12 @@ class SshExec(
 ) {
     private var session: Session? = null
     private val mutex = Mutex()
+    /** Na een mislukte verbinding proberen we een tijdje niet opnieuw: voorkomt aanvalsachtige herhaalpogingen (fail2ban!) door parallelle aanroepen. */
+    private var lastFail: Pair<Long, SshState>? = null
+    var cooldownMs = 30_000L
 
     /** Test/maak verbinding. [trust] = vingerafdruk die de gebruiker zojuist heeft goedgekeurd. */
-    suspend fun connect(trust: String? = null): SshState = mutex.withLock { open(trust) }
+    suspend fun connect(trust: String? = null): SshState = mutex.withLock { lastFail = null; open(trust) }
 
     private suspend fun open(trust: String?): SshState = withContext(Dispatchers.IO) {
         session?.takeIf { it.isConnected }?.let { return@withContext SshState.Connected }
@@ -50,6 +53,7 @@ class SshExec(
             t.password?.let { s.setPassword(it) }
             s.setConfig("StrictHostKeyChecking", "yes")
             s.setConfig("PreferredAuthentications", if (t.privateKey != null) "publickey,keyboard-interactive,password" else "password,keyboard-interactive")
+            SshAlgorithms.apply(s, kh.filter { it.hostPort == hostPort }.map { it.type })
             s.setServerAliveInterval(20_000)
             s.connect(10_000)
             if (trust != null) seen?.let { (ty, fp) -> remember(KnownHost(hostPort, ty, fp)) }
@@ -62,6 +66,8 @@ class SshExec(
                 m.contains("UnknownHostKey", true) || m.contains("reject HostKey", true) -> seen?.let { SshState.UnknownHost(hostPort, it.first, it.second) } ?: SshState.Failed(m)
                 m.contains("Auth fail", true) || m.contains("Auth cancel", true) -> SshState.Failed("Inloggen mislukt: gebruikersnaam of wachtwoord/sleutel onjuist.")
                 m.contains("timeout", true) || m.contains("timed out", true) -> SshState.Failed("Time-out: ${t.host}:${t.port} reageert niet (juist IP? firewall? staat SSH aan?).")
+                m.contains("closed by foreign host", true) || m.contains("Connection reset", true) || m.contains("Broken pipe", true) || m.contains("End of IO Stream", true) ->
+                    SshState.Failed("De server sloot de verbinding meteen (${t.host}:${t.port}). Veelvoorkomende oorzaken: (1) Tailscale SSH staat aan op de server — die accepteert geen wachtwoord; zet uit met `sudo tailscale set --ssh=false` of gebruik een SSH-sleutel; (2) fail2ban/firewall heeft dit toestel tijdelijk geblokkeerd na mislukte pogingen (wacht 10 min of `sudo fail2ban-client unban <ip>`); (3) sshd staat alleen bepaalde gebruikers/adressen toe (AllowUsers, MaxStartups).")
                 m.contains("refused", true) -> SshState.Failed("Verbinding geweigerd door $hostPort: draait SSH op die poort?")
                 m.contains("UnknownHost", true) || m.contains("unresolved", true) -> SshState.Failed("Host ${t.host} niet gevonden.")
                 else -> SshState.Failed(m.ifBlank { "SSH-fout" })
@@ -70,7 +76,11 @@ class SshExec(
     }
 
     private suspend fun ready(): Session {
-        val st = mutex.withLock { open(null) }
+        val st = mutex.withLock {
+            val f = lastFail
+            if (f != null && System.currentTimeMillis() - f.first < cooldownMs) f.second
+            else open(null).also { r -> lastFail = if (r is SshState.Connected) null else System.currentTimeMillis() to r }
+        }
         if (st !is SshState.Connected) throw SshFailure(st, when (st) {
             is SshState.Failed -> st.message
             is SshState.UnknownHost -> "Server nog niet vertrouwd (hostkey). Open de serverinstellingen en voer de verbindingstest uit."
@@ -109,5 +119,19 @@ class SshExec(
             val ch = s.openChannel("sftp") as ChannelSftp
             try { ch.connect(8_000); block(ch) } finally { runCatching { ch.disconnect() } }
         }
+    }
+}
+
+/** Conservatieve voorkeursvolgorde: algoritmes die Android/Java zelf kan, met curve25519/chacha20 als laatste keus. Niets wordt uitgesloten. */
+object SshAlgorithms {
+    /** [trustedTypes]: al vertrouwde hostkey-typen voor deze host. Dan eisen we ook precies dat type: een andere sleutel-soort aanbieden kan geen ongemerkte vervanging zijn. */
+    fun apply(s: Session, trustedTypes: List<String> = emptyList()) {
+        if (trustedTypes.isNotEmpty()) s.setConfig("server_host_key", trustedTypes.joinToString(",")) else
+        s.setConfig("kex", "ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group14-sha256,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group14-sha1")
+        s.setConfig("server_host_key", "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-ed25519,ssh-rsa")
+        s.setConfig("cipher.s2c", "aes128-ctr,aes256-ctr,aes192-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com")
+        s.setConfig("cipher.c2s", "aes128-ctr,aes256-ctr,aes192-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com")
+        s.setConfig("mac.s2c", "hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1")
+        s.setConfig("mac.c2s", "hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1")
     }
 }

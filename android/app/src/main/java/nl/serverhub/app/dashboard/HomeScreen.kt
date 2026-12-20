@@ -38,9 +38,9 @@ fun HomeScreen(nav: NavHostController) {
     var pickDialog by remember { mutableStateOf(false) }
     var profileMenu by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
-    val myApps = apps.filter { it.profileId == profile?.id && !it.hidden }.sortedWith(compareByDescending<AppEntry> { it.favorite }.thenBy { it.order }.thenBy { it.name.lowercase() })
-    val data = WidgetData(snap, history, myApps, notifs, profile)
-    val shown = widgets.filter { it.enabled }.sortedBy { it.order }
+    val myApps = remember(apps, profile?.id) { apps.filter { it.profileId == profile?.id && !it.hidden }.sortedWith(compareByDescending<AppEntry> { it.favorite }.thenBy { it.order }.thenBy { it.name.lowercase() }) }
+    val data = remember(snap, history, myApps, notifs, profile) { WidgetData(snap, history, myApps, notifs, profile) }
+    val shown = remember(widgets) { widgets.filter { it.enabled }.sortedBy { it.order } }
 
     PullToRefreshBox(refreshing, onRefresh = { scope.launch { refreshing = true; hub.monitor.refreshNow(); refreshing = false } }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -80,9 +80,7 @@ fun HomeScreen(nav: NavHostController) {
                 InfoBanner("Dashboard aanpassen: gebruik de pijlen om te verplaatsen, ↔ voor volle breedte en ✕ om te verwijderen.")
             }
             // Widgets in rijen van 2 (brede widgets nemen een hele rij)
-            val rows = mutableListOf<List<WidgetConfig>>(); var buf = mutableListOf<WidgetConfig>()
-            shown.forEach { w -> if (w.wide) { if (buf.isNotEmpty()) { rows += buf; buf = mutableListOf() }; rows += listOf(w) } else { buf += w; if (buf.size == 2) { rows += buf; buf = mutableListOf() } } }
-            if (buf.isNotEmpty()) rows += buf
+            val rows = packRows(shown)
             items(rows, key = { r -> r.joinToString { it.key } }) { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { w ->
@@ -206,4 +204,11 @@ private fun AppWidgetPicker(apps: List<AppEntry>, containers: List<nl.serverhub.
         }
         onSave(list); onDismiss()
     }) { Text("Opslaan") } }, dismissButton = { TextButton(onDismiss) { Text("Annuleren") } })
+}
+
+private fun packRows(shown: List<WidgetConfig>): List<List<WidgetConfig>> {
+    val rows = mutableListOf<List<WidgetConfig>>(); var buf = mutableListOf<WidgetConfig>()
+    shown.forEach { w -> if (w.wide) { if (buf.isNotEmpty()) { rows += buf; buf = mutableListOf() }; rows += listOf(w) } else { buf += w; if (buf.size == 2) { rows += buf; buf = mutableListOf() } } }
+    if (buf.isNotEmpty()) rows += buf
+    return rows
 }

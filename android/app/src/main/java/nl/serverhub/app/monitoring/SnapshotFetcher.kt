@@ -9,7 +9,7 @@ import okhttp3.Request
 
 /** Haalt een volledige snapshot op. Elke bron faalt afzonderlijk zodat één kapotte integratie de rest niet blokkeert. */
 class SnapshotFetcher(private val clients: Clients) {
-    suspend fun fetch(profile: ServerProfile, apps: List<AppEntry>, withSlow: Boolean = true): Snapshot = coroutineScope {
+    suspend fun fetch(profile: ServerProfile, apps: List<AppEntry>, withSlow: Boolean = true, withUpdates: Boolean = withSlow): Snapshot = coroutineScope {
         val hub = clients.backend(profile)
         val now = System.currentTimeMillis()
         if (hub == null) return@coroutineScope Snapshot(now, false, "Geen inloggegevens ingesteld voor dit profiel.")
@@ -18,7 +18,7 @@ class SnapshotFetcher(private val clients: Clients) {
         val dockerD = async { if (withSlow) runCatching { hub.docker() }.getOrNull() else null }
         val svcD = async { if (withSlow) runCatching { hub.services() }.getOrNull() else null }
         val backupD = async { if (withSlow) runCatching { hub.backups() }.getOrNull() else null }
-        val updD = async { if (withSlow) runCatching { hub.updates() }.getOrNull() else null }
+        val updD = async { if (withUpdates) runCatching { hub.updates() }.getOrNull() else null }
         val monitored = apps.filter { it.monitoring && !it.hidden && it.profileId == profile.id }
         val healthD = monitored.map { a -> a.id to async { checkUrl(clients, profile, a) } }
 

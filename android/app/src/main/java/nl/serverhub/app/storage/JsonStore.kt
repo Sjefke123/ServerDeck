@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
@@ -25,7 +26,7 @@ class JsonStore<T>(
 ) {
     private val key = stringPreferencesKey(name)
 
-    val flow: Flow<T> = ds.data.map { p -> decode(p[key]) }
+    val flow: Flow<T> = ds.data.map { p -> p[key] }.distinctUntilChanged().map { decode(it) }
 
     suspend fun get(): T = flow.first()
 

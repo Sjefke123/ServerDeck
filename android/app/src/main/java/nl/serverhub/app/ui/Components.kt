@@ -17,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -53,8 +52,8 @@ fun HubCard(
     val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     val border = BorderStroke(1.dp, if (accentBorder) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant)
     val inner: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(contentPadding), content = content) }
-    if (onClick != null) Card(onClick = onClick, modifier = modifier.shadow(2.dp, shape, clip = false), shape = shape, colors = colors, border = border, content = inner)
-    else Card(modifier = modifier.shadow(2.dp, shape, clip = false), shape = shape, colors = colors, border = border, content = inner)
+    if (onClick != null) Card(onClick = onClick, modifier = modifier, shape = shape, colors = colors, border = border, content = inner)
+    else Card(modifier = modifier, shape = shape, colors = colors, border = border, content = inner)
 }
 
 @Composable

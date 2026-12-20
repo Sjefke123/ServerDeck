@@ -73,6 +73,7 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                 target.password?.let { s.setPassword(it) }
                 s.setConfig("StrictHostKeyChecking", "yes")
                 s.setConfig("PreferredAuthentications", if (target.privateKey != null) "publickey,keyboard-interactive,password" else "password,keyboard-interactive")
+                SshAlgorithms.apply(s, knownHosts.filter { it.hostPort == hostPort }.map { it.type })
                 s.setServerAliveInterval(20_000)
                 s.connect(10_000)
                 if (trustFingerprint != null) seen?.let { (t, fp) -> remember(KnownHost(hostPort, t, fp)) }
@@ -91,6 +92,7 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                     m.contains("UnknownHostKey", true) || m.contains("reject HostKey", true) -> seen?.let { SshState.UnknownHost(hostPort, it.first, it.second) } ?: SshState.Failed(m)
                     m.contains("Auth fail", true) || m.contains("Auth cancel", true) -> SshState.Failed("Authenticatie mislukt (gebruikersnaam, wachtwoord of sleutel onjuist).")
                     m.contains("timeout", true) || m.contains("timed out", true) -> SshState.Failed("Time-out bij verbinden met $hostPort.")
+                    m.contains("closed by foreign host", true) || m.contains("Connection reset", true) -> SshState.Failed("De server sloot de verbinding meteen. Mogelijke oorzaken: Tailscale SSH staat aan (geen wachtwoord-login; zet uit met `sudo tailscale set --ssh=false` of gebruik een SSH-sleutel), fail2ban/firewall blokkeert dit toestel tijdelijk, of sshd beperkt gebruikers/adressen.")
                     m.contains("Connection refused", true) -> SshState.Failed("Verbinding geweigerd door $hostPort (draait sshd op die poort?).")
                     else -> SshState.Failed(m.ifBlank { "SSH-fout" })
                 }

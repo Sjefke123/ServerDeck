@@ -33,6 +33,18 @@ fun parseAccent(hex: String): Color = runCatching {
 /** Donkerder variant van de accentkleur voor voldoende contrast op lichte achtergrond. */
 private fun darken(c: Color, f: Float = 0.55f) = Color(c.red * f, c.green * f, c.blue * f, 1f)
 
+/** Kleurenthema's: achtergrond, oppervlak, variant, accent en of het licht of donker is. */
+data class ThemePreset(val dark: Boolean, val bg: Long, val surface: Long, val variant: Long, val accent: String, val text: Long)
+object ThemePresets {
+    val all: Map<ThemeMode, ThemePreset> = mapOf(
+        ThemeMode.OCEAN to ThemePreset(true, 0xFF06121F, 0xFF0B1B2D, 0xFF12283F, "4FC3F7", 0xFFE3F1FA),
+        ThemeMode.SUNSET to ThemePreset(true, 0xFF150B1E, 0xFF1E1230, 0xFF2B1A44, "FF8A65", 0xFFF6E9F0),
+        ThemeMode.FOREST to ThemePreset(true, 0xFF08140D, 0xFF0F2016, 0xFF17301F, "9CCC65", 0xFFE6F2E4),
+        ThemeMode.ROSE to ThemePreset(true, 0xFF1A0A12, 0xFF26111C, 0xFF361827, "FF80AB", 0xFFFBE7EF),
+        ThemeMode.PAPER to ThemePreset(false, 0xFFFAF6EE, 0xFFFFFFFF, 0xFFEFE7D6, "7A5C2E", 0xFF2A2118),
+    )
+}
+
 class HubExtras(val animations: Boolean, val accent: Color, val amoled: Boolean)
 val LocalHubExtras = staticCompositionLocalOf { HubExtras(true, Emerald, true) }
 
@@ -41,7 +53,8 @@ fun ServerHubTheme(mode: ThemeMode, accentHex: String, animations: Boolean, cont
     val sysDark = isSystemInDarkTheme()
     val effective = when (mode) { ThemeMode.SYSTEM -> if (sysDark) ThemeMode.DARK else ThemeMode.LIGHT; else -> mode }
     val accent = parseAccent(accentHex)
-    val scheme = when (effective) {
+    val preset = ThemePresets.all[effective]
+    val scheme = if (preset != null) presetScheme(preset, accent) else when (effective) {
         ThemeMode.AMOLED -> darkColorScheme(
             primary = accent, onPrimary = Color.Black, primaryContainer = accent.copy(alpha = 0.18f), onPrimaryContainer = accent,
             secondary = accent, onSecondary = Color.Black, tertiary = Palette.info,
@@ -74,7 +87,7 @@ fun ServerHubTheme(mode: ThemeMode, accentHex: String, animations: Boolean, cont
             val w = (view.context as? Activity)?.window ?: return@SideEffect
             w.statusBarColor = Color.Transparent.toArgb(); w.navigationBarColor = Color.Transparent.toArgb()
             WindowCompat.getInsetsController(w, view).apply {
-                isAppearanceLightStatusBars = effective == ThemeMode.LIGHT; isAppearanceLightNavigationBars = effective == ThemeMode.LIGHT
+                isAppearanceLightStatusBars = effective == ThemeMode.LIGHT || preset?.dark == false; isAppearanceLightNavigationBars = effective == ThemeMode.LIGHT || preset?.dark == false
             }
         }
     }
@@ -94,3 +107,17 @@ fun ServerHubTheme(mode: ThemeMode, accentHex: String, animations: Boolean, cont
 }
 
 val MonoStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp)
+
+private fun presetScheme(p: ThemePreset, accent: Color): androidx.compose.material3.ColorScheme {
+    val bg = Color(p.bg); val surf = Color(p.surface); val variant = Color(p.variant); val text = Color(p.text)
+    fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f)
+    val sub = mix(text, bg, 0.45f); val outline = mix(variant, text, 0.18f)
+    return if (p.dark) darkColorScheme(
+        primary = accent, onPrimary = Color.Black, primaryContainer = accent.copy(alpha = 0.2f), onPrimaryContainer = accent, secondary = accent, onSecondary = Color.Black, tertiary = Palette.info,
+        background = bg, onBackground = text, surface = surf, onSurface = text, surfaceVariant = variant, onSurfaceVariant = sub,
+        surfaceContainer = mix(bg, variant, 0.55f), surfaceContainerHigh = variant, surfaceContainerHighest = mix(variant, text, 0.08f), outline = outline, outlineVariant = mix(variant, bg, 0.4f), error = Palette.bad)
+    else lightColorScheme(
+        primary = accent, onPrimary = Color.White, primaryContainer = accent.copy(alpha = 0.22f), onPrimaryContainer = darken(accent, 0.5f), secondary = accent, tertiary = Color(0xFF1E6FA8),
+        background = bg, onBackground = text, surface = surf, onSurface = text, surfaceVariant = variant, onSurfaceVariant = sub,
+        surfaceContainer = mix(bg, variant, 0.5f), surfaceContainerHigh = variant, surfaceContainerHighest = mix(variant, text, 0.1f), outline = outline, outlineVariant = mix(variant, text, 0.1f), error = Color(0xFFB3261E))
+}

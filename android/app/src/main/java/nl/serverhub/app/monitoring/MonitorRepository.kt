@@ -34,6 +34,7 @@ class MonitorRepository(
     private var lastWsAt = 0L
     private var lastConnOk: Boolean? = null
     private val scanned = HashSet<String>()
+    private var lastUpdatesAt = 0L
 
     fun start() {
         if (job?.isActive == true) return
@@ -50,7 +51,7 @@ class MonitorRepository(
         var tick = 0
         while (currentCoroutineContext().isActive) {
             val s = store.settings.get()
-            val ok = runOnce(withSlow = tick % 2 == 0)
+            val ok = runOnce(withSlow = tick % 4 == 0)
             tick++
             if (ok) { backoff = 2_000L; ensureWs(); }
             else { _conn.value = ConnState.OFFLINE }
@@ -63,10 +64,13 @@ class MonitorRepository(
         val profile = store.activeProfile()
         if (profile == null) { _conn.value = ConnState.NO_PROFILE; return false }
         val apps = store.apps.get()
-        val snap = fetcher.fetch(profile, apps, withSlow).let { s ->
+        val wantUpdates = withSlow && System.currentTimeMillis() - lastUpdatesAt > 30 * 60_000L
+        val snap = fetcher.fetch(profile, apps, withSlow, wantUpdates).let { s ->
             // Houd de trage onderdelen van de vorige snapshot vast bij een 'snelle' ronde
             val prev = _snapshot.value
-            if (!withSlow && s.serverReachable) s.copy(docker = prev.docker, services = prev.services, backup = prev.backup, updates = prev.updates) else s
+            if (s.serverReachable && s.updates != null) lastUpdatesAt = System.currentTimeMillis()
+            if (!withSlow && s.serverReachable) s.copy(docker = prev.docker, services = prev.services, backup = prev.backup, updates = prev.updates)
+            else if (s.serverReachable && s.updates == null) s.copy(updates = prev.updates) else s
         }
         _snapshot.value = snap
         _conn.value = if (snap.serverReachable) ConnState.ONLINE else ConnState.OFFLINE

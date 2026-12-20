@@ -51,7 +51,7 @@ fun SettingsScreen(nav: NavHostController) {
             SectionHeader("Uiterlijk")
             HubCard {
                 Text("Thema", style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ThemeMode.values().forEach { m -> PillChip(m.label, s.themeMode == m) { set { it.copy(themeMode = m) } } } }
+                Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ThemeMode.values().forEach { m -> PillChip(m.label, s.themeMode == m) { set { it.copy(themeMode = m, accentHex = ThemePresets.all[m]?.accent ?: it.accentHex) } } } }
                 Spacer(Modifier.height(12.dp)); Text("Accentkleur", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                     ACCENTS.forEach { hex ->

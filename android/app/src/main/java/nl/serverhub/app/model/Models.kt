@@ -68,7 +68,10 @@ data class AppEntry(
     fun healthUrl(): String = url.trimEnd('/') + (if (healthPath.isBlank()) "" else "/" + healthPath.trimStart('/'))
 }
 
-enum class ThemeMode(val label: String) { SYSTEM("Automatisch"), DARK("Donker"), LIGHT("Licht"), AMOLED("AMOLED zwart") }
+enum class ThemeMode(val label: String) {
+    SYSTEM("Automatisch"), DARK("Donker"), LIGHT("Licht"), AMOLED("AMOLED zwart"),
+    OCEAN("Oceaan"), SUNSET("Zonsondergang"), FOREST("Bos"), ROSE("Roze nacht"), PAPER("Papier")
+}
 
 @Serializable
 data class AppSettings(

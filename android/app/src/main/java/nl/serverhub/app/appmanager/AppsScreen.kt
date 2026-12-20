@@ -115,7 +115,8 @@ fun AppsScreen(nav: NavHostController) {
         ConfirmDialog("Uit catalogus verwijderen?", "\"${a.name}\" verdwijnt alleen uit SERVER HUB. De echte applicatie op je server blijft ongemoeid.", "Verwijderen", danger = true,
             onConfirm = { scope.launch { hub.store.settings.update { it.copy(ignoredUrls = it.ignoredUrls + a.url) }; hub.store.apps.update { l -> l.filter { it.id != a.id } }; hub.tabs.tabs.value.firstOrNull { it.appId == a.id }?.let { hub.tabs.close(it.id) } } }, onDismiss = { removeFor = null })
     }
-    LaunchedEffect(all, profile) { Shortcuts.publish(ctx, all.filter { it.favorite && it.profileId == profile?.id }) }
+    val favKey = all.filter { it.favorite && it.profileId == profile?.id }.map { it.id + it.name }
+    LaunchedEffect(favKey) { Shortcuts.publish(ctx, all.filter { it.favorite && it.profileId == profile?.id }) }
 }
 
 private suspend fun move(hub: nl.serverhub.app.HubApp, a: AppEntry, dir: Int) {

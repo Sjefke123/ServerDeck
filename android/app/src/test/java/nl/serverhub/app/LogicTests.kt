@@ -1,5 +1,6 @@
 package nl.serverhub.app
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import nl.serverhub.app.appmanager.AppCatalog
@@ -280,5 +281,14 @@ class AppMatchTest {
         assertEquals("a", nl.serverhub.app.dashboard.AppMatch.container(AppEntry(profileId = "p", name = "x", url = "http://h/", port = 8080), cs)?.name)
         assertNull(nl.serverhub.app.dashboard.AppMatch.container(AppEntry(profileId = "p", name = "x", url = "http://h:9999"), cs))
         assertEquals("APP:app1", WidgetConfig(WidgetType.APP, appId = "app1").key)
+    }
+}
+
+class SshCooldownTest {
+    @Test fun failedConnectionIsNotRetriedInParallel() = kotlinx.coroutines.runBlocking<Unit> {
+        var attempts = 0
+        val e = nl.serverhub.app.ssh.SshExec({ attempts++; nl.serverhub.app.ssh.SshTarget("127.0.0.1", 1, "u", "p", null, null, "t") }, { emptyList<KnownHost>() }, { _: KnownHost -> })
+        val results = (1..6).map { async(kotlinx.coroutines.Dispatchers.Default) { runCatching { e.run("true") } } }.map { it.await() }
+        assertTrue(results.all { it.isFailure }); assertEquals("alleen één echte verbindingspoging", 1, attempts)
     }
 }
