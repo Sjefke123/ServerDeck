@@ -93,6 +93,15 @@ fun SettingsScreen(nav: NavHostController) {
             HubCard {
                 SwitchRow("JavaScript toestaan", s.browserJavaScript, "Uitzetten breekt vrijwel alle moderne webapps") { v -> set { it.copy(browserJavaScript = v) } }
                 SwitchRow("Cookies van derden", s.browserThirdPartyCookies) { v -> set { it.copy(browserThirdPartyCookies = v) } }
+                val af = remember { androidx.compose.runtime.mutableStateOf(nl.serverhub.app.browser.AutofillStatus.read(ctx)) }
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) af.value = nl.serverhub.app.browser.AutofillStatus.read(ctx) }
+                    val lo = (ctx as androidx.lifecycle.LifecycleOwner).lifecycle; lo.addObserver(obs); onDispose { lo.removeObserver(obs) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(if (af.value.enabledForApp && af.value.servicePackage != null) Status.OK else Status.WARN); Spacer(Modifier.width(8.dp)); Text("Autofill: ${af.value.serviceName}", style = MaterialTheme.typography.titleMedium) }
+                Text(af.value.advice(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                af.value.webView?.let { Text("WebView: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text("Browser-extensies (zoals de Proton Pass-extensie) bestaan niet in de ingebouwde Android-browser. Wil je een extensie? Open de pagina via het menu in Firefox voor Android.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton({ runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, android.net.Uri.parse("package:")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { msg = "Open Android-instellingen → Wachtwoorden en autofill." } }, Modifier.fillMaxWidth()) { Text("Wachtwoordmanager kiezen (Proton Pass, Bitwarden…)") }
                 Text("Inloggegevens van je wachtwoordmanager worden in de ingebouwde browser automatisch aangeboden en kunnen worden opgeslagen. Kies hierboven Proton Pass als autofill-service.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Wijzigingen gelden voor nieuw geopende tabs.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

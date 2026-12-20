@@ -126,7 +126,7 @@ fun BrowserScreen(nav: NavHostController) {
                 }
             } else {
                 key(tab.id) {
-                    val container = remember { FrameLayout(ctx) }
+                    val container = remember { FrameLayout(ctx).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES } }
                     AndroidView({ container }, Modifier.fillMaxSize(), update = { c ->
                         val wv = tabsMgr.webViewFor(tab, ctx)
                         (wv.context as? android.content.MutableContextWrapper)?.baseContext = ctx
@@ -159,6 +159,7 @@ fun BrowserScreen(nav: NavHostController) {
                 IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Meer") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Openen in externe browser") }, { menu = false; tab?.let { openExternal(ctx, it.url) } }, leadingIcon = { Icon(Icons.Rounded.OpenInBrowser, null) })
+                    DropdownMenuItem({ Text("Openen in Firefox (extensies)") }, { menu = false; tab?.let { t -> val i = Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).setPackage("org.mozilla.firefox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (runCatching { ctx.startActivity(i) }.isFailure) info = "Firefox is niet geïnstalleerd" } }, leadingIcon = { Icon(Icons.Rounded.Extension, null) })
                     DropdownMenuItem({ Text("Openen in Custom Tab") }, { menu = false; tab?.let { runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(ctx, Uri.parse(it.url)) } } }, leadingIcon = { Icon(Icons.Rounded.Launch, null) })
                     DropdownMenuItem({ Text("URL kopiëren") }, { menu = false; tab?.let { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("url", it.url)); info = "URL gekopieerd" } }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
                     DropdownMenuItem({ Text("Tab sluiten") }, { menu = false; tab?.let { tabsMgr.close(it.id) } }, leadingIcon = { Icon(Icons.Rounded.Close, null) })
