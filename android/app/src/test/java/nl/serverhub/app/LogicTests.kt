@@ -292,3 +292,11 @@ class SshCooldownTest {
         assertTrue(results.all { it.isFailure }); assertEquals("alleen één echte verbindingspoging", 1, attempts)
     }
 }
+
+class UpdaterSourceTest {
+    @Test fun oldSettingsAreMigrated() {
+        assertEquals("Sjefke123/ServerDeck", nl.serverhub.app.update.Updater.normalizeRepo("sjefke123/homepage"))
+        assertEquals("eigen/fork", nl.serverhub.app.update.Updater.normalizeRepo(" eigen/fork "))
+        assertEquals("main", nl.serverhub.app.update.Updater.normalizeBranch("claude/zealous-goodall-aucvhu")); assertEquals("dev", nl.serverhub.app.update.Updater.normalizeBranch("dev"))
+    }
+}

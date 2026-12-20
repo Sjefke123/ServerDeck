@@ -3,7 +3,7 @@
 # Draai dit op je EIGEN computer met de GitHub CLI (`gh auth login` eenmalig). Bestaande releases worden overgeslagen.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-REPO="${1:-Sjefke123/homepage}"
+REPO="${1:-Sjefke123/ServerDeck}"
 for apk in output/*-release.apk; do
   ver=$(basename "$apk" | sed -E 's/^.*-([0-9]+\.[0-9]+\.[0-9]+)-release\.apk$/\1/')
   tag="v$ver"

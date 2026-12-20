@@ -87,8 +87,8 @@ data class AppSettings(
     val activeProfileId: String = "",
     val onboardingDone: Boolean = false,
     val startPage: String = "home",
-    val updateRepo: String = "sjefke123/homepage",
-    val updateBranch: String = "claude/zealous-goodall-aucvhu",
+    val updateRepo: String = "Sjefke123/ServerDeck",
+    val updateBranch: String = "main",
     /** URL's die de gebruiker bewust uit de catalogus verwijderde; automatisch scannen voegt ze niet opnieuw toe. */
     val ignoredUrls: List<String> = emptyList(),
 )

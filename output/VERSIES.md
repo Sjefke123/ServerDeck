@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.3.3 | 8 | `ServerDeck-1.3.3-release.apk` | Repo is hernoemd naar **Sjefke123/ServerDeck** en openbaar: update-knop wijst daarheen (main), oude instellingen worden automatisch omgezet, geen token meer nodig |
 | 1.3.2 | 7 | `ServerDeck-1.3.2-release.apk` | Nieuwe naam: **ServerDeck** (voorheen Haven/Aether). Nieuw app-icoon (gestapelde servers). Verder gelijk aan 1.3.1 |
 | 1.3.1 | 6 | `Aether-1.3.1-release.apk` | Bestanden: alle aangekoppelde schijven/mounts automatisch als map (met gebruiksbalk), snellere bestandsacties |
 | 1.3.0 | 5 | `Aether-1.3.0-release.apk` | Nieuwe naam: **Aether** (voorheen Haven). Verder gelijk aan 1.2.0 |

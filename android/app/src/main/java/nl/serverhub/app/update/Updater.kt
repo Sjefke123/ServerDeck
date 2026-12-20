@@ -20,10 +20,14 @@ data class UpdateInfo(val versionCode: Int, val versionName: String, val apk: St
 /** Zelf-update: haalt `output/update.json` en de APK uit de GitHub-repo (ook privé met token) en installeert na SHA-256-controle. */
 object Updater {
     fun parse(json: String): UpdateInfo? = runCatching { HubJson.decodeFromString(UpdateInfo.serializer(), json) }.getOrNull()
+    /** Oude instellingen (repo "homepage", werkbranch claude/…) worden automatisch naar de huidige bron omgezet. */
+    fun normalizeRepo(repo: String): String = if (repo.trim().equals("sjefke123/homepage", true)) "Sjefke123/ServerDeck" else repo.trim()
+    fun normalizeBranch(branch: String): String = if (branch.trim().startsWith("claude/") || branch.isBlank()) "main" else branch.trim()
+
     fun isNewer(info: UpdateInfo, currentCode: Int) = info.versionCode > currentCode
 
     private fun contentsUrl(repo: String, branch: String, path: String) =
-        "https://api.github.com/repos/${repo.trim()}/contents/${path.trimStart('/')}?ref=${java.net.URLEncoder.encode(branch.trim(), "UTF-8")}"
+        "https://api.github.com/repos/${normalizeRepo(repo)}/contents/${path.trimStart('/')}?ref=${java.net.URLEncoder.encode(normalizeBranch(branch), "UTF-8")}"
 
     private fun req(url: String, token: String?) = Request.Builder().url(url).header("Accept", "application/vnd.github.raw+json").header("X-GitHub-Api-Version", "2022-11-28")
         .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }.build()
@@ -34,7 +38,7 @@ object Updater {
         try {
             http.newCall(req(contentsUrl(repo, branch, "output/update.json"), token)).execute().use { r ->
                 when {
-                    r.code == 404 -> throw UpdateException("Niet gevonden (404). Is de repo/branch juist, en is de repo privé? Vul dan een GitHub-token in.")
+                    r.code == 404 -> throw UpdateException("Niet gevonden (404). Controleer repo en branch (standaard Sjefke123/ServerDeck, main). Is de repo privé? Vul dan een GitHub-token in.")
                     r.code == 401 || r.code == 403 -> throw UpdateException("GitHub weigert toegang (${r.code}). Controleer je token (rechten: Contents lezen) of wacht even bij rate-limit.")
                     !r.isSuccessful -> throw UpdateException("GitHub-fout ${r.code}")
                 }

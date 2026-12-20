@@ -59,7 +59,7 @@ fun UpdateSection(settings: AppSettings, onSettings: ((AppSettings) -> AppSettin
         HubTextField(settings.updateBranch, { v -> onSettings { it.copy(updateBranch = v.trim()) } }, "Branch")
         Spacer(Modifier.height(6.dp))
         HubTextField(token, { token = it; hub.secrets.put(TOKEN_KEY, it.ifBlank { null }) }, "GitHub-token (alleen nodig bij een privé-repo)", password = true,
-            supporting = if (hub.secrets.get(TOKEN_KEY) != null && token.isBlank()) "Token is opgeslagen (versleuteld). Typ om te vervangen." else "Fine-grained token met alleen 'Contents: Read' op deze repo.")
+            supporting = if (hub.secrets.get(TOKEN_KEY) != null && token.isBlank()) "Token is opgeslagen (versleuteld). Typ om te vervangen." else "De repo is openbaar: een token is niet nodig. Alleen voor een privé-fork: fine-grained token met 'Contents: Read'.")
         Text("De APK wordt alleen geïnstalleerd als de SHA-256 klopt én hij met dezelfde sleutel is ondertekend als de huidige app (Android controleert dat zelf).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -11,7 +11,7 @@ Eén Android-app voor je eigen Debian-server: inloggen met je (Tailscale-)adres 
 - 9 thema's, biometrische vergrendeling, geheimen in de Android Keystore
 
 ## Aan de slag
-Download `output/ServerDeck-<versie>-release.apk` → zie **[docs/INSTALLATIE.md](docs/INSTALLATIE.md)**.
+Download de nieuwste APK uit [`output/`](https://github.com/Sjefke123/ServerDeck/tree/main/output) (`ServerDeck-<versie>-release.apk`) → zie **[docs/INSTALLATIE.md](docs/INSTALLATIE.md)**.
 
 ## Documentatie
 - [Installeren en bouwen](docs/INSTALLATIE.md) · [Architectuur](docs/ARCHITECTUUR.md) · [Testrapport](docs/TESTRAPPORT.md) · [Versies](output/VERSIES.md)
