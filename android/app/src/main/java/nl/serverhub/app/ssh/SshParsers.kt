@@ -1,0 +1,165 @@
+package nl.serverhub.app.ssh
+
+import kotlinx.serialization.json.*
+import nl.serverhub.app.serverapi.*
+import nl.serverhub.app.storage.HubJson
+
+/** Pure parsers voor de uitvoer van standaard Linux-commando's (geen installatie op de server nodig). */
+object SshParsers {
+    /** Script dat alle systeemgegevens in één SSH-aanroep verzamelt. */
+    const val SYSTEM_SCRIPT = """
+echo '###host'; hostname
+echo '###os'; (. /etc/os-release 2>/dev/null && echo "${'$'}PRETTY_NAME")
+echo '###kernel'; uname -r
+echo '###uptime'; cut -d' ' -f1 /proc/uptime
+echo '###load'; cat /proc/loadavg
+echo '###ncpu'; nproc 2>/dev/null || grep -c ^processor /proc/cpuinfo
+echo '###t1'; cut -d' ' -f1 /proc/uptime
+echo '###cpu1'; head -n1 /proc/stat
+echo '###net1'; cat /proc/net/dev
+sleep 0.5
+echo '###t2'; cut -d' ' -f1 /proc/uptime
+echo '###cpu2'; head -n1 /proc/stat
+echo '###net2'; cat /proc/net/dev
+echo '###mem'; grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo
+echo '###disk'; df -P -B1 2>/dev/null
+echo '###temp'; cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n1
+echo '###svc'; systemctl list-units --type=service --state=running --no-legend --no-pager 2>/dev/null | wc -l
+echo '###end'
+"""
+
+    fun sections(text: String): Map<String, String> {
+        val out = LinkedHashMap<String, StringBuilder>(); var cur: StringBuilder? = null
+        text.lineSequence().forEach { l ->
+            if (l.startsWith("###")) { cur = StringBuilder().also { out[l.removePrefix("###").trim()] = it } } else cur?.appendLine(l)
+        }
+        return out.mapValues { it.value.toString().trim() }
+    }
+
+    private fun cpuTimes(line: String): Pair<Long, Long>? {
+        val f = line.trim().split(Regex("\\s+")); if (f.size < 5 || f[0] != "cpu") return null
+        val v = f.drop(1).mapNotNull { it.toLongOrNull() }; if (v.size < 4) return null
+        val idle = v[3] + (v.getOrNull(4) ?: 0L)
+        return v.sum() - 0L to idle
+    }
+
+    fun cpuPercent(a: String, b: String): Double {
+        val x = cpuTimes(a) ?: return 0.0; val y = cpuTimes(b) ?: return 0.0
+        val dt = (y.first - x.first).toDouble(); val di = (y.second - x.second).toDouble()
+        return if (dt <= 0) 0.0 else ((dt - di) / dt * 100).coerceIn(0.0, 100.0)
+    }
+
+    private fun kv(text: String): Map<String, Long> = text.lineSequence().mapNotNull { l ->
+        val p = l.split(':'); if (p.size < 2) null else p[0].trim() to (p[1].trim().split(' ').firstOrNull()?.toLongOrNull() ?: return@mapNotNull null) * 1024
+    }.toMap()
+
+    fun mem(text: String): Pair<MemInfo, MemInfo> {
+        val m = kv(text); val total = m["MemTotal"] ?: 0; val used = total - (m["MemAvailable"] ?: m["MemTotal"] ?: 0)
+        val st = m["SwapTotal"] ?: 0; val su = st - (m["SwapFree"] ?: 0)
+        return MemInfo(total, used, if (total > 0) used * 100.0 / total else 0.0) to MemInfo(st, su, if (st > 0) su * 100.0 / st else 0.0)
+    }
+
+    private fun netTotals(text: String): Pair<Long, Long> {
+        var rx = 0L; var tx = 0L
+        text.lineSequence().forEach { l ->
+            if (!l.contains(':')) return@forEach
+            val name = l.substringBefore(':').trim(); if (name == "lo" || name.startsWith("docker") || name.startsWith("veth") || name.startsWith("br-")) return@forEach
+            val f = l.substringAfter(':').trim().split(Regex("\\s+")); rx += f.getOrNull(0)?.toLongOrNull() ?: 0; tx += f.getOrNull(8)?.toLongOrNull() ?: 0
+        }
+        return rx to tx
+    }
+
+    fun net(n1: String, n2: String, dtSec: Double): NetInfo {
+        val a = netTotals(n1); val b = netTotals(n2); val dt = if (dtSec > 0) dtSec else 0.5
+        return NetInfo(b.first, b.second, ((b.first - a.first) / dt).coerceAtLeast(0.0), ((b.second - a.second) / dt).coerceAtLeast(0.0))
+    }
+
+    /** `df -P -B1`: alleen echte apparaten (/dev/...), gededupliceerd op apparaat. */
+    fun disks(text: String): List<DiskInfo> = text.lineSequence().drop(1).mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 6 || !f[0].startsWith("/dev/") || f[0].startsWith("/dev/loop")) return@mapNotNull null
+        val total = f[1].toLongOrNull() ?: return@mapNotNull null; val used = f[2].toLongOrNull() ?: return@mapNotNull null
+        Triple(f[0], f.drop(5).joinToString(" "), DiskInfo(f.drop(5).joinToString(" "), total, used, if (total > 0) used * 100.0 / total else 0.0))
+    }.groupBy { it.first }.map { (_, v) -> v.minBy { it.second.length }.third }.toList()
+
+    fun system(text: String, dockerRunning: Int? = null, dockerTotal: Int? = null): SystemInfo {
+        val s = sections(text)
+        val (mem, swap) = mem(s["mem"].orEmpty())
+        val t1 = s["t1"]?.toDoubleOrNull() ?: 0.0; val t2 = s["t2"]?.toDoubleOrNull() ?: 0.5
+        return SystemInfo(
+            hostname = s["host"].orEmpty(), os = s["os"].orEmpty(), kernel = s["kernel"].orEmpty(),
+            uptimeS = s["uptime"]?.toDoubleOrNull()?.toLong() ?: 0,
+            cpuPercent = cpuPercent(s["cpu1"].orEmpty(), s["cpu2"].orEmpty()),
+            cpuCount = s["ncpu"]?.trim()?.toIntOrNull() ?: 0,
+            load = s["load"].orEmpty().split(' ').take(3).mapNotNull { it.toDoubleOrNull() },
+            mem = mem, swap = swap, disks = disks(s["disk"].orEmpty()), net = net(s["net1"].orEmpty(), s["net2"].orEmpty(), t2 - t1),
+            temperatureC = s["temp"]?.trim()?.toDoubleOrNull()?.let { if (it > 1000) it / 1000.0 else it },
+            servicesRunning = s["svc"]?.trim()?.toIntOrNull() ?: 0, dockerRunning = dockerRunning, dockerTotal = dockerTotal,
+            timestamp = System.currentTimeMillis() / 1000.0,
+        )
+    }
+
+    fun processes(ps: String): List<ProcInfo> = ps.lineSequence().drop(1).mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+"), limit = 5); if (f.size < 5) null else ProcInfo(f[0].toIntOrNull() ?: return@mapNotNull null, f[4], f[1], f[2].toDoubleOrNull() ?: 0.0, f[3].toDoubleOrNull() ?: 0.0)
+    }.toList()
+
+    /** `systemctl list-units --type=service --all --plain --no-legend`: UNIT LOAD ACTIVE SUB DESCRIPTION */
+    fun services(text: String): List<ServiceInfo> = text.lineSequence().mapNotNull { l ->
+        val f = l.trim().removePrefix("●").trim().split(Regex("\\s+"), limit = 5); if (f.size < 4 || !f[0].endsWith(".service")) null
+        else ServiceInfo(f[0].removeSuffix(".service"), f.getOrElse(4) { "" }, f[2], f[3], "")
+    }.toList()
+
+    fun dockerPs(text: String): List<ContainerInfo> = text.lineSequence().mapNotNull { l ->
+        val o = runCatching { HubJson.parseToJsonElement(l.trim()) as? JsonObject }.getOrNull() ?: return@mapNotNull null
+        fun g(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        ContainerInfo(g("ID"), g("Names").substringBefore(','), g("Image"), g("State").ifBlank { g("Status").substringBefore(' ').lowercase() }, g("Status"), g("Ports"), g("CreatedAt"))
+    }.toList()
+
+    fun dockerImages(text: String): List<ImageInfo> = text.lineSequence().mapNotNull { l ->
+        val o = runCatching { HubJson.parseToJsonElement(l.trim()) as? JsonObject }.getOrNull() ?: return@mapNotNull null
+        fun g(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        ImageInfo(g("ID"), g("Repository"), g("Tag"), g("Size"), g("CreatedSince").ifBlank { g("CreatedAt") })
+    }.toList()
+
+    fun dockerVolumes(text: String): List<VolumeInfo> = text.lineSequence().mapNotNull { l ->
+        val o = runCatching { HubJson.parseToJsonElement(l.trim()) as? JsonObject }.getOrNull() ?: return@mapNotNull null
+        VolumeInfo((o["Name"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["Driver"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (o["Mountpoint"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+    }.toList()
+
+    /** Gepubliceerde HOST-poorten uit docker "Ports", bv. "0.0.0.0:8080->80/tcp, :::8080->80/tcp". Geen raden: alleen wat er staat. */
+    fun hostPorts(ports: String): List<Int> =
+        Regex("(?:^|, )(?:[0-9.]+|\\[?::\\]?):(\\d+)->\\d+/tcp").findAll(ports).mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().toList()
+
+    /** `ss -tlnH`: luisterende TCP-poorten (poort, proces?) */
+    fun listening(ss: String): List<Pair<Int, String>> = ss.lineSequence().mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 4) return@mapNotNull null
+        val local = f[3]; val port = local.substringAfterLast(':').toIntOrNull() ?: return@mapNotNull null
+        if (local.startsWith("127.") || local.startsWith("[::1]")) return@mapNotNull null
+        port to (Regex("users:\\(\\(\"([^\"]+)\"").find(l)?.groupValues?.get(1) ?: "")
+    }.distinct().toList()
+
+    data class AptResult(val packages: List<String>, val security: Int)
+    fun apt(text: String): AptResult {
+        val p = text.lineSequence().filter { it.contains('/') && !it.startsWith("Listing") && !it.startsWith("WARNING") }.toList()
+        return AptResult(p.map { it.substringBefore('/') + " " + it.substringAfter(' ').substringBefore(' ') }, p.count { it.contains("-security") })
+    }
+
+    /** `ls -l --time-style=+%s`: bestandslijst voor back-upmap. */
+    fun lsFiles(text: String): List<BackupItem> = text.lineSequence().mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+"), limit = 7); if (f.size < 7 || !f[0].startsWith("-")) null
+        else BackupItem(f[6], f[4].toLongOrNull() ?: 0, f[5].toDoubleOrNull() ?: 0.0)
+    }.toList()
+
+    /** Veilig quoten voor een POSIX-shell. */
+    fun shq(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+    /** Voegt een relatief pad veilig samen met een root; weigert ontsnappen via `..`. Null bij ongeldig. */
+    fun safeJoin(root: String, rel: String): String? {
+        val parts = ArrayList<String>()
+        for (seg in rel.split('/')) { when (seg) { "", "." -> {}; ".." -> { if (parts.isEmpty()) return null; parts.removeAt(parts.size - 1) }; else -> if (seg.contains('\u0000')) return null else parts.add(seg) } }
+        val r = root.trimEnd('/')
+        return if (parts.isEmpty()) r.ifEmpty { "/" } else "$r/${parts.joinToString("/")}"
+    }
+
+    private val NAME = Regex("^[A-Za-z0-9@._:\\-]+$")
+    fun validName(s: String) = NAME.matches(s)
+}

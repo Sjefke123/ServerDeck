@@ -1,0 +1,86 @@
+package nl.serverhub.app
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import nl.serverhub.app.model.AppSettings
+import nl.serverhub.app.navigation.AppRoot
+import nl.serverhub.app.security.BiometricGate
+import nl.serverhub.app.ui.ServerHubTheme
+
+class MainActivity : FragmentActivity() {
+    private var unlocked by mutableStateOf(false)
+    private var stoppedAt = 0L
+    private var pendingRoute by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        handleIntent(intent)
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        setContent {
+            val hub = applicationContext.hub
+            val settings by hub.store.settings.flow.collectAsState(initial = AppSettings())
+            ServerHubTheme(settings.themeMode, settings.accentHex, settings.animations) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    if (settings.biometricLock && !unlocked) LockScreen(::promptUnlock)
+                    else AppRoot(pendingRoute) { pendingRoute = null }
+                }
+            }
+        }
+        applicationContext.hub.tabs.restore()
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
+
+    private fun handleIntent(i: Intent?) {
+        val data = i?.data
+        pendingRoute = when {
+            data?.scheme == "serverhub" && data.host == "app" -> "openapp/" + (data.lastPathSegment ?: "")
+            i?.getStringExtra("route") != null -> i.getStringExtra("route")
+            else -> null
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        applicationContext.hub.monitor.start()
+        if (stoppedAt != 0L && System.currentTimeMillis() - stoppedAt > 30_000) unlocked = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = System.currentTimeMillis()
+        applicationContext.hub.tabs.persist()
+        applicationContext.hub.monitor.stop()
+    }
+
+    private fun promptUnlock() {
+        if (!BiometricGate.available(this)) { unlocked = true; return } // geen vergrendeling op toestel ingesteld: niet buitensluiten
+        BiometricGate.prompt(this, "SERVER HUB ontgrendelen") { ok, _ -> if (ok) unlocked = true }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun LockScreen(onUnlock: () -> Unit) {
+        LaunchedEffect(Unit) { onUnlock() }
+        Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.Fingerprint, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(16.dp))
+            Text("SERVER HUB is vergrendeld", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(24.dp))
+            Button(onUnlock) { Text("Ontgrendelen") }
+        }
+    }
+}

@@ -1,0 +1,145 @@
+package nl.serverhub.app.appmanager
+
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import kotlinx.coroutines.launch
+import nl.serverhub.app.model.*
+import nl.serverhub.app.navigation.Routes
+import nl.serverhub.app.navigation.openApp
+import nl.serverhub.app.ui.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppsScreen(nav: NavHostController) {
+    val hub = rememberHub(); val scope = rememberCoroutineScope(); val ctx = LocalContext.current
+    val profile by rememberActiveProfile()
+    val all by hub.store.apps.flow.collectAsState(initial = emptyList())
+    val snap by hub.monitor.snapshot.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var cat by remember { mutableStateOf<AppCategory?>(null) }
+    var onlyFav by remember { mutableStateOf(false) }
+    var showHidden by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(AppCatalog.Sort.MANUAL) }
+    var menuFor by remember { mutableStateOf<AppEntry?>(null) }
+    var removeFor by remember { mutableStateOf<AppEntry?>(null) }
+    var topMenu by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val mine = all.filter { it.profileId == profile?.id }
+    val list = AppCatalog.sort(AppCatalog.filter(mine, query, cat, onlyFav, showHidden), sort)
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(AppCatalog.export(mine).toByteArray()) } }
+            .onSuccess { msg = "${mine.size} apps geëxporteerd." }.onFailure { msg = "Export mislukt: ${it.message}" }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val txt = ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
+                val incoming = AppCatalog.import(txt, profile!!.id)
+                var added = 0
+                hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, incoming); added = n; m }
+                msg = "$added nieuwe apps geïmporteerd (${incoming.size - added} bestonden al)."
+            }.onFailure { msg = "Import mislukt: ${it.message}" }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Apps", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton({ nav.navigate(Routes.DISCOVER) }) { Icon(Icons.Rounded.Radar, "Ontdekken") }
+            IconButton({ nav.navigate(Routes.appEdit("new")) }) { Icon(Icons.Rounded.Add, "Toevoegen") }
+            Box {
+                IconButton({ topMenu = true }) { Icon(Icons.Rounded.MoreVert, "Meer") }
+                DropdownMenu(topMenu, { topMenu = false }) {
+                    DropdownMenuItem({ Text(if (showHidden) "Verborgen apps verbergen" else "Verborgen apps tonen") }, { showHidden = !showHidden; topMenu = false })
+                    DropdownMenuItem({ Text("Exporteren (JSON)") }, { topMenu = false; exportLauncher.launch("serverhub-apps.json") })
+                    DropdownMenuItem({ Text("Importeren (JSON)") }, { topMenu = false; importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
+                    DropdownMenuItem({ Text("Opnieuw ontdekken") }, { topMenu = false; nav.navigate(Routes.DISCOVER) })
+                }
+            }
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Zoek apps…") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Wis") } }, shape = MaterialTheme.shapes.large)
+        LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { PillChip("★ Favorieten", onlyFav) { onlyFav = !onlyFav } }
+            item { PillChip("Alle", cat == null) { cat = null } }
+            items(AppCategory.values().toList()) { c -> PillChip(c.label, cat == c) { cat = if (cat == c) null else c } }
+        }
+        var sortMenu by remember { mutableStateOf(false) }
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${list.size} apps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Box {
+                TextButton({ sortMenu = true }) { Icon(Icons.Rounded.Sort, null); Spacer(Modifier.width(6.dp)); Text(sort.label) }
+                DropdownMenu(sortMenu, { sortMenu = false }) { AppCatalog.Sort.values().forEach { s -> DropdownMenuItem({ Text(s.label) }, { sort = s; sortMenu = false }) } }
+            }
+        }
+        msg?.let { Box(Modifier.padding(horizontal = 16.dp)) { InfoBanner(it) } }
+        if (list.isEmpty()) EmptyState(Icons.Rounded.Apps, if (mine.isEmpty()) "Nog geen apps" else "Geen resultaten", if (mine.isEmpty()) "Ontdek apps via Docker of voeg ze handmatig toe." else "Pas zoekopdracht of filters aan.", "Apps ontdekken") { nav.navigate(Routes.DISCOVER) }
+        LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(list, key = { it.id }) { a ->
+                AppCard(a, appStatus(snap, a), { openApp(hub, nav, a) }, { scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) it.copy(favorite = !it.favorite) else it } } } }, onMenu = {
+                    Box {
+                        IconButton({ menuFor = a }) { Icon(Icons.Rounded.MoreVert, "Opties") }
+                        DropdownMenu(menuFor?.id == a.id, { menuFor = null }) {
+                            DropdownMenuItem({ Text("Bewerken") }, { menuFor = null; nav.navigate(Routes.appEdit(a.id)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                            DropdownMenuItem({ Text("Status controleren") }, { menuFor = null; scope.launch { hub.monitor.refreshNow() } }, leadingIcon = { Icon(Icons.Rounded.MonitorHeart, null) })
+                            DropdownMenuItem({ Text(if (a.hidden) "Tonen" else "Verbergen") }, { menuFor = null; scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) it.copy(hidden = !it.hidden) else it } } } }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) })
+                            DropdownMenuItem({ Text("Omhoog") }, { menuFor = null; scope.launch { move(hub, a, -1) } }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) })
+                            DropdownMenuItem({ Text("Omlaag") }, { menuFor = null; scope.launch { move(hub, a, 1) } }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) })
+                            DropdownMenuItem({ Text("Snelkoppeling op startscherm") }, { menuFor = null; msg = Shortcuts.pin(ctx, a) }, leadingIcon = { Icon(Icons.Rounded.AddHome, null) })
+                            DropdownMenuItem({ Text("Verwijderen uit catalogus") }, { menuFor = null; removeFor = a }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
+                        }
+                    }
+                })
+            }
+        }
+    }
+    removeFor?.let { a ->
+        ConfirmDialog("Uit catalogus verwijderen?", "\"${a.name}\" verdwijnt alleen uit SERVER HUB. De echte applicatie op je server blijft ongemoeid.", "Verwijderen", danger = true,
+            onConfirm = { scope.launch { hub.store.apps.update { l -> l.filter { it.id != a.id } }; hub.tabs.tabs.value.firstOrNull { it.appId == a.id }?.let { hub.tabs.close(it.id) } } }, onDismiss = { removeFor = null })
+    }
+    LaunchedEffect(all, profile) { Shortcuts.publish(ctx, all.filter { it.favorite && it.profileId == profile?.id }) }
+}
+
+private suspend fun move(hub: nl.serverhub.app.HubApp, a: AppEntry, dir: Int) {
+    hub.store.apps.update { all ->
+        val sorted = all.filter { it.profileId == a.profileId }.sortedWith(compareBy({ it.order }, { it.name.lowercase() }))
+        val i = sorted.indexOfFirst { it.id == a.id }; val j = i + dir
+        if (i < 0 || j !in sorted.indices) return@update all
+        val renum = sorted.toMutableList().apply { add(j, removeAt(i)) }.mapIndexed { idx, e -> e.id to idx }.toMap()
+        all.map { if (renum.containsKey(it.id)) it.copy(order = renum[it.id]!!) else it }
+    }
+}
+
+/** Android-snelkoppelingen (lange druk op icoon + vastzetten op startscherm). */
+object Shortcuts {
+    private fun build(ctx: android.content.Context, a: AppEntry) =
+        androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, a.id).setShortLabel(a.name.take(24)).setLongLabel(a.name)
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, nl.serverhub.app.R.mipmap.ic_launcher))
+            .setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("serverhub://app/${a.id}"), ctx, nl.serverhub.app.MainActivity::class.java)).build()
+
+    fun publish(ctx: android.content.Context, favs: List<AppEntry>) = runCatching {
+        androidx.core.content.pm.ShortcutManagerCompat.setDynamicShortcuts(ctx, favs.take(4).map { build(ctx, it) })
+    }
+
+    fun pin(ctx: android.content.Context, a: AppEntry): String {
+        if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) return "Je launcher ondersteunt het vastzetten van snelkoppelingen niet."
+        return if (androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, build(ctx, a), null)) "Bevestig de snelkoppeling in het venster van je launcher." else "Snelkoppeling kon niet worden aangemaakt."
+    }
+}

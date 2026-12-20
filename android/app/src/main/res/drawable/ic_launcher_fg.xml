@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- twee gestapelde server-units in emerald -->
+    <path android:strokeColor="#00FF88" android:strokeWidth="3.5" android:fillColor="#1000FF88" android:pathData="M30,34h48a4,4 0,0 1,4 4v12a4,4 0,0 1,-4 4h-48a4,4 0,0 1,-4 -4v-12a4,4 0,0 1,4 -4z" />
+    <path android:strokeColor="#00FF88" android:strokeWidth="3.5" android:fillColor="#1000FF88" android:pathData="M30,58h48a4,4 0,0 1,4 4v12a4,4 0,0 1,-4 4h-48a4,4 0,0 1,-4 -4v-12a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#00FF88" android:pathData="M34,44a3,3 0,1 0,6 0a3,3 0,1 0,-6 0zM34,68a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z" />
+    <path android:strokeColor="#00FF88" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M60,44h14M60,68h14" />
+</vector>

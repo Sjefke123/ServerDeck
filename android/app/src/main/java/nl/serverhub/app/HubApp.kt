@@ -1,0 +1,46 @@
+package nl.serverhub.app
+
+import android.app.Application
+import android.content.Context
+import kotlinx.coroutines.*
+import nl.serverhub.app.browser.TabManager
+import nl.serverhub.app.monitoring.MonitorRepository
+import nl.serverhub.app.notifications.Notifier
+import nl.serverhub.app.notifications.MonitorWorker
+import nl.serverhub.app.security.SecretStore
+import nl.serverhub.app.storage.HubStore
+
+class HubApp : Application() {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    lateinit var store: HubStore; private set
+    lateinit var secrets: SecretStore; private set
+    lateinit var clients: Clients; private set
+    lateinit var monitor: MonitorRepository; private set
+    lateinit var tabs: TabManager; private set
+    lateinit var notifier: Notifier; private set
+    lateinit var ssh: nl.serverhub.app.ssh.SshManager; private set
+
+    override fun onCreate() {
+        super.onCreate()
+        store = HubStore(this)
+        secrets = SecretStore(this)
+        clients = Clients(store, secrets)
+        notifier = Notifier(this, store)
+        tabs = TabManager(this, store, appScope)
+        monitor = MonitorRepository(this, store, clients, notifier, appScope)
+        ssh = nl.serverhub.app.ssh.SshManager(store, secrets, appScope)
+        notifier.createChannels()
+        appScope.launch { MonitorWorker.schedule(this@HubApp, store.settings.get().backgroundCheckMinutes) }
+        Thread.setDefaultUncaughtExceptionHandler(CrashLogger(this, Thread.getDefaultUncaughtExceptionHandler()))
+    }
+}
+
+val Context.hub: HubApp get() = applicationContext as HubApp
+
+/** Schrijft crashes (zonder gevoelige data) naar een bestand zodat ze in Diagnostiek verschijnen. */
+class CrashLogger(private val ctx: Context, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+    override fun uncaughtException(t: Thread, e: Throwable) {
+        runCatching { java.io.File(ctx.filesDir, "last_crash.txt").writeText("${System.currentTimeMillis()}\n${e.stackTraceToString().take(6000)}") }
+        next?.uncaughtException(t, e)
+    }
+}

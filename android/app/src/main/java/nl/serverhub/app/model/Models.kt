@@ -1,0 +1,148 @@
+package nl.serverhub.app.model
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+enum class ConnectionType(val label: String) { LAN("LAN / lokaal IP"), TAILSCALE("Tailscale"), DOMAIN("Eigen domeinnaam") }
+
+/** Eén serverprofiel. Geheimen (token, wachtwoorden) staan NIET hier maar in SecretStore. */
+@Serializable
+data class ServerProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    /** Basis-URL van de SERVER HUB API, bv. https://host:8443 */
+    val apiUrl: String = "",
+    val backend: Backend = Backend.SSH,
+    val sshKeyId: String = "",
+    /** Extra toegestane mappen voor bestandsbeheer (naast de thuismap), komma-gescheiden absolute paden. */
+    val fileRoots: String = "",
+    val backupDir: String = "",
+    val backupCommand: String = "",
+    /** Optionele startpagina/homepage van de server (bv. dashboard). */
+    val homeUrl: String = "",
+    val connectionType: ConnectionType = ConnectionType.LAN,
+    /** SHA-256 (hex) van het servercertificaat dat de gebruiker expliciet heeft vertrouwd (self-signed). */
+    val pinnedCertSha256: String? = null,
+    val sshHost: String = "",
+    val sshPort: Int = 22,
+    val sshUser: String = "",
+    val ampUrl: String = "",
+    val ampUser: String = "",
+    val immichUrl: String = "",
+    val n8nUrl: String = "",
+) {
+    /** Adres om aan de gebruiker te tonen. */
+    fun address(): String = if (backend == Backend.SSH) (sshHost.ifBlank { "(geen host)" } + ":" + sshPort) else apiUrl
+}
+
+enum class Backend(val label: String) { SSH("Direct via SSH (niets installeren op de server)"), API("SERVER HUB API-service (optioneel)") }
+
+enum class AppCategory(val label: String) {
+    PHOTOS("Foto's"), GAMING("Gaming"), AI("AI"), AUTOMATION("Automatisering"), DEVELOPMENT("Development"),
+    SERVER("Serverbeheer"), FILES("Bestanden"), MONITORING("Monitoring"), OTHER("Overig")
+}
+
+enum class BrowserMode(val label: String) { INTERNAL("In SERVER HUB"), CUSTOM_TAB("Custom Tab"), EXTERNAL("Externe browser") }
+enum class AppAuthMode(val label: String) { NONE("Geen"), SESSION("Inloggen in de app (cookies)"), BASIC("HTTP Basic") }
+enum class Integration(val label: String) { NONE("Geen"), AMP("AMP"), IMMICH("Immich"), N8N("n8n"), PORTAINER("Portainer") }
+
+@Serializable
+data class AppEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val profileId: String,
+    val name: String,
+    val url: String,
+    val port: Int? = null,
+    /** Naam van een ingebouwd icoon (zie ui/Icons.kt) */
+    val icon: String = "apps",
+    val description: String = "",
+    val category: AppCategory = AppCategory.OTHER,
+    val favorite: Boolean = false,
+    val order: Int = 0,
+    val hidden: Boolean = false,
+    val browserMode: BrowserMode = BrowserMode.INTERNAL,
+    /** Pad voor health-check, bv. "/api/server/ping". Leeg = alleen root-URL. */
+    val healthPath: String = "",
+    val authMode: AppAuthMode = AppAuthMode.NONE,
+    val basicUser: String = "",
+    val monitoring: Boolean = true,
+    val integration: Integration = Integration.NONE,
+    /** manual | docker | config */
+    val source: String = "manual",
+    val lastOpened: Long = 0L,
+) {
+    fun healthUrl(): String = url.trimEnd('/') + (if (healthPath.isBlank()) "" else "/" + healthPath.trimStart('/'))
+}
+
+enum class ThemeMode(val label: String) { SYSTEM("Automatisch"), DARK("Donker"), LIGHT("Licht"), AMOLED("AMOLED zwart") }
+
+@Serializable
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.AMOLED,
+    val accentHex: String = "00FF88",
+    val animations: Boolean = true,
+    val biometricLock: Boolean = false,
+    val offlineCache: Boolean = true,
+    val monitorIntervalSec: Int = 30,
+    val backgroundCheckMinutes: Int = 15,
+    val browserJavaScript: Boolean = true,
+    val browserThirdPartyCookies: Boolean = false,
+    val activeProfileId: String = "",
+    val onboardingDone: Boolean = false,
+    val startPage: String = "home",
+)
+
+enum class WidgetType(val label: String) {
+    CPU("CPU"), RAM("RAM"), STORAGE("Opslag"), NETWORK("Netwerk"), UPTIME("Uptime"), DOCKER("Docker"),
+    MINECRAFT("Minecraft"), AMP("AMP"), IMMICH("Immich"), N8N("n8n"), BACKUPS("Back-ups"),
+    NOTIFICATIONS("Notificaties"), RECENT("Recent geopend")
+}
+
+@Serializable
+data class WidgetConfig(val type: WidgetType, val enabled: Boolean = true, val order: Int = 0, val wide: Boolean = false)
+
+enum class NotifCategory(val label: String, val channel: String) {
+    SERVER("Server online/offline", "server"), CPU("CPU te hoog", "resources"), RAM("RAM te hoog", "resources"),
+    DISK("Opslag bijna vol", "resources"), MINECRAFT("Minecraft", "apps"), AMP("AMP", "apps"), IMMICH("Immich", "apps"),
+    DOCKER("Docker-container gestopt", "apps"), BACKUP("Back-up mislukt", "backup"), SERVICE("Serviceproblemen", "apps"),
+    MAINTENANCE("Onderhoud", "server")
+}
+
+@Serializable
+data class NotifRule(
+    val category: NotifCategory,
+    val enabled: Boolean = true,
+    /** Drempel in % (CPU/RAM/DISK); anders genegeerd */
+    val threshold: Int = 90,
+    val highPriority: Boolean = true,
+)
+
+@Serializable
+data class NotifRecord(
+    val id: String = UUID.randomUUID().toString(),
+    val time: Long,
+    val category: NotifCategory,
+    val title: String,
+    val text: String,
+    val high: Boolean = false,
+    val read: Boolean = false,
+)
+
+@Serializable
+data class LogEntry(val time: Long, val level: String, val tag: String, val message: String)
+
+@Serializable
+data class ConnectionEvent(val time: Long, val profileId: String, val ok: Boolean, val detail: String)
+
+@Serializable
+data class BrowserHistoryItem(val time: Long, val title: String, val url: String)
+
+@Serializable
+data class SavedTab(val id: String, val title: String, val url: String, val appId: String? = null)
+
+@Serializable
+data class SshKey(val id: String = UUID.randomUUID().toString(), val name: String, val publicKey: String)
+
+/** Door de gebruiker goedgekeurde SSH-hostkey: host:port -> fingerprint */
+@Serializable
+data class KnownHost(val hostPort: String, val type: String, val fingerprintSha256: String)

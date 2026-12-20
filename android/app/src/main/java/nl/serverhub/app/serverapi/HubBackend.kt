@@ -1,0 +1,38 @@
+package nl.serverhub.app.serverapi
+
+import java.io.File
+
+/**
+ * Alles wat SERVER HUB van de server nodig heeft. Twee implementaties:
+ *  - [nl.serverhub.app.ssh.SshBackend]: agentloos via SSH (IP + gebruiker + wachtwoord/sleutel, niets te installeren)
+ *  - [HubApi]: optionele SERVER HUB API-service (server/ in deze repo)
+ */
+interface HubBackend {
+    suspend fun system(): SystemInfo
+    suspend fun processes(limit: Int = 15): List<ProcInfo>
+    suspend fun services(): List<ServiceInfo>
+    suspend fun serviceAction(name: String, action: String): ActionResult
+    suspend fun serviceLogs(name: String, lines: Int = 200): LogsResult
+    suspend fun docker(): DockerOverview
+    suspend fun dockerAction(id: String, action: String): ActionResult
+    suspend fun dockerLogs(id: String, lines: Int = 200): LogsResult
+    suspend fun dockerInspect(id: String): InspectResult
+    suspend fun dockerImages(): List<ImageInfo>
+    suspend fun dockerVolumes(): List<VolumeInfo>
+    suspend fun power(action: String, confirm: String): ActionResult
+    suspend fun updates(): UpdatesInfo
+    suspend fun discover(): DiscoverResult
+    suspend fun audit(limit: Int = 100): List<AuditEntry>
+    suspend fun backups(): BackupOverview
+    suspend fun runBackup(): ActionResult
+    suspend fun fileRoots(): List<FileRoot>
+    suspend fun list(root: String, path: String): FileListing
+    suspend fun search(root: String, path: String, q: String): List<FileEntry>
+    suspend fun mkdir(root: String, path: String): ActionResult
+    suspend fun delete(root: String, path: String): ActionResult
+    suspend fun rename(root: String, path: String, newName: String): ActionResult
+    suspend fun copy(root: String, path: String, destDir: String): ActionResult
+    suspend fun move(root: String, path: String, destDir: String): ActionResult
+    suspend fun download(root: String, path: String, out: File): Long
+    suspend fun upload(root: String, dir: String, fileName: String, file: File): ActionResult
+}

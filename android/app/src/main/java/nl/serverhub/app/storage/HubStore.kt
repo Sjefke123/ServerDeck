@@ -1,0 +1,56 @@
+package nl.serverhub.app.storage
+
+import android.content.Context
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import nl.serverhub.app.model.*
+
+/** Alle persistente, niet-geheime data. Geheimen: zie security/SecretStore. */
+class HubStore(context: Context) {
+    private val ds = dataStoreOf(context)
+
+    val settings = JsonStore(ds, "settings", AppSettings.serializer()) { AppSettings() }
+    val profiles = JsonStore(ds, "profiles", ListSerializer(ServerProfile.serializer())) { emptyList() }
+    val apps = JsonStore(ds, "apps", ListSerializer(AppEntry.serializer())) { emptyList() }
+    val widgets = JsonStore(ds, "widgets", ListSerializer(WidgetConfig.serializer())) { defaultWidgets() }
+    val notifRules = JsonStore(ds, "notif_rules", ListSerializer(NotifRule.serializer())) { defaultRules() }
+    val notifHistory = JsonStore(ds, "notif_history", ListSerializer(NotifRecord.serializer())) { emptyList() }
+    val audit = JsonStore(ds, "audit", ListSerializer(nl.serverhub.app.serverapi.AuditEntry.serializer())) { emptyList() }
+    val errorLog = JsonStore(ds, "error_log", ListSerializer(LogEntry.serializer())) { emptyList() }
+    val connHistory = JsonStore(ds, "conn_history", ListSerializer(ConnectionEvent.serializer())) { emptyList() }
+    val browserHistory = JsonStore(ds, "browser_history", ListSerializer(BrowserHistoryItem.serializer())) { emptyList() }
+    val savedTabs = JsonStore(ds, "saved_tabs", ListSerializer(SavedTab.serializer())) { emptyList() }
+    val sshKeys = JsonStore(ds, "ssh_keys", ListSerializer(SshKey.serializer())) { emptyList() }
+    val knownHosts = JsonStore(ds, "known_hosts", ListSerializer(KnownHost.serializer())) { emptyList() }
+    /** Laatste bekende status-JSON per profiel (offline modus). */
+    val statusCache = JsonStore(ds, "status_cache", MapSerializer(String.serializer(), String.serializer())) { emptyMap() }
+    /** Laatste bekende alert-status per sleutel, om herhaalde meldingen te voorkomen. */
+    val alertState = JsonStore(ds, "alert_state", MapSerializer(String.serializer(), String.serializer())) { emptyMap() }
+
+    val settingsFlow: Flow<AppSettings> get() = settings.flow
+
+    suspend fun log(level: String, tag: String, message: String) {
+        errorLog.update { (it + LogEntry(System.currentTimeMillis(), level, tag, message.take(500))).takeLast(300) }
+    }
+
+    suspend fun activeProfile(): ServerProfile? {
+        val s = settings.get(); val all = profiles.get()
+        return all.firstOrNull { it.id == s.activeProfileId } ?: all.firstOrNull()
+    }
+
+    companion object {
+        fun defaultWidgets(): List<WidgetConfig> = listOf(
+            WidgetType.CPU, WidgetType.RAM, WidgetType.STORAGE, WidgetType.NETWORK, WidgetType.UPTIME, WidgetType.DOCKER,
+            WidgetType.AMP, WidgetType.MINECRAFT, WidgetType.IMMICH, WidgetType.N8N, WidgetType.BACKUPS,
+            WidgetType.NOTIFICATIONS, WidgetType.RECENT
+        ).mapIndexed { i, t ->
+            WidgetConfig(t, enabled = t in setOf(WidgetType.CPU, WidgetType.RAM, WidgetType.STORAGE, WidgetType.NETWORK, WidgetType.UPTIME, WidgetType.DOCKER, WidgetType.RECENT), order = i)
+        }
+
+        fun defaultRules(): List<NotifRule> = NotifCategory.values().map {
+            NotifRule(it, enabled = true, threshold = when (it) { NotifCategory.CPU -> 90; NotifCategory.RAM -> 90; NotifCategory.DISK -> 90; else -> 0 })
+        }
+    }
+}

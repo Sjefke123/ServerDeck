@@ -1,0 +1,18 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class nl.serverhub.app.**$$serializer { *; }
+-keepclassmembers class nl.serverhub.app.** { *** Companion; }
+-keepclasseswithmembers class nl.serverhub.app.** { kotlinx.serialization.KSerializer serializer(...); }
+-dontwarn com.jcraft.jsch.**
+-dontwarn org.slf4j.**
+-dontwarn org.ietf.jgss.**
+-dontwarn javax.naming.**
+-dontwarn org.newsclub.net.unix.**
+-dontwarn com.sun.jna.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+# JSch laadt algoritmeklassen via reflectie op naam: niet hernoemen/strippen
+-keep class com.jcraft.jsch.** { *; }
+-keep class nl.serverhub.app.model.** { *; }
+-keep class nl.serverhub.app.serverapi.** { *; }

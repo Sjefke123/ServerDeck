@@ -1,0 +1,62 @@
+package nl.serverhub.app.appmanager
+
+import nl.serverhub.app.model.*
+import nl.serverhub.app.serverapi.DiscoveredApp
+import nl.serverhub.app.storage.HubJson
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+
+/** Pure logica voor de app-catalogus: ontdekken → AppEntry, zoeken/filteren/sorteren, import/export. */
+object AppCatalog {
+    enum class Sort(val label: String) { MANUAL("Eigen volgorde"), NAME("Naam"), RECENT("Recent"), CATEGORY("Categorie") }
+
+    fun filter(apps: List<AppEntry>, query: String, category: AppCategory?, onlyFav: Boolean, showHidden: Boolean): List<AppEntry> {
+        val q = query.trim().lowercase()
+        return apps.filter { a ->
+            (showHidden || !a.hidden) && (!onlyFav || a.favorite) && (category == null || a.category == category) &&
+                (q.isEmpty() || a.name.lowercase().contains(q) || a.description.lowercase().contains(q) || a.url.lowercase().contains(q) || a.category.label.lowercase().contains(q))
+        }
+    }
+
+    fun sort(apps: List<AppEntry>, sort: Sort): List<AppEntry> = when (sort) {
+        Sort.MANUAL -> apps.sortedWith(compareBy({ it.order }, { it.name.lowercase() }))
+        Sort.NAME -> apps.sortedBy { it.name.lowercase() }
+        Sort.RECENT -> apps.sortedByDescending { it.lastOpened }
+        Sort.CATEGORY -> apps.sortedWith(compareBy({ it.category.ordinal }, { it.name.lowercase() }))
+    }
+
+    /** Vertaalt een door de server ontdekte app naar een catalogus-item. Raadt geen poorten: gebruikt alleen wat de server rapporteert. */
+    fun fromDiscovered(d: DiscoveredApp, profileId: String): AppEntry {
+        val cat = runCatching { AppCategory.valueOf(d.category) }.getOrDefault(AppCategory.OTHER)
+        val integ = runCatching { Integration.valueOf(d.integration) }.getOrDefault(Integration.NONE)
+        return AppEntry(
+            profileId = profileId, name = d.name, url = d.url, port = d.port, description = d.description.ifBlank { d.image },
+            category = cat, integration = integ, source = d.source, icon = iconFor(cat),
+        )
+    }
+
+    fun iconFor(c: AppCategory) = when (c) {
+        AppCategory.PHOTOS -> "photo"; AppCategory.GAMING -> "game"; AppCategory.AI -> "ai"; AppCategory.AUTOMATION -> "flow"
+        AppCategory.DEVELOPMENT -> "code"; AppCategory.SERVER -> "dns"; AppCategory.FILES -> "folder"; AppCategory.MONITORING -> "chart"; AppCategory.OTHER -> "apps"
+    }
+
+    fun sameApp(a: AppEntry, b: AppEntry) = a.profileId == b.profileId && a.url.trimEnd('/').equals(b.url.trimEnd('/'), true)
+
+    /** Voegt alleen nieuwe items toe (op URL) en laat bestaande onaangetast. */
+    fun merge(existing: List<AppEntry>, incoming: List<AppEntry>): Pair<List<AppEntry>, Int> {
+        var added = 0; val out = existing.toMutableList()
+        incoming.forEach { n -> if (out.none { sameApp(it, n) }) { out += n.copy(order = (out.maxOfOrNull { it.order } ?: 0) + 1); added++ } }
+        return out to added
+    }
+
+    @Serializable data class Export(val version: Int = 1, val apps: List<AppEntry>)
+    fun export(apps: List<AppEntry>): String = HubJson.encodeToString(Export.serializer(), Export(apps = apps))
+    fun import(json: String, targetProfileId: String): List<AppEntry> =
+        HubJson.decodeFromString(Export.serializer(), json).apps.map { it.copy(profileId = targetProfileId, id = java.util.UUID.randomUUID().toString()) }
+
+    fun validateUrl(u: String): String? {
+        val t = u.trim()
+        if (!Regex("^https?://[^\\s/]+.*$", RegexOption.IGNORE_CASE).matches(t)) return "Voer een geldige URL in die begint met http:// of https://"
+        return null
+    }
+}
