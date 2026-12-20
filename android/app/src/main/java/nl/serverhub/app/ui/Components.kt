@@ -49,9 +49,11 @@ fun HubCard(
     contentPadding: PaddingValues = PaddingValues(16.dp), content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(22.dp)
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    val grad = Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer))
+    val glow = if (accentBorder) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent
+    val colors = CardDefaults.cardColors(containerColor = Color.Transparent)
     val border = BorderStroke(1.dp, if (accentBorder) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant)
-    val inner: @Composable ColumnScope.() -> Unit = { Column(Modifier.padding(contentPadding), content = content) }
+    val inner: @Composable ColumnScope.() -> Unit = { Column(Modifier.background(grad).background(Brush.horizontalGradient(listOf(glow, Color.Transparent))).padding(contentPadding), content = content) }
     if (onClick != null) Card(onClick = onClick, modifier = modifier, shape = shape, colors = colors, border = border, content = inner)
     else Card(modifier = modifier, shape = shape, colors = colors, border = border, content = inner)
 }

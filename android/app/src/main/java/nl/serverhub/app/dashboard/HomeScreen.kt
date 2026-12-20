@@ -33,6 +33,13 @@ fun HomeScreen(nav: NavHostController) {
     val apps by hub.store.apps.flow.collectAsState(initial = emptyList())
     val widgets by hub.store.widgets.flow.collectAsState(initial = BuiltIn.defaultWidgets)
     val notifs by hub.store.notifHistory.flow.collectAsState(initial = emptyList())
+    val settingsNow by hub.store.settings.flow.collectAsState(initial = AppSettings())
+    LaunchedEffect(Unit) {
+        if (hub.availableUpdate == null) runCatching {
+            val i = nl.serverhub.app.update.Updater.check(hub.clients.plainHttp(), settingsNow.updateRepo, settingsNow.updateBranch, hub.secrets.get("github_token"))
+            if (nl.serverhub.app.update.Updater.isNewer(i, nl.serverhub.app.BuildConfig.VERSION_CODE)) hub.availableUpdate = i
+        }
+    }
     var edit by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
     var pickDialog by remember { mutableStateOf(false) }
@@ -64,6 +71,7 @@ fun HomeScreen(nav: NavHostController) {
                     IconButton({ edit = !edit }) { Icon(if (edit) Icons.Rounded.Check else Icons.Rounded.Tune, "Dashboard aanpassen") }
                 }
             }
+            hub.availableUpdate?.let { u -> item { HubCard(accentBorder = true, onClick = { nav.navigate(Routes.SETTINGS) }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text("Nieuwe Haven-versie ${u.versionName}", style = MaterialTheme.typography.titleMedium); Text("Tik om te updaten", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }; Icon(Icons.Rounded.ChevronRight, null) } } } }
             if (profile == null) { item { EmptyState(Icons.Rounded.Dns, "Nog geen server", "Voeg je Debian-server toe met de verbindingswizard.", "Server toevoegen") { nav.navigate(Routes.WIZARD) } } ; return@LazyColumn }
 
             item { StatusCard(conn, snap, profile!!) { scope.launch { hub.monitor.refreshNow() } } }

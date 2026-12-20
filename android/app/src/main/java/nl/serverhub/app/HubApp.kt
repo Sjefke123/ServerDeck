@@ -1,6 +1,8 @@
 package nl.serverhub.app
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import kotlinx.coroutines.*
 import nl.serverhub.app.browser.TabManager
@@ -18,6 +20,8 @@ class HubApp : Application() {
     lateinit var monitor: MonitorRepository; private set
     lateinit var tabs: TabManager; private set
     lateinit var notifier: Notifier; private set
+    /** Nieuwste gevonden app-versie (als nieuwer dan de huidige). */
+    var availableUpdate: nl.serverhub.app.update.UpdateInfo? by androidx.compose.runtime.mutableStateOf(null)
     lateinit var ssh: nl.serverhub.app.ssh.SshManager; private set
 
     override fun onCreate() {

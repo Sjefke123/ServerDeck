@@ -37,12 +37,12 @@ import nl.serverhub.app.ui.*
 
 private fun colorOf(i: Int, default: Color): Color = when { i < 0 -> default; i >= 0x1000000 -> Color(0xFF000000.toInt() or (i and 0xFFFFFF)); else -> Color(0xFF000000.toInt() or AnsiTerminal.PALETTE[i.coerceIn(0, 15)]) }
 
-private fun render(l: AnsiTerminal.Line, default: Color): AnnotatedString = buildAnnotatedString {
+private fun render(cells: List<AnsiTerminal.Cell>, default: Color): AnnotatedString = buildAnnotatedString {
     var i = 0
-    while (i < l.cells.size) {
-        val c = l.cells[i]; var j = i
-        while (j < l.cells.size && l.cells[j].fg == c.fg && l.cells[j].bold == c.bold) j++
-        val txt = buildString { for (k in i until j) append(l.cells[k].ch) }
+    while (i < cells.size) {
+        val c = cells[i]; var j = i
+        while (j < cells.size && cells[j].fg == c.fg && cells[j].bold == c.bold) j++
+        val txt = buildString { for (k in i until j) append(cells[k].ch) }
         pushStyle(SpanStyle(color = colorOf(c.fg, default), fontWeight = if (c.bold) FontWeight.Bold else null)); append(txt); pop()
         i = j
     }
@@ -88,7 +88,8 @@ private fun ColumnScope.Terminal(s: SshSession, ctx: Context) {
     var histIdx by remember(s.id) { mutableIntStateOf(-1) }
     val listState = rememberLazyListState()
     val fg = Color(0xFFE6EDE9)
-    val lineCount = remember(tick) { s.terminal.lines.size }
+    val snap = remember(tick) { s.terminal.snapshot }
+    val lineCount = snap.size
     LaunchedEffect(lineCount, tick) { if (lineCount > 0) listState.scrollToItem(lineCount - 1) }
 
     when (val st = state) {
@@ -111,9 +112,9 @@ private fun ColumnScope.Terminal(s: SshSession, ctx: Context) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(8.dp).background(Color(0xFF050807), RoundedCornerShape(12.dp)).padding(8.dp)) {
         val cols = (maxWidth.value / 7.3f).toInt().coerceIn(20, 300)
         LaunchedEffect(cols) { s.resize(cols, 40) }
+        if (snap.isEmpty()) Text(if (state is SshState.Connected) "Verbonden — wachten op de server…" else "Geen uitvoer", style = MonoStyle, color = Color(0xFF7C8A83))
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            val total = s.terminal.lines.size
-            items(total) { i -> Text(if (i < s.terminal.lines.size) render(s.terminal.lines[i], fg) else AnnotatedString(""), style = MonoStyle.copy(color = fg), softWrap = true) }
+            items(snap.size) { i -> Text(render(snap[i], fg), style = MonoStyle.copy(color = fg), softWrap = true) }
         }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

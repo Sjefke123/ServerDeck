@@ -170,6 +170,7 @@ private fun SystemTab() {
     var confirm by remember { mutableStateOf<String?>(null) }
     var typed by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
+    var upgrading by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         msg?.let { InfoBanner(it) }
         HubCard {
@@ -184,6 +185,12 @@ private fun SystemTab() {
                     Text("Installeren doe je bewust op de server (`apt upgrade`); Haven voert geen automatische upgrades uit.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
+        HubCard {
+            Text("Alles bijwerken", style = MaterialTheme.typography.titleMedium)
+            Text("Voert `apt update` en `apt upgrade` uit op de server (kan enkele minuten duren). Bevestiging vereist; staat in het auditlog.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Button({ confirm = "upgrade"; typed = "" }, enabled = !upgrading) { if (upgrading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading) "Bezig met updaten…" else "Server updaten") }
+        }
         HubCard(accentBorder = false) {
             Text("Server-acties", style = MaterialTheme.typography.titleMedium)
             Text("Vereisen bevestiging. Worden in het auditlog vastgelegd. Na afsluiten kan de server alleen fysiek/via WoL weer aan.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -194,7 +201,10 @@ private fun SystemTab() {
             }
         }
     }
-    confirm?.let { action ->
+    if (confirm == "upgrade") ConfirmDialog("Server updaten?", "Alle beschikbare pakketupdates worden geïnstalleerd (apt upgrade). Diensten kunnen kort herstarten. Doorgaan?", "Updaten", false, {
+        scope.launch { upgrading = true; msg = try { "Klaar:\n" + hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Updaten mislukt: ${e.message}" }; upgrading = false; updates.reload(true) }
+    }, { confirm = null })
+    confirm?.takeIf { it != "upgrade" }?.let { action ->
         val word = if (action == "reboot") "REBOOT" else "SHUTDOWN"
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text(if (action == "reboot") "Server herstarten?" else "Server afsluiten?") }, text = {
             Column { Text("Alle diensten op de server worden onderbroken. Typ $word om te bevestigen."); Spacer(Modifier.height(8.dp)); HubTextField(typed, { typed = it }, word) }
@@ -259,7 +269,14 @@ private fun StorageTab() {
 private fun VersionsTab() {
     val hub = rememberHub(); val profile by rememberActiveProfile()
     val loader = rememberLoader(profile?.id) { hub.clients.backend(profile!!)!!.versions() }
+    val scope = rememberCoroutineScope()
+    var upd by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    upd?.let { n -> ConfirmDialog("$n bijwerken?", "De nieuwste image wordt opgehaald en de container opnieuw aangemaakt (alleen met Docker Compose automatisch). Data in volumes blijft behouden.", "Bijwerken", false, { scope.launch { busy = true; note = try { "$n: " + hub.clients.backend(profile!!)!!.updateContainer(n).message } catch (e: Exception) { "Bijwerken mislukt: ${e.message}" }; busy = false; loader.reload(true) } }, { upd = null }) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        note?.let { n -> item { InfoBanner(n) } }
         item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Versies & updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)); IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Vernieuwen") } } }
         when (val s = loader.state) {
             is Load.Loading -> item { LoadingBox() }
@@ -279,6 +296,7 @@ private fun VersionsTab() {
                     HubCard(contentPadding = PaddingValues(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(if (c.state == "running") Status.OK else Status.BAD); Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) { Text(c.name, style = MaterialTheme.typography.titleMedium); Text("${c.image}:${c.tag}${if (c.imageAge.isNotBlank()) " · image ${c.imageAge}" else ""}", style = MonoStyle)
+                                TextButton({ upd = c.name }, contentPadding = PaddingValues(0.dp)) { Text("Bijwerken (pull + opnieuw starten)") }
                                 if (c.tag == "latest") Text("Tag 'latest': controleer zelf of er een nieuwere image is (docker pull).", style = MaterialTheme.typography.labelSmall, color = Palette.warn) } } } }
                 item { Text("Installeren van updates doe je bewust op de server; Haven voert geen upgrades uit. Nieuwere Docker-images kunnen zonder registry-toegang niet automatisch worden gedetecteerd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }

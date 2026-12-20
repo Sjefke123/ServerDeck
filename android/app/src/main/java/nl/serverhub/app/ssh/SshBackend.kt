@@ -168,6 +168,31 @@ class SshBackend(
         return VersionsInfo(s["os"].orEmpty(), s["k"].orEmpty(), dv, cv, cont, SshParsers.aptDetailed(s["apt"].orEmpty()))
     }
 
+    override suspend fun upgradeServer(): ActionResult {
+        val r = sudo("DEBIAN_FRONTEND=noninteractive apt-get update -q 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get -y -q -o Dpkg::Options::=--force-confold upgrade 2>&1 | tail -n 40", timeoutMs = 25 * 60_000L)
+        val ok = r.exit == 0
+        audit("server-upgrade", "apt", ok, if (ok) "" else sudoHint(r))
+        if (!ok) throw ApiException(r.exit, sudoHint(r).ifBlank { r.out.takeLast(300) })
+        return ActionResult(true, r.out.lines().takeLast(12).joinToString("\n").ifBlank { "Klaar." })
+    }
+
+    override suspend fun updateContainer(name: String): ActionResult {
+        require(validId(name)) { "Ongeldige containernaam" }
+        val labels = docker("inspect --format '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{.Config.Image}}' $name")
+        if (labels.exit != 0) throw ApiException(404, labels.out.trim().take(200))
+        val (dir, files, service, image) = labels.out.trim().split('|').let { listOf(it.getOrElse(0) { "" }, it.getOrElse(1) { "" }, it.getOrElse(2) { "" }, it.getOrElse(3) { "" }) }
+        val out: ExecResult = if (dir.isNotBlank() && service.isNotBlank() && Regex("^[A-Za-z0-9_./ -]+$").matches(dir)) {
+            val f = files.split(',').filter { it.isNotBlank() }.joinToString(" ") { "-f ${shq(it)}" }
+            docker("compose --project-directory ${shq(dir)} $f pull ${shq(service)} && docker compose --project-directory ${shq(dir)} $f up -d ${shq(service)}".removePrefix("compose ").let { "compose " + it }, timeoutMs = 20 * 60_000L)
+        } else {
+            val pulled = docker("pull ${shq(image)}", 20 * 60_000L)
+            if (pulled.exit == 0) ExecResult(0, pulled.out + "\nImage opgehaald. Deze container is niet via Docker Compose beheerd: maak hem zelf opnieuw aan om de nieuwe versie te gebruiken.", "") else pulled
+        }
+        audit("container bijwerken", name, out.exit == 0, if (out.exit == 0) "" else out.out.takeLast(150))
+        if (out.exit != 0) throw ApiException(out.exit, out.out.takeLast(300))
+        return ActionResult(true, out.out.lines().takeLast(6).joinToString("\n"))
+    }
+
     override suspend fun audit(limit: Int): List<AuditEntry> = (store?.audit?.get() ?: emptyList()).takeLast(limit).reversed()
 
     // ---------- Back-ups: leest bestaande back-upmap; start jouw eigen opdracht ----------

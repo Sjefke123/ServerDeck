@@ -49,6 +49,7 @@ fun FilesScreen(nav: NavHostController) {
     var menuFor by remember { mutableStateOf<FileEntry?>(null) }
     var dialog by remember { mutableStateOf<Pair<String, FileEntry?>?>(null) }
     var saveTarget by remember { mutableStateOf<FileEntry?>(null) }
+    var gallery by remember { mutableStateOf(false) }
     val listing = rememberLoader(root?.name, path, query, searching) {
         val r = root ?: return@rememberLoader null
         if (searching && query.isNotBlank()) api!!.search(r.name, path, query).let { nl.serverhub.app.serverapi.FileListing(r.name, path, it) } else api!!.list(r.name, path)
@@ -85,6 +86,7 @@ fun FilesScreen(nav: NavHostController) {
         TopAppBar(title = { Text(if (root == null) "Bestanden" else "${root!!.name}${if (path.isNotEmpty()) "/$path" else ""}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton({ if (root != null) { if (path.isNotEmpty()) path = path.substringBeforeLast('/', "") else root = null } else nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
             actions = { if (root != null) {
+                IconButton({ gallery = !gallery }) { Icon(if (gallery) Icons.Rounded.FolderOpen else Icons.Rounded.PhotoLibrary, "Galerij") }
                 IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "Zoeken") }
                 IconButton({ dialog = "mkdir" to null }) { Icon(Icons.Rounded.CreateNewFolder, "Nieuwe map") }
                 IconButton({ uploadPicker.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.UploadFile, "Uploaden") }
@@ -115,6 +117,7 @@ fun FilesScreen(nav: NavHostController) {
                 is Load.Loading -> LoadingBox()
                 is Load.Err -> Column(Modifier.padding(16.dp)) { ErrorBanner(s.message, onRetry = { listing.reload() }) }
                 is Load.Ok -> { val l = s.value
+                    if (gallery) { GalleryView(api, root!!.name, l?.entries?.filter { !it.isDir && isImage(it.name) }?.sortedBy { it.name.lowercase() } ?: emptyList()); return@Column }
                     if (l == null || l.entries.isEmpty()) EmptyState(Icons.Rounded.FolderOpen, if (searching) "Geen resultaten" else "Lege map", "")
                     LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(l?.entries?.sortedWith(compareByDescending<FileEntry> { it.isDir }.thenBy { it.name.lowercase() }) ?: emptyList(), key = { it.path }) { e ->

@@ -18,7 +18,13 @@ class AnsiTerminal(private val maxLines: Int = 3000) {
     /** Teller die oploopt bij elke wijziging, zodat de UI kan herrenderen. */
     var version = 0L; private set
 
-    fun feed(s: String) { s.forEach(::ch); version++ }
+    /** Onveranderlijke kopie van de laatste regels; veilig om vanuit de UI-thread te lezen terwijl de lees-thread verder schrijft. */
+    @Volatile var snapshot: List<List<Cell>> = emptyList(); private set
+
+    @Synchronized fun feed(s: String) {
+        s.forEach(::ch); version++
+        snapshot = lines.takeLast(600).map { it.cells.toList() }
+    }
 
     private fun ch(c: Char) {
         when (st) {
@@ -91,7 +97,7 @@ class AnsiTerminal(private val maxLines: Int = 3000) {
         else -> { val g = 8 + (n - 232) * 10; 0x1000000 or (g shl 16) or (g shl 8) or g }
     }
 
-    fun plainText(): String = lines.joinToString("\n") { l -> l.cells.joinToString("") { it.ch.toString() }.trimEnd() }
+    @Synchronized fun plainText(): String = lines.joinToString("\n") { l -> l.cells.joinToString("") { it.ch.toString() }.trimEnd() }
 
     companion object {
         val PALETTE = intArrayOf(

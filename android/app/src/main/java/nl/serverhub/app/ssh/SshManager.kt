@@ -84,6 +84,7 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                 session = s; channel = ch
                 state.value = SshState.Connected
                 reader = launch { readLoop(input) }
+                launch { delay(2500); if (terminal.snapshot.isEmpty() && state.value is SshState.Connected) send("\n") } // sommige shells tonen pas een prompt na een Enter
             } catch (e: JSchException) {
                 val m = e.message.orEmpty()
                 state.value = when {
@@ -109,14 +110,19 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                 val n = input.read(buf); if (n < 0) break
                 terminal.feed(String(buf, 0, n, Charsets.UTF_8)); tick.value = terminal.version
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { terminal.feed("\r\n[leesfout: ${e.message}]\r\n"); tick.value = terminal.version }
         if (state.value is SshState.Connected) { state.value = SshState.Failed("Verbinding verbroken."); terminal.feed("\r\n[verbinding verbroken]\r\n"); tick.value = terminal.version }
         close()
     }
 
     fun send(text: String) { scope.launch(Dispatchers.IO) { try { out?.write(text.toByteArray(Charsets.UTF_8)); out?.flush() } catch (_: Exception) { state.value = SshState.Failed("Schrijven mislukt: verbinding verbroken.") } } }
     fun sendLine(line: String) { if (line.isNotBlank()) { if (history.lastOrNull() != line) history.add(line); if (history.size > 200) history.removeAt(0) }; send(line + "\n") }
-    fun resize(c: Int, r: Int) { cols = c; rows = r; runCatching { channel?.setPtySize(c, r, 0, 0) } }
+    fun resize(c: Int, r: Int) {
+        if (c == cols && r == rows) return
+        cols = c; rows = r
+        // Moet op een achtergrondthread: netwerk-I/O op de hoofdthread gooit een exception en verpest het SSH-pakketvolgnummer.
+        scope.launch(Dispatchers.IO) { runCatching { channel?.setPtySize(c, r, 0, 0) } }
+    }
 
     fun close() { runCatching { reader?.cancel() }; runCatching { channel?.disconnect() }; runCatching { session?.disconnect() }; channel = null; session = null; out = null }
     fun disconnect() { close(); state.value = SshState.Idle }

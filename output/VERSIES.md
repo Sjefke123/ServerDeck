@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.2.0 | 4 | `Haven-1.2.0-release.apk` | Terminal-fix (leeg scherm: resize op achtergrondthread, thread-veilige weergave, prompt afdwingen), Server updaten (apt) en containers bijwerken (compose pull/up), app-update-melding op Home, fotogalerij in Bestanden (miniaturen, volledig scherm, zoom), kaarten met verloop/gloed |
 | 1.1.1 | 3 | `Haven-1.1.1-release.apk` | SSH: geen herhaalde verbindingspogingen meer (kon fail2ban triggeren), duidelijke melding bij Tailscale SSH/fail2ban, vaste hostkey-soort; vlotter (minder herberekenen, geen kaartschaduwen, updates elke 30 min); 5 nieuwe thema's (Oceaan, Zonsondergang, Bos, Roze nacht, Papier) |
 | 1.1.0 | 2 | `Haven-1.1.0-release.apk` | Nieuwe naam Haven + icoon, thema-keuze bij start, SSH-fix (BouncyCastle) + 1-tik verbinden, Opslag-/Versies-/Historie-tabs (up/down, CPU, RAM, afspelen), widgets per app/container (selecteerbaar, start/stop), autofill (Proton Pass), update-knop via GitHub, AMP/Immich/n8n-extra's verwijderd (blijven gewone apps), mail-export |
 | 1.0.0 | 1 | `Haven-1.0.0-release.apk` | Eerste versie (SSH-agentloos, auto-scan, browser, terminal, bestanden) |
