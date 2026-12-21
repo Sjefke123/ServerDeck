@@ -30,7 +30,7 @@ object AppCatalog {
         val cat = runCatching { AppCategory.valueOf(d.category) }.getOrDefault(AppCategory.OTHER)
         return AppEntry(
             profileId = profileId, name = d.name, url = d.url, port = d.port, description = d.description.ifBlank { d.image },
-            category = cat, source = d.source, icon = iconFor(cat),
+            category = cat, group = d.group, source = d.source, icon = iconFor(cat),
         )
     }
 
@@ -44,6 +44,8 @@ object AppCatalog {
     /** Voegt alleen nieuwe items toe (op URL) en laat bestaande onaangetast. */
     fun merge(existing: List<AppEntry>, incoming: List<AppEntry>): Pair<List<AppEntry>, Int> {
         var added = 0; val out = existing.toMutableList()
+        // bestaande apps zonder groep krijgen de groep van de scan (zonder eigen keuzes te overschrijven)
+        incoming.filter { it.group.isNotBlank() }.forEach { n -> val i = out.indexOfFirst { sameApp(it, n) }; if (i >= 0 && out[i].group.isBlank()) out[i] = out[i].copy(group = n.group) }
         incoming.forEach { n -> if (out.none { sameApp(it, n) }) { out += n.copy(order = (out.maxOfOrNull { it.order } ?: 0) + 1); added++ } }
         return out to added
     }

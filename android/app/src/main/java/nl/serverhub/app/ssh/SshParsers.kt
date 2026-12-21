@@ -111,8 +111,11 @@ echo '###end'
     fun dockerPs(text: String): List<ContainerInfo> = text.lineSequence().mapNotNull { l ->
         val o = runCatching { HubJson.parseToJsonElement(l.trim()) as? JsonObject }.getOrNull() ?: return@mapNotNull null
         fun g(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        ContainerInfo(g("ID"), g("Names").substringBefore(','), g("Image"), g("State").ifBlank { g("Status").substringBefore(' ').lowercase() }, g("Status"), g("Ports"), g("CreatedAt"))
+        ContainerInfo(g("ID"), g("Names").substringBefore(','), g("Image"), g("State").ifBlank { g("Status").substringBefore(' ').lowercase() }, g("Status"), g("Ports"), g("CreatedAt"), composeProject(g("Labels")))
     }.toList()
+
+    /** "a=b,com.docker.compose.project=immich,..." -> "immich" */
+    fun composeProject(labels: String): String = Regex("(?:^|,)com\\.docker\\.compose\\.project=([^,]+)").find(labels)?.groupValues?.get(1)?.trim().orEmpty()
 
     fun dockerImages(text: String): List<ImageInfo> = text.lineSequence().mapNotNull { l ->
         val o = runCatching { HubJson.parseToJsonElement(l.trim()) as? JsonObject }.getOrNull() ?: return@mapNotNull null

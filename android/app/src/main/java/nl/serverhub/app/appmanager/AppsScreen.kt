@@ -92,8 +92,7 @@ fun AppsScreen(nav: NavHostController) {
         }
         msg?.let { Box(Modifier.padding(horizontal = 16.dp)) { InfoBanner(it) } }
         if (list.isEmpty()) EmptyState(Icons.Rounded.Apps, if (mine.isEmpty()) "No apps yet" else "No results", if (mine.isEmpty()) "Discover apps via Docker or add them manually." else "Adjust your search or filters.", "Discover apps") { nav.navigate(Routes.DISCOVER) }
-        LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(list, key = { it.id }) { a ->
+    val cardFor: @Composable (AppEntry) -> Unit = { a ->
                 AppCard(a, appStatus(snap, a), { openApp(hub, nav, a) }, { scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) it.copy(favorite = !it.favorite) else it } } } }, onMenu = {
                     Box {
                         IconButton({ menuFor = a }) { Icon(Icons.Rounded.MoreVert, "Options") }
@@ -108,7 +107,26 @@ fun AppsScreen(nav: NavHostController) {
                         }
                     }
                 })
+    }
+    var collapsed by remember { mutableStateOf(setOf<String>()) }
+    val folders = list.filter { it.group.isNotBlank() }.groupBy { it.group }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+    val loose = list.filter { it.group.isBlank() }
+        LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            folders.forEach { (g, members) ->
+                item(key = "folder:$g") {
+                    val open = g !in collapsed
+                    val up = members.count { appStatus(snap, it) == Status.OK }; val down = members.count { appStatus(snap, it) == Status.BAD }
+                    HubCard(onClick = { collapsed = if (open) collapsed + g else collapsed - g }, accentBorder = false, contentPadding = PaddingValues(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (open) Icons.Rounded.FolderOpen else Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) { Text(g, style = MaterialTheme.typography.titleMedium); Text("${members.size} apps" + (if (down > 0) " · $down down" else if (up > 0) " · all reachable" else ""), style = MaterialTheme.typography.labelSmall, color = if (down > 0) Palette.bad else MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+                        }
+                    }
+                }
+                if (g !in collapsed) items(members, key = { it.id }) { a -> Box(Modifier.padding(start = 14.dp)) { cardFor(a) } }
             }
+            items(loose, key = { it.id }) { a -> cardFor(a) }
         }
     }
     removeFor?.let { a ->

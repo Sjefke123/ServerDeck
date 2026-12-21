@@ -135,7 +135,12 @@ private fun DockerTab() {
                 is Load.Ok -> if (!s.value.available) Column(Modifier.padding(16.dp)) { InfoBanner("Docker not available: ${s.value.error.ifBlank { "niet geïnstalleerd of geen toegang" }}") }
                 else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.value.containers.isEmpty()) item { EmptyState(Icons.Rounded.ViewInAr, "No containers", "There are no containers on this host.") }
-                    items(s.value.containers, key = { it.id }) { c ->
+                    val byProject = s.value.containers.groupBy { it.project }
+                    val ordered = byProject.filterKeys { it.isNotBlank() }.toSortedMap(String.CASE_INSENSITIVE_ORDER).flatMap { (proj, l) -> listOf<Any>(proj to l.size) + l } + (byProject[""] ?: emptyList())
+                    items(ordered.size, key = { i -> ordered[i].let { o -> if (o is ContainerInfo) o.id else "p:" + (o as Pair<*, *>).first } }) { i ->
+                      val o = ordered[i]
+                      if (o is Pair<*, *>) { Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text("${o.first}  ·  ${o.second} containers", style = MaterialTheme.typography.titleMedium) } }
+                      else { val c = o as ContainerInfo
                         HubCard(contentPadding = PaddingValues(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 StatusDot(if (c.state == "running") Status.OK else if (c.state == "restarting") Status.WARN else Status.BAD); Spacer(Modifier.width(10.dp))
@@ -145,6 +150,7 @@ private fun DockerTab() {
                             Row { TextButton({ scope.launch { logs = c.name to (try { hub.clients.hub(profile!!)!!.dockerLogs(c.id).lines } catch (e: Exception) { listOf("Error: ${e.message}") }) } }) { Text("Logs") }
                                 TextButton({ scope.launch { info = c.name to (try { hub.clients.hub(profile!!)!!.dockerInspect(c.id).json } catch (e: Exception) { "Error: ${e.message}" }) } }) { Text("Info") } }
                         }
+                      }
                     }
                 }
             }

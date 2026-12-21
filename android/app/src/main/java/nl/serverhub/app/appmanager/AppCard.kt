@@ -32,7 +32,7 @@ fun AppCard(
                     Spacer(Modifier.width(8.dp)); StatusDot(status)
                 }
                 Text(app.description.ifBlank { app.url }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(app.category.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(app.category.label + if (app.group.isNotBlank()) " · ${app.group}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
             IconButton(onFavorite) { Icon(if (app.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorite", tint = if (app.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
             FilledTonalButton(onOpen, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Open") }

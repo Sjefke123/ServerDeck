@@ -1,6 +1,7 @@
 package nl.serverhub.app.appmanager
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -32,6 +33,7 @@ fun AppEditScreen(nav: NavHostController, id: String) {
     var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
     var url by remember(existing) { mutableStateOf(existing?.url ?: "") }
     var port by remember(existing) { mutableStateOf(existing?.port?.toString() ?: "") }
+    var group by remember(existing) { mutableStateOf(existing?.group ?: "") }
     var desc by remember(existing) { mutableStateOf(existing?.description ?: "") }
     var icon by remember(existing) { mutableStateOf(existing?.icon ?: "apps") }
     var category by remember(existing) { mutableStateOf(existing?.category ?: AppCategory.OTHER) }
@@ -52,6 +54,10 @@ fun AppEditScreen(nav: NavHostController, id: String) {
             HubTextField(name, { name = it }, "Name")
             HubTextField(url, { url = it }, "URL", placeholder = "https://… or http://…", keyboard = KeyboardType.Uri, isError = error != null && AppCatalog.validateUrl(url) != null)
             HubTextField(port, { port = it.filter(Char::isDigit) }, "Port (optional, informational)", keyboard = KeyboardType.Number)
+            HubTextField(group, { group = it }, "Group / folder", placeholder = "e.g. Immich, Media, Games",
+                supporting = "Apps with the same group are shown together in one folder. Leave empty for no group.")
+            val groups = all.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
+            if (groups.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { groups.forEach { g -> PillChip(g, group == g) { group = if (group == g) "" else g } } }
             HubTextField(desc, { desc = it }, "Description")
             if (existing != null) {
                 Text("Logo / photo", style = MaterialTheme.typography.labelLarge)
@@ -95,7 +101,7 @@ fun AppEditScreen(nav: NavHostController, id: String) {
                     profile == null -> error = "Add a server first."
                     else -> scope.launch {
                         val entry = (existing ?: AppEntry(profileId = profile!!.id, name = name, url = url, order = (all.maxOfOrNull { it.order } ?: 0) + 1)).copy(
-                            name = name.trim(), url = url.trim(), port = port.toIntOrNull(), description = desc.trim(), icon = icon, category = category, browserMode = mode,
+                            name = name.trim(), group = group.trim(), url = url.trim(), port = port.toIntOrNull(), description = desc.trim(), icon = icon, category = category, browserMode = mode,
                             healthPath = health.trim(), authMode = auth, basicUser = basicUser.trim(), monitoring = monitoring, favorite = favorite)
                         hub.store.apps.update { l -> if (l.any { it.id == entry.id }) l.map { if (it.id == entry.id) entry else it } else l + entry }
                         if (auth == AppAuthMode.BASIC && basicPw.isNotEmpty()) hub.secrets.put(SecretStore.appBasicPassword(entry.id), basicPw)

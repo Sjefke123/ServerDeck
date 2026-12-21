@@ -320,3 +320,20 @@ class IconLinksTest {
         assertEquals(listOf("http://100.1.2.3:2283/apple-touch-icon.png", "http://100.1.2.3:2283/favicon.ico"), c)
     }
 }
+
+class GroupingTest {
+    @Test fun composeProjectFromLabels() {
+        assertEquals("immich", SshParsers.composeProject("com.docker.compose.config-hash=abc,com.docker.compose.project=immich,com.docker.compose.service=server"))
+        assertEquals("", SshParsers.composeProject("maintainer=x")); assertEquals("a b", SshParsers.composeProject("com.docker.compose.project=a b"))
+        val c = SshParsers.dockerPs("""{"ID":"1","Names":"immich_server","Image":"i","State":"running","Status":"Up","Ports":"","Labels":"com.docker.compose.project=immich"}""").single()
+        assertEquals("immich", c.project)
+    }
+    @Test fun discoveryAssignsGroupAndMergeFillsMissingGroup() {
+        val d = DiscoveredApp("Immich", "http://h:2283", 2283, "docker", "img", "", "", "PHOTOS", group = "immich")
+        assertEquals("immich", AppCatalog.fromDiscovered(d, "p").group)
+        val old = AppEntry(profileId = "p", name = "Immich", url = "http://h:2283")
+        val (m, added) = AppCatalog.merge(listOf(old), listOf(AppCatalog.fromDiscovered(d, "p")))
+        assertEquals(0, added); assertEquals("immich", m.single().group)
+        val own = old.copy(group = "Photos"); assertEquals("Photos", AppCatalog.merge(listOf(own), listOf(AppCatalog.fromDiscovered(d, "p"))).first.single().group)
+    }
+}

@@ -39,6 +39,8 @@ data class SystemInfo(
 data class ContainerInfo(
     val id: String = "", val name: String = "", val image: String = "", val state: String = "", val status: String = "",
     val ports: String = "", val created: String = "",
+    /** Docker Compose-project waar deze container bij hoort (leeg = los). */
+    val project: String = "",
 )
 @Serializable data class DockerOverview(val available: Boolean = false, val error: String = "", val containers: List<ContainerInfo> = emptyList())
 @Serializable data class ImageInfo(val id: String = "", val repository: String = "", val tag: String = "", val size: String = "", val created: String = "")
@@ -56,7 +58,7 @@ data class FileEntry(
 @Serializable data class FileListing(val root: String = "", val path: String = "", val entries: List<FileEntry> = emptyList())
 @Serializable data class DiscoveredApp(
     val name: String, val url: String = "", val port: Int? = null, val source: String = "docker", val image: String = "",
-    val integration: String = "", val description: String = "", val category: String = "",
+    val integration: String = "", val description: String = "", val category: String = "", val group: String = "",
 )
 @Serializable data class DiscoverResult(val apps: List<DiscoveredApp> = emptyList(), val host: String = "")
 

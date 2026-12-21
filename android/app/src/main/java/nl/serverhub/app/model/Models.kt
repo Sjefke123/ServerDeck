@@ -64,6 +64,8 @@ data class AppEntry(
     /** manual | docker | config */
     val source: String = "manual",
     val lastOpened: Long = 0L,
+    /** Map/groep waar de app bij hoort, bv. het Compose-project "immich". Leeg = los. */
+    val group: String = "",
 ) {
     fun healthUrl(): String = url.trimEnd('/') + (if (healthPath.isBlank()) "" else "/" + healthPath.trimStart('/'))
 }
