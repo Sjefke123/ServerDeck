@@ -3,6 +3,7 @@ package nl.serverhub.app.appmanager
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -78,7 +79,7 @@ fun AppsScreen(nav: NavHostController) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search apps…") }, singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") } }, shape = MaterialTheme.shapes.large)
         LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { PillChip("★ Favorieten", onlyFav) { onlyFav = !onlyFav } }
+            item { PillChip("★ Favorites", onlyFav) { onlyFav = !onlyFav } }
             item { PillChip("All", cat == null) { cat = null } }
             items(AppCategory.values().toList()) { c -> PillChip(c.label, cat == c) { cat = if (cat == c) null else c } }
         }
@@ -109,9 +110,20 @@ fun AppsScreen(nav: NavHostController) {
                 })
     }
     var collapsed by remember { mutableStateOf(setOf<String>()) }
-    val folders = list.filter { it.group.isNotBlank() }.groupBy { it.group }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
-    val loose = list.filter { it.group.isBlank() }
+    val folders = list.filter { it.group.isNotBlank() }.groupBy { it.group }.filter { it.value.size >= 2 }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+    val loose = list.filter { it.group.isBlank() || it.group !in folders.keys }
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (list.isNotEmpty()) item(key = "logo-strip") {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    items(list.sortedWith(compareByDescending<AppEntry> { it.favorite }.thenBy { it.name.lowercase() }), key = { "logo-" + it.id }) { a ->
+                        Column(Modifier.width(68.dp).clickable { openApp(hub, nav, a) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box { AppIcon(a, 60.dp); StatusDot(appStatus(snap, a), Modifier.align(Alignment.TopEnd), size = 10) }
+                            Spacer(Modifier.height(4.dp))
+                            Text(a.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
             folders.forEach { (g, members) ->
                 item(key = "folder:$g") {
                     val open = g !in collapsed

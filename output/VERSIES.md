@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.6.1 | 14 | `ServerDeck-1.6.1-release.apk` | Apps: a logo strip at the top with every app (tap to open, status dot); folders only for groups of 2+ apps (single apps stay loose); "Favorites" label fixed |
 | 1.6.0 | 13 | `ServerDeck-1.6.0-release.apk` | Groups/folders: apps and containers that belong together (same Docker Compose project) are shown in one folder; auto-assigned on scan, editable per app ("Group / folder"); collapsible folders in Apps and Docker |
 | 1.5.1 | 12 | `ServerDeck-1.5.1-release.apk` | Popup when a new ServerDeck version is available (Update now / Later, with progress); apps without a logo get an add-photo button, and you can pick your own photo in Edit app (or re-fetch from the website) |
 | 1.5.0 | 11 | `ServerDeck-1.5.0-release.apk` | New warm design (default "Warm Dark" + "Warm Light": terracotta accent, cream/charcoal, serif headings, flat cards instead of glow), real app logos fetched from each app's own website (apple-touch-icon/favicon), terracotta launcher icon |
