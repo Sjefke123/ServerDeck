@@ -4,6 +4,10 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -78,11 +82,6 @@ fun AppsScreen(nav: NavHostController) {
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search apps…") }, singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") } }, shape = MaterialTheme.shapes.large)
-        LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { PillChip("★ Favorites", onlyFav) { onlyFav = !onlyFav } }
-            item { PillChip("All", cat == null) { cat = null } }
-            items(AppCategory.values().toList()) { c -> PillChip(c.label, cat == c) { cat = if (cat == c) null else c } }
-        }
         var sortMenu by remember { mutableStateOf(false) }
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${list.size} apps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -91,6 +90,9 @@ fun AppsScreen(nav: NavHostController) {
                 DropdownMenu(sortMenu, { sortMenu = false }) { AppCatalog.Sort.values().forEach { s -> DropdownMenuItem({ Text(s.label) }, { sort = s; sortMenu = false }) } }
             }
         }
+        Row(Modifier.weight(1f)) {
+            CategoryRail(mine.filter { !it.hidden }, cat, onlyFav, { cat = null; onlyFav = false }, { cat = null; onlyFav = !onlyFav }, { c -> onlyFav = false; cat = if (cat == c) null else c })
+            Column(Modifier.weight(1f)) {
         msg?.let { Box(Modifier.padding(horizontal = 16.dp)) { InfoBanner(it) } }
         if (list.isEmpty()) EmptyState(Icons.Rounded.Apps, if (mine.isEmpty()) "No apps yet" else "No results", if (mine.isEmpty()) "Discover apps via Docker or add them manually." else "Adjust your search or filters.", "Discover apps") { nav.navigate(Routes.DISCOVER) }
     val cardFor: @Composable (AppEntry) -> Unit = { a ->
@@ -140,6 +142,8 @@ fun AppsScreen(nav: NavHostController) {
             }
             items(loose, key = { it.id }) { a -> cardFor(a) }
         }
+            }
+        }
     }
     removeFor?.let { a ->
         ConfirmDialog("Remove from catalog?", "\"${a.name}\" is only removed from ServerDeck. The real application on your server is left untouched.", "Delete", danger = true,
@@ -173,5 +177,27 @@ object Shortcuts {
     fun pin(ctx: android.content.Context, a: AppEntry): String {
         if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) return "Your launcher does not support pinning shortcuts."
         return if (androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, build(ctx, a), null)) "Confirm the shortcut in your launcher's window." else "Shortcut could not be created."
+    }
+}
+
+/** Linker kolom: Alles, Favorieten en alleen de categorieën waar apps in zitten (met icoon en aantal). */
+@Composable
+private fun CategoryRail(apps: List<AppEntry>, selected: AppCategory?, onlyFav: Boolean, onAll: () -> Unit, onFav: () -> Unit, onCat: (AppCategory) -> Unit) {
+    val counts = apps.groupingBy { it.category }.eachCount()
+    Column(Modifier.width(76.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        RailItem(Icons.Rounded.Apps, "All", apps.size, selected == null && !onlyFav, onAll)
+        RailItem(Icons.Rounded.Star, "Favorites", apps.count { it.favorite }, onlyFav, onFav)
+        AppCategory.values().filter { (counts[it] ?: 0) > 0 || it == selected }.forEach { c -> RailItem(IconCatalog.get(AppCatalog.iconFor(c)), c.label, counts[c] ?: 0, selected == c, { onCat(c) }) }
+    }
+}
+
+@Composable
+private fun RailItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(width = 52.dp, height = 32.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
+            Icon(icon, label, Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -36,7 +36,13 @@ object AppCatalog {
 
     fun iconFor(c: AppCategory) = when (c) {
         AppCategory.PHOTOS -> "photo"; AppCategory.GAMING -> "game"; AppCategory.AI -> "ai"; AppCategory.AUTOMATION -> "flow"
-        AppCategory.DEVELOPMENT -> "code"; AppCategory.SERVER -> "dns"; AppCategory.FILES -> "folder"; AppCategory.MONITORING -> "chart"; AppCategory.OTHER -> "apps"
+        AppCategory.DEVELOPMENT -> "code"; AppCategory.SERVER -> "dns"; AppCategory.FILES -> "folder"; AppCategory.MONITORING -> "chart"; AppCategory.MEDIA -> "media"; AppCategory.SECURITY -> "shield"
+        AppCategory.NETWORK -> "network"; AppCategory.PRODUCTIVITY -> "notes"; AppCategory.OTHER -> "apps"
+    }
+
+    /** Apps in "Other" opnieuw indelen op basis van naam/image (ook handmatig toegevoegde). */
+    fun recategorize(apps: List<AppEntry>): List<AppEntry> = apps.map { a ->
+        if (a.category != AppCategory.OTHER) a else KnownApps.match(a.name + " " + a.description)?.let { m -> a.copy(category = m.category, icon = if (a.icon == "apps") iconFor(m.category) else a.icon) } ?: a
     }
 
     fun sameApp(a: AppEntry, b: AppEntry) = a.profileId == b.profileId && a.url.trimEnd('/').equals(b.url.trimEnd('/'), true)
@@ -45,6 +51,7 @@ object AppCatalog {
     fun merge(existing: List<AppEntry>, incoming: List<AppEntry>): Pair<List<AppEntry>, Int> {
         var added = 0; val out = existing.toMutableList()
         // bestaande apps zonder groep krijgen de groep van de scan (zonder eigen keuzes te overschrijven)
+        incoming.filter { it.category != AppCategory.OTHER }.forEach { n -> val i = out.indexOfFirst { sameApp(it, n) }; if (i >= 0 && out[i].category == AppCategory.OTHER) out[i] = out[i].copy(category = n.category, icon = if (out[i].icon == "apps") n.icon else out[i].icon) }
         incoming.filter { it.group.isNotBlank() }.forEach { n -> val i = out.indexOfFirst { sameApp(it, n) }; if (i >= 0 && out[i].group.isBlank()) out[i] = out[i].copy(group = n.group) }
         incoming.forEach { n -> if (out.none { sameApp(it, n) }) { out += n.copy(order = (out.maxOfOrNull { it.order } ?: 0) + 1); added++ } }
         return out to added

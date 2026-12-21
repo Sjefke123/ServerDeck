@@ -130,20 +130,7 @@ class SshBackend(
 
     private data class K4(val first: String, val second: String, val third: String, val fourth: String)
     /** Herkent bekende apps aan imagenaam. Alleen naam/categorie; de poort komt altijd van de server. */
-    private fun knownApp(s: String): K4? {
-        val l = s.lowercase()
-        return when {
-            "immich" in l && "server" in l || l.contains("immich-server") -> K4("Immich", "", "PHOTOS", "Photos and videos")
-            "n8n" in l -> K4("n8n", "", "AUTOMATION", "Workflow automation")
-            "portainer" in l -> K4("Portainer", "", "SERVER", "Docker management")
-            "ampinstmgr" in l || "cubecoders" in l -> K4("AMP", "", "GAMING", "Game server management")
-            "grafana" in l -> K4("Grafana", "", "MONITORING", "Dashboards")
-            "nextcloud" in l -> K4("Nextcloud", "", "FILES", "Files")
-            "jellyfin" in l -> K4("Jellyfin", "", "OTHER", "Media")
-            "opencode" in l -> K4("OpenCode", "", "DEVELOPMENT", "")
-            else -> null
-        }
-    }
+    private fun knownApp(s: String): K4? = nl.serverhub.app.appmanager.KnownApps.match(s)?.let { K4(it.name, "", it.category.name, it.description) }
 
     override suspend fun storage(): StorageInfo {
         val devs = SshParsers.lsblk(exec.run("lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINTS,ROTA 2>/dev/null || lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINT,ROTA 2>/dev/null").out)

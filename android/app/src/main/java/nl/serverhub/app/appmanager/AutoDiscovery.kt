@@ -46,6 +46,7 @@ object AutoDiscovery {
         var added = 0
         var newOnes = emptyList<AppEntry>()
         hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, entries); added = n; newOnes = m.filter { a -> cur.none { it.id == a.id } }; m }
+        hub.store.apps.update { AppCatalog.recategorize(it) }
         if (newOnes.isNotEmpty()) hub.store.widgets.update { w -> var o = (w.maxOfOrNull { it.order } ?: 0); w + newOnes.map { WidgetConfig(WidgetType.APP, true, ++o, false, appId = it.id) } }
         hub.store.log("INFO", "discovery", "${found.size} found, ${probed.size} websites, $added new")
         return added

@@ -337,3 +337,19 @@ class GroupingTest {
         val own = old.copy(group = "Photos"); assertEquals("Photos", AppCatalog.merge(listOf(own), listOf(AppCatalog.fromDiscovered(d, "p"))).first.single().group)
     }
 }
+
+class KnownAppsTest {
+    @Test fun categorizesPopularApps() {
+        fun cat(s: String) = nl.serverhub.app.appmanager.KnownApps.match(s)?.category
+        assertEquals(AppCategory.MEDIA, cat("deluan/navidrome:0.64.2")); assertEquals(AppCategory.PRODUCTIVITY, cat("neosmemo/memos:26.11.3 memos"))
+        assertEquals(AppCategory.GAMING, cat("itzg/minecraft-server")); assertEquals(AppCategory.AI, cat("ghcr.io/open-webui/open-webui"))
+        assertEquals(AppCategory.AUTOMATION, cat("n8nio/n8n")); assertEquals(AppCategory.FILES, cat("nextcloud:latest"))
+        assertEquals(AppCategory.SECURITY, cat("vaultwarden/server")); assertEquals(AppCategory.NETWORK, cat("pihole/pihole")); assertNull(cat("my-custom-thing"))
+        assertNull(cat("xmemosx"))   // geen losse substring-treffers midden in een woord
+    }
+    @Test fun recategorizeOnlyTouchesOther() {
+        val l = listOf(AppEntry(profileId = "p", name = "navidrome", url = "http://h:4533", description = "deluan/navidrome:0.64.2"), AppEntry(profileId = "p", name = "x", url = "http://h:1", category = AppCategory.GAMING, description = "navidrome"))
+        val r = nl.serverhub.app.appmanager.AppCatalog.recategorize(l)
+        assertEquals(AppCategory.MEDIA, r[0].category); assertEquals("media", r[0].icon); assertEquals(AppCategory.GAMING, r[1].category)
+    }
+}

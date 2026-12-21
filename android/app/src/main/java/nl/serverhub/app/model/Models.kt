@@ -35,7 +35,8 @@ enum class Backend(val label: String) { SSH("Direct via SSH (nothing to install 
 
 enum class AppCategory(val label: String) {
     PHOTOS("Photos"), GAMING("Gaming"), AI("AI"), AUTOMATION("Automation"), DEVELOPMENT("Development"),
-    SERVER("Server management"), FILES("Files"), MONITORING("Monitoring"), OTHER("Other")
+    SERVER("Server management"), FILES("Files"), MONITORING("Monitoring"),
+    MEDIA("Media"), SECURITY("Security"), NETWORK("Network"), PRODUCTIVITY("Productivity"), OTHER("Other")
 }
 
 enum class BrowserMode(val label: String) { INTERNAL("In ServerDeck"), CUSTOM_TAB("Custom Tab"), EXTERNAL("External browser") }
