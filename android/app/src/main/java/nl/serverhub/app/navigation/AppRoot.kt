@@ -43,6 +43,13 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
     val route = backEntry?.destination?.route
     val ready = profiles != null
     if (!ready) return
+    LaunchedEffect(Unit) {
+        if (hub.availableUpdate == null) runCatching {
+            val i = nl.serverhub.app.update.Updater.check(hub.clients.plainHttp(), settings.updateRepo, settings.updateBranch, hub.secrets.get("github_token"))
+            if (nl.serverhub.app.update.Updater.isNewer(i, nl.serverhub.app.BuildConfig.VERSION_CODE)) hub.availableUpdate = i
+        }
+    }
+    nl.serverhub.app.update.UpdateDialog()
 
     val start = if (!settings.onboardingDone && profiles!!.isEmpty()) Routes.WELCOME else when (settings.startPage) { "apps" -> Routes.APPS; "server" -> Routes.SERVER; else -> Routes.HOME }
 

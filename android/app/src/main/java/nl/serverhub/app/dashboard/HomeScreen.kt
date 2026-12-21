@@ -34,12 +34,6 @@ fun HomeScreen(nav: NavHostController) {
     val widgets by hub.store.widgets.flow.collectAsState(initial = BuiltIn.defaultWidgets)
     val notifs by hub.store.notifHistory.flow.collectAsState(initial = emptyList())
     val settingsNow by hub.store.settings.flow.collectAsState(initial = AppSettings())
-    LaunchedEffect(Unit) {
-        if (hub.availableUpdate == null) runCatching {
-            val i = nl.serverhub.app.update.Updater.check(hub.clients.plainHttp(), settingsNow.updateRepo, settingsNow.updateBranch, hub.secrets.get("github_token"))
-            if (nl.serverhub.app.update.Updater.isNewer(i, nl.serverhub.app.BuildConfig.VERSION_CODE)) hub.availableUpdate = i
-        }
-    }
     var edit by remember { mutableStateOf(false) }
     var addDialog by remember { mutableStateOf(false) }
     var pickDialog by remember { mutableStateOf(false) }

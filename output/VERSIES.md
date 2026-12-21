@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.5.1 | 12 | `ServerDeck-1.5.1-release.apk` | Popup when a new ServerDeck version is available (Update now / Later, with progress); apps without a logo get an add-photo button, and you can pick your own photo in Edit app (or re-fetch from the website) |
 | 1.5.0 | 11 | `ServerDeck-1.5.0-release.apk` | New warm design (default "Warm Dark" + "Warm Light": terracotta accent, cream/charcoal, serif headings, flat cards instead of glow), real app logos fetched from each app's own website (apple-touch-icon/favicon), terracotta launcher icon |
 | 1.4.0 | 10 | `ServerDeck-1.4.0-release.apk` | Complete app in English (all screens, messages, notifications, dates) |
 | 1.3.4 | 9 | `ServerDeck-1.3.4-release.apk` | Browser: autofill-controle in Instellingen (welke service actief, WebView-versie, advies), autofill ook op de browser-container, menu-optie 'Openen in Firefox (extensies)' |

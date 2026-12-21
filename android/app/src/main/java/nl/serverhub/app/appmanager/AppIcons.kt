@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -60,6 +62,21 @@ object AppIconStore {
     fun file(ctx: Context, appId: String) = File(dir(ctx), "$appId.png")
     private fun miss(ctx: Context, appId: String) = File(dir(ctx), "$appId.none")
     fun cached(ctx: Context, appId: String): Bitmap? = file(ctx, appId).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+    /** Eigen foto: kiest de gebruiker zelf; wordt vierkant-ingepast en bewaard als logo van deze app. */
+    fun saveFromUri(ctx: Context, appId: String, uri: android.net.Uri): Boolean = runCatching {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, opts) }
+        var sample = 1; while (maxOf(opts.outWidth, opts.outHeight) / (sample * 2) >= 512) sample *= 2
+        val bmp = ctx.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }!!
+        val side = minOf(bmp.width, bmp.height)
+        val square = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        val out = if (side > 192) Bitmap.createScaledBitmap(square, 192, 192, true) else square
+        file(ctx, appId).outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        miss(ctx, appId).delete(); true
+    }.getOrDefault(false)
+
+    fun remove(ctx: Context, appId: String) { file(ctx, appId).delete(); miss(ctx, appId).delete() }
+
     fun clear(ctx: Context) { dir(ctx).listFiles()?.forEach { it.delete() } }
 
     /** Geeft het opgeslagen logo, of haalt het één keer op (en onthoudt een misser 24 uur). */
@@ -89,12 +106,21 @@ object AppIconStore {
 
 /** Toont het echte logo van de app; tot dat er is (of als de site er geen heeft) het gekozen vector-icoon. */
 @Composable
-fun AppIcon(app: AppEntry, size: Dp, modifier: Modifier = Modifier) {
+fun AppIcon(app: AppEntry, size: Dp, modifier: Modifier = Modifier, pickable: Boolean = false) {
     val ctx = LocalContext.current; val hub = ctx.hub
-    val bmp by produceState<Bitmap?>(AppIconStore.cached(ctx, app.id), app.id, app.url) { if (value == null) value = AppIconStore.ensure(hub, app) }
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+    var version by remember { mutableIntStateOf(0) }
+    val bmp by produceState<Bitmap?>(AppIconStore.cached(ctx, app.id), app.id, app.url, version) { value = AppIconStore.cached(ctx, app.id) ?: AppIconStore.ensure(hub, app) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && AppIconStore.saveFromUri(ctx, app.id, uri)) version++
+    }
+    val canPick = pickable && bmp == null
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .then(if (canPick) Modifier.clickable { picker.launch("image/*") } else Modifier), contentAlignment = Alignment.Center) {
         val b = bmp
         if (b != null) Image(b.asImageBitmap(), app.name, Modifier.fillMaxSize().padding(size * 0.12f), contentScale = ContentScale.Fit)
         else Icon(IconCatalog.get(app.icon), null, Modifier.size(size * 0.55f), tint = MaterialTheme.colorScheme.primary)
+        if (canPick) Box(Modifier.align(Alignment.BottomEnd).size(size * 0.38f).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Icon(androidx.compose.material.icons.Icons.Rounded.AddAPhoto, "Add photo", Modifier.size(size * 0.24f), tint = MaterialTheme.colorScheme.onPrimary)
+        }
     }
 }

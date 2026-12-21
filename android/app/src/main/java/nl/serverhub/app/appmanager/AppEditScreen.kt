@@ -53,6 +53,19 @@ fun AppEditScreen(nav: NavHostController, id: String) {
             HubTextField(url, { url = it }, "URL", placeholder = "https://… or http://…", keyboard = KeyboardType.Uri, isError = error != null && AppCatalog.validateUrl(url) != null)
             HubTextField(port, { port = it.filter(Char::isDigit) }, "Port (optional, informational)", keyboard = KeyboardType.Number)
             HubTextField(desc, { desc = it }, "Description")
+            if (existing != null) {
+                Text("Logo / photo", style = MaterialTheme.typography.labelLarge)
+                var ver by remember { mutableIntStateOf(0) }
+                val ctx2 = androidx.compose.ui.platform.LocalContext.current
+                val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri -> if (uri != null && nl.serverhub.app.appmanager.AppIconStore.saveFromUri(ctx2, existing.id, uri)) ver++ }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    key(ver) { nl.serverhub.app.appmanager.AppIcon(existing, 64.dp) }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton({ pick.launch("image/*") }) { Text("Choose photo…") }
+                        Row { TextButton({ nl.serverhub.app.appmanager.AppIconStore.remove(ctx2, existing.id); ver++ }) { Text("Fetch from website") } }
+                    }
+                }
+            }
             Text("Icon", style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(IconCatalog.all.keys.toList()) { k ->
