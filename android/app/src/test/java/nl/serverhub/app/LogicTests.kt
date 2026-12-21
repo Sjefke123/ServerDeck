@@ -18,6 +18,7 @@ import nl.serverhub.app.storage.HubJson
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -298,5 +299,24 @@ class UpdaterSourceTest {
         assertEquals("Sjefke123/ServerDeck", nl.serverhub.app.update.Updater.normalizeRepo("sjefke123/homepage"))
         assertEquals("eigen/fork", nl.serverhub.app.update.Updater.normalizeRepo(" eigen/fork "))
         assertEquals("main", nl.serverhub.app.update.Updater.normalizeBranch("claude/zealous-goodall-aucvhu")); assertEquals("dev", nl.serverhub.app.update.Updater.normalizeBranch("dev"))
+    }
+}
+
+class IconLinksTest {
+    private val base = "http://100.1.2.3:2283/web/".toHttpUrl()
+    @Test fun prefersAppleTouchThenLargestAndSkipsSvg() {
+        val html = """<html><head>
+            <link rel="icon" href="/fav.ico">
+            <link rel="icon" type="image/svg+xml" href="/logo.svg">
+            <link rel="shortcut icon" sizes="32x32" href="icon-32.png">
+            <link href='/apple-touch-icon.png' rel='apple-touch-icon' sizes="180x180">
+            </head>"""
+        val c = nl.serverhub.app.appmanager.IconLinks.candidates(html, base)
+        assertEquals("http://100.1.2.3:2283/apple-touch-icon.png", c[0]); assertTrue(c.none { it.endsWith(".svg") })
+        assertTrue(c.contains("http://100.1.2.3:2283/web/icon-32.png")); assertTrue(c.contains("http://100.1.2.3:2283/favicon.ico"))
+    }
+    @Test fun fallsBackToDefaultLocationsWithoutLinks() {
+        val c = nl.serverhub.app.appmanager.IconLinks.candidates("<html></html>", base)
+        assertEquals(listOf("http://100.1.2.3:2283/apple-touch-icon.png", "http://100.1.2.3:2283/favicon.ico"), c)
     }
 }

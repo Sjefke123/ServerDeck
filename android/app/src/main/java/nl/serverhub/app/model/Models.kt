@@ -69,14 +69,14 @@ data class AppEntry(
 }
 
 enum class ThemeMode(val label: String) {
-    SYSTEM("Automatic"), DARK("Dark"), LIGHT("Light"), AMOLED("AMOLED black"),
+    CLAUDE_DARK("Warm Dark"), CLAUDE_LIGHT("Warm Light"), SYSTEM("Automatic"), DARK("Dark"), LIGHT("Light"), AMOLED("AMOLED black"),
     OCEAN("Ocean"), SUNSET("Sunset"), FOREST("Forest"), ROSE("Rose night"), PAPER("Paper")
 }
 
 @Serializable
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.AMOLED,
-    val accentHex: String = "00FF88",
+    val themeMode: ThemeMode = ThemeMode.CLAUDE_DARK,
+    val accentHex: String = "D97757",
     val animations: Boolean = true,
     val biometricLock: Boolean = false,
     val offlineCache: Boolean = true,

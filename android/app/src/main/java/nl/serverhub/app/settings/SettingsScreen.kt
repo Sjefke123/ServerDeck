@@ -28,7 +28,7 @@ import nl.serverhub.app.notifications.MonitorWorker
 import nl.serverhub.app.security.BiometricGate
 import nl.serverhub.app.ui.*
 
-private val ACCENTS = listOf("00FF88", "00E5FF", "7C4DFF", "FF4081", "FFD600", "FF6D00", "FFFFFF")
+private val ACCENTS = listOf("D97757", "C15F3C", "00FF88", "00E5FF", "7C4DFF", "FF4081", "FFD600", "FF6D00", "FFFFFF")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +113,7 @@ fun SettingsScreen(nav: NavHostController) {
             SectionHeader("Cache, sessions & privacy")
             HubCard {
                 OutlinedButton({ hub.tabs.clearCacheOnly(); msg = "Browser cache cleared." }, Modifier.fillMaxWidth()) { Text("Clear browser cache") }
+                OutlinedButton({ nl.serverhub.app.appmanager.AppIconStore.clear(ctx); msg = "App icons will be fetched again." }, Modifier.fillMaxWidth()) { Text("Refresh app logos") }
                 OutlinedButton({ confirm = "sessions" }, Modifier.fillMaxWidth()) { Text("Clear all sessions (cookies, logins)") }
                 OutlinedButton({ scope.launch { hub.store.browserHistory.set(emptyList()); msg = "Browser history cleared." } }, Modifier.fillMaxWidth()) { Text("Clear browser history") }
                 OutlinedButton({ scope.launch { hub.store.notifHistory.set(emptyList()); hub.store.errorLog.set(emptyList()); hub.store.connHistory.set(emptyList()); msg = "Notification, error and connection history cleared." } }, Modifier.fillMaxWidth()) { Text("Clear logs & notification history") }

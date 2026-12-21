@@ -42,7 +42,7 @@ fun SwitcherScreen(nav: NavHostController) {
                 val active = t.id == hub.tabs.activeId
                 HubCard(onClick = { hub.tabs.select(t.id); nav.navigate(Routes.BROWSER) }, accentBorder = active) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(IconCatalog.get(app?.icon ?: "public"), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(12.dp))
+                        if (app != null) nl.serverhub.app.appmanager.AppIcon(app, 36.dp) else Icon(IconCatalog.get("public"), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp)); Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(app?.name ?: t.title.ifBlank { t.url }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(t.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

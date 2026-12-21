@@ -106,7 +106,7 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
                 if (recent.isEmpty()) Text("Nothing opened yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 recent.forEach { a ->
                     TextButton({ onOpenApp(a) }, contentPadding = PaddingValues(0.dp)) {
-                        Icon(IconCatalog.get(a.icon), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                        nl.serverhub.app.appmanager.AppIcon(a, 22.dp); Spacer(Modifier.width(8.dp))
                         Text(a.name, Modifier.weight(1f, false), maxLines = 1, overflow = TextOverflow.Ellipsis); Spacer(Modifier.width(6.dp))
                         Text(Fmt.ago(a.lastOpened), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

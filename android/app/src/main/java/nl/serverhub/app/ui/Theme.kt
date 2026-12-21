@@ -34,9 +34,12 @@ fun parseAccent(hex: String): Color = runCatching {
 private fun darken(c: Color, f: Float = 0.55f) = Color(c.red * f, c.green * f, c.blue * f, 1f)
 
 /** Kleurenthema's: achtergrond, oppervlak, variant, accent en of het licht of donker is. */
-data class ThemePreset(val dark: Boolean, val bg: Long, val surface: Long, val variant: Long, val accent: String, val text: Long)
+data class ThemePreset(val dark: Boolean, val bg: Long, val surface: Long, val variant: Long, val accent: String, val text: Long, val serif: Boolean = false)
 object ThemePresets {
     val all: Map<ThemeMode, ThemePreset> = mapOf(
+        // Warm, rustig en "met de hand gemaakt": terracotta accent, crème/houtskool, serif-koppen
+        ThemeMode.CLAUDE_DARK to ThemePreset(true, 0xFF1F1E1D, 0xFF262624, 0xFF30302E, "D97757", 0xFFF0EEE6, serif = true),
+        ThemeMode.CLAUDE_LIGHT to ThemePreset(false, 0xFFF5F4EE, 0xFFFAF9F5, 0xFFECE9DF, "C15F3C", 0xFF2B2A27, serif = true),
         ThemeMode.OCEAN to ThemePreset(true, 0xFF06121F, 0xFF0B1B2D, 0xFF12283F, "4FC3F7", 0xFFE3F1FA),
         ThemeMode.SUNSET to ThemePreset(true, 0xFF150B1E, 0xFF1E1230, 0xFF2B1A44, "FF8A65", 0xFFF6E9F0),
         ThemeMode.FOREST to ThemePreset(true, 0xFF08140D, 0xFF0F2016, 0xFF17301F, "9CCC65", 0xFFE6F2E4),
@@ -91,11 +94,12 @@ fun ServerHubTheme(mode: ThemeMode, accentHex: String, animations: Boolean, cont
             }
         }
     }
+    val head = if (preset?.serif == true) FontFamily.Serif else FontFamily.Default
     val typography = Typography(
-        headlineLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = (-0.5).sp),
-        headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 24.sp, letterSpacing = (-0.3).sp),
-        titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
-        titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+        headlineLarge = TextStyle(fontFamily = head, fontWeight = FontWeight.Medium, fontSize = 30.sp, letterSpacing = (-0.5).sp),
+        headlineMedium = TextStyle(fontFamily = head, fontWeight = FontWeight.Medium, fontSize = 24.sp, letterSpacing = (-0.3).sp),
+        titleLarge = TextStyle(fontFamily = head, fontWeight = FontWeight.Medium, fontSize = 20.sp),
+        titleMedium = TextStyle(fontFamily = head, fontWeight = FontWeight.Medium, fontSize = 16.sp),
         bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp), bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
         labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp), labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.5.sp),
     )
@@ -117,7 +121,7 @@ private fun presetScheme(p: ThemePreset, accent: Color): androidx.compose.materi
         background = bg, onBackground = text, surface = surf, onSurface = text, surfaceVariant = variant, onSurfaceVariant = sub,
         surfaceContainer = mix(bg, variant, 0.55f), surfaceContainerHigh = variant, surfaceContainerHighest = mix(variant, text, 0.08f), outline = outline, outlineVariant = mix(variant, bg, 0.4f), error = Palette.bad)
     else lightColorScheme(
-        primary = accent, onPrimary = Color.White, primaryContainer = accent.copy(alpha = 0.22f), onPrimaryContainer = darken(accent, 0.5f), secondary = accent, tertiary = Color(0xFF1E6FA8),
+        primary = accent, onPrimary = Color.White, primaryContainer = accent.copy(alpha = 0.18f), onPrimaryContainer = darken(accent, 0.5f), secondary = accent, tertiary = Color(0xFF1E6FA8),
         background = bg, onBackground = text, surface = surf, onSurface = text, surfaceVariant = variant, onSurfaceVariant = sub,
         surfaceContainer = mix(bg, variant, 0.5f), surfaceContainerHigh = variant, surfaceContainerHighest = mix(variant, text, 0.1f), outline = outline, outlineVariant = mix(variant, text, 0.1f), error = Color(0xFFB3261E))
 }

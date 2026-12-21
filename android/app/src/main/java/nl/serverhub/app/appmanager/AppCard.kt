@@ -24,9 +24,7 @@ fun AppCard(
 ) {
     HubCard(modifier, onClick = onOpen, accentBorder = app.favorite) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                Icon(IconCatalog.get(app.icon), null, tint = MaterialTheme.colorScheme.primary)
-            }
+            AppIcon(app, 48.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

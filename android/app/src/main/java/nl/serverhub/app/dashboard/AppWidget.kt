@@ -41,7 +41,7 @@ fun AppWidget(w: WidgetConfig, d: WidgetData, nav: NavHostController, modifier: 
     val status = when { c != null -> if (running) Status.OK else Status.BAD; health == true -> Status.OK; health == false -> Status.BAD; else -> Status.UNKNOWN }
     HubCard(modifier, accentBorder = app?.favorite == true) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(IconCatalog.get(app?.icon ?: "docker"), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
+            if (app != null) nl.serverhub.app.appmanager.AppIcon(app, 28.dp) else Icon(IconCatalog.get("docker"), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
             Text(app?.name ?: c!!.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); StatusDot(status)
         }
         Text(listOfNotNull(c?.let { if (running) "Active" else it.state.ifBlank { "Stopped" } }, if (c == null) when (health) { true -> "Reachable"; false -> "Unreachable"; null -> null } else null, c?.status?.takeIf { running }).joinToString(" · ").ifBlank { app?.url.orEmpty() },
