@@ -40,19 +40,19 @@ fun SettingsScreen(nav: NavHostController) {
     fun set(f: (AppSettings) -> AppSettings) { scope.launch { hub.store.settings.update(f) } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Instellingen") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
+        TopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             msg?.let { InfoBanner(it) }
 
             SectionHeader("Servers")
-            HubCard(onClick = { nav.navigate(Routes.PROFILES) }) { LinkRow(Icons.Rounded.Dns, "Serverprofielen", "Adres, API, verbindingstype, SSH, AMP, Immich, n8n") }
+            HubCard(onClick = { nav.navigate(Routes.PROFILES) }) { LinkRow(Icons.Rounded.Dns, "Server profiles", "Address, connection type, SSH, backups") }
 
-            SectionHeader("Uiterlijk")
+            SectionHeader("Appearance")
             HubCard {
-                Text("Thema", style = MaterialTheme.typography.labelLarge)
+                Text("Theme", style = MaterialTheme.typography.labelLarge)
                 Row(Modifier.horizontalScrollSafe(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { ThemeMode.values().forEach { m -> PillChip(m.label, s.themeMode == m) { set { it.copy(themeMode = m, accentHex = ThemePresets.all[m]?.accent ?: it.accentHex) } } } }
-                Spacer(Modifier.height(12.dp)); Text("Accentkleur", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(12.dp)); Text("Accent color", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                     ACCENTS.forEach { hex ->
                         Box(Modifier.size(36.dp).clip(CircleShape).background(parseAccent(hex)).clickable { set { it.copy(accentHex = hex) } }, contentAlignment = Alignment.Center) {
@@ -61,38 +61,38 @@ fun SettingsScreen(nav: NavHostController) {
                     }
                 }
                 var custom by remember(s.accentHex) { mutableStateOf(s.accentHex) }
-                HubTextField(custom, { custom = it.filter { c -> c.isLetterOrDigit() }.take(6).uppercase(); if (custom.length == 6 && custom.all { c -> c in "0123456789ABCDEF" }) set { x -> x.copy(accentHex = custom) } }, "Eigen kleur (hex, 6 tekens)")
-                SwitchRow("Animaties", s.animations) { v -> set { it.copy(animations = v) } }
+                HubTextField(custom, { custom = it.filter { c -> c.isLetterOrDigit() }.take(6).uppercase(); if (custom.length == 6 && custom.all { c -> c in "0123456789ABCDEF" }) set { x -> x.copy(accentHex = custom) } }, "Custom color (hex, 6 characters)")
+                SwitchRow("Animations", s.animations) { v -> set { it.copy(animations = v) } }
             }
 
-            SectionHeader("Beveiliging")
+            SectionHeader("Security")
             HubCard {
-                SwitchRow("Biometrische vergrendeling", s.biometricLock, "Vingerafdruk/gezicht/schermvergrendeling bij openen en na 30 s op de achtergrond") { v ->
+                SwitchRow("Biometric lock", s.biometricLock, "Fingerprint/face/screen lock on opening and after 30 s in the background") { v ->
                     val act = ctx as? FragmentActivity
                     if (v && act != null) {
-                        if (!BiometricGate.available(act)) msg = "Stel eerst een schermvergrendeling of biometrie in op dit toestel."
-                        else BiometricGate.prompt(act, "Bevestig om vergrendeling te activeren") { ok, err -> if (ok) set { it.copy(biometricLock = true) } else msg = err }
+                        if (!BiometricGate.available(act)) msg = "First set up a screen lock or biometrics on this device."
+                        else BiometricGate.prompt(act, "Confirm to enable the lock") { ok, err -> if (ok) set { it.copy(biometricLock = true) } else msg = err }
                     } else set { it.copy(biometricLock = false) }
                 }
-                Text("Geheimen (tokens, wachtwoorden, SSH-sleutels) staan versleuteld in de Android Keystore-beveiligde opslag. Certificaten worden gecontroleerd; er is geen SSL-bypass.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Secrets (tokens, passwords, SSH keys) are stored encrypted, protected by the Android Keystore. Certificates are verified; there is no SSL bypass.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             SectionHeader("Dashboard & monitoring")
             HubCard {
-                HubCard(onClick = { nav.navigate(Routes.WIDGETS) }, contentPadding = PaddingValues(12.dp)) { LinkRow(Icons.Rounded.Widgets, "Widgets beheren", "Aan/uit, volgorde, breedte") }
+                HubCard(onClick = { nav.navigate(Routes.WIDGETS) }, contentPadding = PaddingValues(12.dp)) { LinkRow(Icons.Rounded.Widgets, "Manage widgets", "On/off, order, width") }
                 Spacer(Modifier.height(10.dp))
-                Text("Verversinterval (app open): ${s.monitorIntervalSec} s", style = MaterialTheme.typography.labelLarge)
+                Text("Refresh interval (app open): ${s.monitorIntervalSec} s", style = MaterialTheme.typography.labelLarge)
                 Slider(s.monitorIntervalSec.toFloat(), { v -> set { it.copy(monitorIntervalSec = v.toInt().coerceAtLeast(5)) } }, valueRange = 5f..120f, steps = 22)
-                Text("Achtergrondcontrole: ${if (s.backgroundCheckMinutes <= 0) "uit" else "elke ${s.backgroundCheckMinutes} min"} (Android-minimum 15 min)", style = MaterialTheme.typography.labelLarge)
+                Text("Background check: ${if (s.backgroundCheckMinutes <= 0) "off" else "every ${s.backgroundCheckMinutes} min"} (Android minimum 15 min)", style = MaterialTheme.typography.labelLarge)
                 Slider(s.backgroundCheckMinutes.toFloat(), { v -> val m = v.toInt(); set { it.copy(backgroundCheckMinutes = m) }; MonitorWorker.schedule(ctx, m) }, valueRange = 0f..120f, steps = 7)
-                SwitchRow("Offline modus (laatst bekende gegevens tonen)", s.offlineCache) { v -> set { it.copy(offlineCache = v) } }
-                Dropdown2("Startpagina", s.startPage, mapOf("home" to "Home", "apps" to "Apps", "server" to "Server")) { k -> set { it.copy(startPage = k) } }
+                SwitchRow("Offline mode (show last known data)", s.offlineCache) { v -> set { it.copy(offlineCache = v) } }
+                Dropdown2("Start page", s.startPage, mapOf("home" to "Home", "apps" to "Apps", "server" to "Server")) { k -> set { it.copy(startPage = k) } }
             }
 
             SectionHeader("Browser")
             HubCard {
-                SwitchRow("JavaScript toestaan", s.browserJavaScript, "Uitzetten breekt vrijwel alle moderne webapps") { v -> set { it.copy(browserJavaScript = v) } }
-                SwitchRow("Cookies van derden", s.browserThirdPartyCookies) { v -> set { it.copy(browserThirdPartyCookies = v) } }
+                SwitchRow("Allow JavaScript", s.browserJavaScript, "Turning this off breaks nearly all modern web apps") { v -> set { it.copy(browserJavaScript = v) } }
+                SwitchRow("Third-party cookies", s.browserThirdPartyCookies) { v -> set { it.copy(browserThirdPartyCookies = v) } }
                 val af = remember { androidx.compose.runtime.mutableStateOf(nl.serverhub.app.browser.AutofillStatus.read(ctx)) }
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) af.value = nl.serverhub.app.browser.AutofillStatus.read(ctx) }
@@ -101,34 +101,34 @@ fun SettingsScreen(nav: NavHostController) {
                 Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(if (af.value.enabledForApp && af.value.servicePackage != null) Status.OK else Status.WARN); Spacer(Modifier.width(8.dp)); Text("Autofill: ${af.value.serviceName}", style = MaterialTheme.typography.titleMedium) }
                 Text(af.value.advice(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 af.value.webView?.let { Text("WebView: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Text("Browser-extensies (zoals de Proton Pass-extensie) bestaan niet in de ingebouwde Android-browser. Wil je een extensie? Open de pagina via het menu in Firefox voor Android.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton({ runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, android.net.Uri.parse("package:")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { msg = "Open Android-instellingen → Wachtwoorden en autofill." } }, Modifier.fillMaxWidth()) { Text("Wachtwoordmanager kiezen (Proton Pass, Bitwarden…)") }
-                Text("Inloggegevens van je wachtwoordmanager worden in de ingebouwde browser automatisch aangeboden en kunnen worden opgeslagen. Kies hierboven Proton Pass als autofill-service.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Wijzigingen gelden voor nieuw geopende tabs.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Browser extensions (such as the Proton Pass extension) do not exist in the built-in Android browser. Want an extension? Open the page in Firefox for Android via the menu.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton({ runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, android.net.Uri.parse("package:")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { msg = "Open Android settings → Passwords and autofill." } }, Modifier.fillMaxWidth()) { Text("Choose password manager (Proton Pass, Bitwarden…)") }
+                Text("Credentials from your password manager are offered automatically in the built-in browser and can be saved. Choose Proton Pass as the autofill service above.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Changes apply to newly opened tabs.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            SectionHeader("Meldingen")
-            HubCard(onClick = { nav.navigate(Routes.NOTIFICATIONS) }) { LinkRow(Icons.Rounded.Notifications, "Categorieën & drempelwaarden", "Per categorie aan/uit en prioriteit") }
+            SectionHeader("Notifications")
+            HubCard(onClick = { nav.navigate(Routes.NOTIFICATIONS) }) { LinkRow(Icons.Rounded.Notifications, "Categories & thresholds", "On/off and priority per category") }
 
-            SectionHeader("Cache, sessies & privacy")
+            SectionHeader("Cache, sessions & privacy")
             HubCard {
-                OutlinedButton({ hub.tabs.clearCacheOnly(); msg = "Browsercache gewist." }, Modifier.fillMaxWidth()) { Text("Browsercache wissen") }
-                OutlinedButton({ confirm = "sessions" }, Modifier.fillMaxWidth()) { Text("Alle sessies (cookies, logins) wissen") }
-                OutlinedButton({ scope.launch { hub.store.browserHistory.set(emptyList()); msg = "Browsergeschiedenis gewist." } }, Modifier.fillMaxWidth()) { Text("Browsergeschiedenis wissen") }
-                OutlinedButton({ scope.launch { hub.store.notifHistory.set(emptyList()); hub.store.errorLog.set(emptyList()); hub.store.connHistory.set(emptyList()); msg = "Meldings-, fout- en verbindingsgeschiedenis gewist." } }, Modifier.fillMaxWidth()) { Text("Logs & meldingsgeschiedenis wissen") }
-                Text("ServerDeck stuurt geen gegevens naar derden: geen analytics, geen cloud, alleen verbindingen naar jouw eigen server.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton({ hub.tabs.clearCacheOnly(); msg = "Browser cache cleared." }, Modifier.fillMaxWidth()) { Text("Clear browser cache") }
+                OutlinedButton({ confirm = "sessions" }, Modifier.fillMaxWidth()) { Text("Clear all sessions (cookies, logins)") }
+                OutlinedButton({ scope.launch { hub.store.browserHistory.set(emptyList()); msg = "Browser history cleared." } }, Modifier.fillMaxWidth()) { Text("Clear browser history") }
+                OutlinedButton({ scope.launch { hub.store.notifHistory.set(emptyList()); hub.store.errorLog.set(emptyList()); hub.store.connHistory.set(emptyList()); msg = "Notification, error and connection history cleared." } }, Modifier.fillMaxWidth()) { Text("Clear logs & notification history") }
+                Text("ServerDeck sends no data to third parties: no analytics, no cloud, only connections to your own server.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            SectionHeader("Back-up & herstel")
-            HubCard(onClick = { nav.navigate(Routes.BACKUP) }) { LinkRow(Icons.Rounded.Backup, "Configuratie exporteren/importeren", "Inclusief optioneel versleutelde geheimen") }
+            SectionHeader("Backup & restore")
+            HubCard(onClick = { nav.navigate(Routes.BACKUP) }) { LinkRow(Icons.Rounded.Backup, "Export/import configuration", "Including optionally encrypted secrets") }
 
-            SectionHeader("App-update")
+            SectionHeader("App update")
             nl.serverhub.app.update.UpdateSection(s) { f -> set(f) }
 
-            SectionHeader("Gevaarlijk")
+            SectionHeader("Danger zone")
             HubCard {
-                OutlinedButton({ confirm = "reset" }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Alle ServerDeck-gegevens op dit toestel wissen") }
-                Text("Wist alleen lokale app-gegevens. Je server wordt niet gewijzigd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton({ confirm = "reset" }, Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Erase all ServerDeck data on this device") }
+                Text("Only erases local app data. Your server is not changed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(24.dp))
             Text("ServerDeck ${nl.serverhub.app.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -136,8 +136,8 @@ fun SettingsScreen(nav: NavHostController) {
         }
     }
     when (confirm) {
-        "sessions" -> ConfirmDialog("Sessies wissen?", "Je wordt uitgelogd bij alle webapps in de ingebouwde browser.", "Wissen", true, { hub.tabs.clearCacheAndSessions(); msg = "Sessies gewist." }, { confirm = null })
-        "reset" -> ConfirmDialog("Alles wissen?", "Profielen, apps, instellingen en opgeslagen geheimen op dit toestel worden verwijderd.", "Alles wissen", true, {
+        "sessions" -> ConfirmDialog("Clear sessions?", "You will be logged out of all web apps in the built-in browser.", "Erase", true, { hub.tabs.clearCacheAndSessions(); msg = "Sessions cleared." }, { confirm = null })
+        "reset" -> ConfirmDialog("Erase everything?", "Profiles, apps, settings and saved secrets on this device will be deleted.", "Erase everything", true, {
             scope.launch {
                 hub.tabs.closeAll(); hub.tabs.clearCacheAndSessions(); hub.secrets.clearAll()
                 hub.store.profiles.set(emptyList()); hub.store.apps.set(emptyList())
@@ -180,8 +180,8 @@ fun WidgetSettingsScreen(nav: NavHostController) {
     val sorted = widgets.sortedBy { it.order }
     fun save(l: List<WidgetConfig>) { scope.launch { hub.store.widgets.set(l) } }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Widgets") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
-            actions = { TextButton({ save(nl.serverhub.app.storage.HubStore.defaultWidgets()) }) { Text("Standaard") } },
+        TopAppBar(title = { Text("Widgets") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
+            actions = { TextButton({ save(nl.serverhub.app.storage.HubStore.defaultWidgets()) }) { Text("Default") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             sorted.forEachIndexed { i, w ->
@@ -189,9 +189,9 @@ fun WidgetSettingsScreen(nav: NavHostController) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(w.enabled, { v -> save(widgets.map { if (it.key == w.key) it.copy(enabled = v) else it }) })
                         Spacer(Modifier.width(10.dp)); Text(widgetLabel(w, apps), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        FilterChip(w.wide, { save(widgets.map { if (it.key == w.key) it.copy(wide = !it.wide) else it }) }, label = { Text("Breed") })
-                        IconButton({ if (i > 0) { val o = sorted[i - 1]; save(widgets.map { when (it.key) { w.key -> it.copy(order = o.order); o.key -> it.copy(order = w.order); else -> it } }) } }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Omhoog") }
-                        IconButton({ if (i < sorted.size - 1) { val o = sorted[i + 1]; save(widgets.map { when (it.key) { w.key -> it.copy(order = o.order); o.key -> it.copy(order = w.order); else -> it } }) } }, enabled = i < sorted.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Omlaag") }
+                        FilterChip(w.wide, { save(widgets.map { if (it.key == w.key) it.copy(wide = !it.wide) else it }) }, label = { Text("Wide") })
+                        IconButton({ if (i > 0) { val o = sorted[i - 1]; save(widgets.map { when (it.key) { w.key -> it.copy(order = o.order); o.key -> it.copy(order = w.order); else -> it } }) } }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Up") }
+                        IconButton({ if (i < sorted.size - 1) { val o = sorted[i + 1]; save(widgets.map { when (it.key) { w.key -> it.copy(order = o.order); o.key -> it.copy(order = w.order); else -> it } }) } }, enabled = i < sorted.size - 1) { Icon(Icons.Rounded.ArrowDownward, "Down") }
                     }
                 }
             }

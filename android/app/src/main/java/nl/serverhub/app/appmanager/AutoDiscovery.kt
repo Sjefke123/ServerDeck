@@ -40,14 +40,14 @@ object AutoDiscovery {
             found.filter { it.port != null }.map { d -> async { probe(hub, profile, host, d.port!!)?.let { d to it } } }.awaitAll().filterNotNull()
         }
         val entries = probed.filter { (_, p) -> p.url !in settings.ignoredUrls }.map { (d, p) ->
-            val generic = d.name.startsWith("Poort ") || d.source == "poort"
+            val generic = d.name.startsWith("Port ") || d.source == "port"
             AppCatalog.fromDiscovered(d.copy(url = p.url, name = if (generic) (p.title ?: d.name) else d.name), profile.id)
         }
         var added = 0
         var newOnes = emptyList<AppEntry>()
         hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, entries); added = n; newOnes = m.filter { a -> cur.none { it.id == a.id } }; m }
         if (newOnes.isNotEmpty()) hub.store.widgets.update { w -> var o = (w.maxOfOrNull { it.order } ?: 0); w + newOnes.map { WidgetConfig(WidgetType.APP, true, ++o, false, appId = it.id) } }
-        hub.store.log("INFO", "discovery", "${found.size} gevonden, ${probed.size} websites, $added nieuw")
+        hub.store.log("INFO", "discovery", "${found.size} found, ${probed.size} websites, $added new")
         return added
     }
 }

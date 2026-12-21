@@ -69,7 +69,7 @@ class MainActivity : FragmentActivity() {
 
     private fun promptUnlock() {
         if (!BiometricGate.available(this)) { unlocked = true; return } // geen vergrendeling op toestel ingesteld: niet buitensluiten
-        BiometricGate.prompt(this, "ServerDeck ontgrendelen") { ok, _ -> if (ok) unlocked = true }
+        BiometricGate.prompt(this, "Unlock ServerDeck") { ok, _ -> if (ok) unlocked = true }
     }
 
     @androidx.compose.runtime.Composable
@@ -78,9 +78,9 @@ class MainActivity : FragmentActivity() {
         Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.Fingerprint, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))
-            Text("ServerDeck is vergrendeld", style = MaterialTheme.typography.titleLarge)
+            Text("ServerDeck is locked", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(24.dp))
-            Button(onUnlock) { Text("Ontgrendelen") }
+            Button(onUnlock) { Text("Unlock") }
         }
     }
 }

@@ -27,12 +27,12 @@ fun NotificationsScreen(nav: NavHostController) {
     LaunchedEffect(tab) { if (tab == 0) hub.store.notifHistory.update { l -> l.map { it.copy(read = true) } } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Notificaties") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
-            actions = { if (tab == 0) IconButton({ scope.launch { hub.store.notifHistory.set(emptyList()) } }) { Icon(Icons.Rounded.DeleteSweep, "Geschiedenis wissen") } },
+        TopAppBar(title = { Text("Notifications") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
+            actions = { if (tab == 0) IconButton({ scope.launch { hub.store.notifHistory.set(emptyList()) } }) { Icon(Icons.Rounded.DeleteSweep, "Clear history") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
-        TabRow(tab, containerColor = Color.Transparent) { Tab(tab == 0, { tab = 0 }, text = { Text("Geschiedenis") }); Tab(tab == 1, { tab = 1 }, text = { Text("Instellingen") }) }
+        TabRow(tab, containerColor = Color.Transparent) { Tab(tab == 0, { tab = 0 }, text = { Text("History") }); Tab(tab == 1, { tab = 1 }, text = { Text("Settings") }) }
         if (tab == 0) {
-            if (history.isEmpty()) EmptyState(Icons.Rounded.NotificationsNone, "Geen meldingen", "Zodra er iets misgaat op je server verschijnt het hier en als Android-melding.")
+            if (history.isEmpty()) EmptyState(Icons.Rounded.NotificationsNone, "No notifications", "As soon as something goes wrong on your server it appears here and as an Android notification.")
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(history.sortedWith(compareByDescending<NotifRecord> { it.high }.thenByDescending { it.time }), key = { it.id }) { n ->
                     HubCard(contentPadding = PaddingValues(12.dp), accentBorder = n.high) {
@@ -48,9 +48,9 @@ fun NotificationsScreen(nav: NavHostController) {
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { InfoBanner("Controle: elke ${"verversing"} terwijl de app open is, en via WorkManager op de achtergrond (min. 15 min). Meldingen worden alleen bij een statuswijziging verstuurd, niet herhaaldelijk.") }
+                item { InfoBanner("Check: every ${"verversing"} while the app is open, and via WorkManager in the background (min. 15 min). Notifications are only sent on a status change, not repeatedly.") }
                 item {
-                    OutlinedButton({ scope.launch { hub.notifier.post(Alert(NotifCategory.SERVER, "Testmelding", "Meldingen werken op dit toestel.", false)) } }, Modifier.fillMaxWidth()) { Text("Testmelding sturen") }
+                    OutlinedButton({ scope.launch { hub.notifier.post(Alert(NotifCategory.SERVER, "Test notification", "Notifications work on this device.", false)) } }, Modifier.fillMaxWidth()) { Text("Send test notification") }
                 }
                 items(rules, key = { it.category.name }) { r ->
                     HubCard(contentPadding = PaddingValues(12.dp)) {
@@ -58,10 +58,10 @@ fun NotificationsScreen(nav: NavHostController) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Text(r.category.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); Switch(r.enabled, { save(r.copy(enabled = it)) }) }
                         if (r.enabled) {
                             if (r.category in setOf(NotifCategory.CPU, NotifCategory.RAM, NotifCategory.DISK)) {
-                                Text("Drempel: ${r.threshold}%", style = MaterialTheme.typography.labelLarge)
+                                Text("Threshold: ${r.threshold}%", style = MaterialTheme.typography.labelLarge)
                                 Slider(r.threshold.toFloat(), { save(r.copy(threshold = it.toInt())) }, valueRange = 50f..99f)
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) { Text("Hoge prioriteit", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Switch(r.highPriority, { save(r.copy(highPriority = it)) }) }
+                            Row(verticalAlignment = Alignment.CenterVertically) { Text("High priority", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); Switch(r.highPriority, { save(r.copy(highPriority = it)) }) }
                         }
                     }
                 }

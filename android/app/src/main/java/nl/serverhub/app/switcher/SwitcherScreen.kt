@@ -32,11 +32,11 @@ fun SwitcherScreen(nav: NavHostController) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(16.dp, 8.dp, 8.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Open apps & tabs", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            if (tabs.isNotEmpty()) TextButton({ confirmAll = true }) { Text("Alles sluiten") }
+            if (tabs.isNotEmpty()) TextButton({ confirmAll = true }) { Text("Close all") }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { OutlinedButton({ nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false }; launchSingleTop = true } }, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Home, null); Spacer(Modifier.width(8.dp)); Text("Terug naar homepage") } }
-            if (tabs.isEmpty()) item { EmptyState(Icons.Rounded.Tab, "Geen open tabs", "Open een app; hij blijft hier staan met sessie en navigatiestatus, ook na een herstart van de app.") }
+            item { OutlinedButton({ nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false }; launchSingleTop = true } }, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Home, null); Spacer(Modifier.width(8.dp)); Text("Back to homepage") } }
+            if (tabs.isEmpty()) item { EmptyState(Icons.Rounded.Tab, "No open tabs", "Open an app; it stays here with its session and navigation state, even after the app restarts.") }
             items(tabs, key = { it.id }) { t ->
                 val app = apps.firstOrNull { it.id == t.appId }
                 val active = t.id == hub.tabs.activeId
@@ -46,16 +46,16 @@ fun SwitcherScreen(nav: NavHostController) {
                         Column(Modifier.weight(1f)) {
                             Text(app?.name ?: t.title.ifBlank { t.url }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(t.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (t.webView == null) "Wordt hersteld bij openen" else if (t.loading) "Laden…" else "Actief · ${Fmt.ago(t.lastUsed)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(if (t.webView == null) "Restored when opened" else if (t.loading) "Loading…" else "Active · ${Fmt.ago(t.lastUsed)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        IconButton({ hub.tabs.close(t.id) }) { Icon(Icons.Rounded.Close, "Sluiten") }
+                        IconButton({ hub.tabs.close(t.id) }) { Icon(Icons.Rounded.Close, "Close") }
                     }
                 }
             }
-            if (favs.isNotEmpty()) { item { SectionHeader("Favorieten") }; item { QuickRow(favs) { openApp(hub, nav, it) } } }
-            if (recent.isNotEmpty()) { item { SectionHeader("Recent geopend") }; item { QuickRow(recent) { openApp(hub, nav, it) } } }
+            if (favs.isNotEmpty()) { item { SectionHeader("Favorites") }; item { QuickRow(favs) { openApp(hub, nav, it) } } }
+            if (recent.isNotEmpty()) { item { SectionHeader("Recently opened") }; item { QuickRow(recent) { openApp(hub, nav, it) } } }
             if (history.isNotEmpty()) {
-                item { SectionHeader("Browsergeschiedenis") }
+                item { SectionHeader("Browser history") }
                 items(history.takeLast(15).reversed()) { h ->
                     TextButton({ hub.tabs.openUrl(h.url, h.title); nav.navigate(Routes.BROWSER) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                         Column(Modifier.weight(1f)) { Text(h.title.ifBlank { h.url }, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${h.url} · ${Fmt.ago(h.time)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -64,7 +64,7 @@ fun SwitcherScreen(nav: NavHostController) {
             }
         }
     }
-    if (confirmAll) ConfirmDialog("Alle tabs sluiten?", "Niet-opgeslagen invoer in de geopende apps gaat verloren. Je logins blijven bewaard.", "Alles sluiten", true, { hub.tabs.closeAll() }, { confirmAll = false })
+    if (confirmAll) ConfirmDialog("Close all tabs?", "Unsaved input in the open apps will be lost. Your logins are kept.", "Close all", true, { hub.tabs.closeAll() }, { confirmAll = false })
 }
 
 @Composable

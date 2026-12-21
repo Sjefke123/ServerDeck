@@ -81,7 +81,7 @@ object PhotoCache {
 fun GalleryView(api: HubBackend, root: String, images: List<FileEntry>) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf<Int?>(null) }
-    if (images.isEmpty()) { Text("Geen foto's in deze map.", Modifier.padding(16.dp)); return }
+    if (images.isEmpty()) { Text("No photos in this folder.", Modifier.padding(16.dp)); return }
     LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(images, key = { _, e -> e.path }) { i, e ->
             val bmp by produceState<Bitmap?>(null, e.path) { value = PhotoCache.load(ctx, api, root, e, 256) }
@@ -112,7 +112,7 @@ private fun PhotoViewer(api: HubBackend, root: String, images: List<FileEntry>, 
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${pager.currentPage + 1}/${images.size}  ${images[pager.currentPage].name}", color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
-                IconButton(onClose) { Icon(Icons.Rounded.Close, "Sluiten", tint = Color.White) }
+                IconButton(onClose) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
             }
         }
     }

@@ -91,14 +91,14 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                     m.contains("HostKey has been changed", true) || m.contains("REMOTE HOST IDENTIFICATION HAS CHANGED", true) ->
                         SshState.HostKeyChanged(hostPort, knownHosts.firstOrNull { it.hostPort == hostPort }?.fingerprintSha256 ?: "?", seen?.second ?: "?")
                     m.contains("UnknownHostKey", true) || m.contains("reject HostKey", true) -> seen?.let { SshState.UnknownHost(hostPort, it.first, it.second) } ?: SshState.Failed(m)
-                    m.contains("Auth fail", true) || m.contains("Auth cancel", true) -> SshState.Failed("Authenticatie mislukt (gebruikersnaam, wachtwoord of sleutel onjuist).")
-                    m.contains("timeout", true) || m.contains("timed out", true) -> SshState.Failed("Time-out bij verbinden met $hostPort.")
-                    m.contains("closed by foreign host", true) || m.contains("Connection reset", true) -> SshState.Failed("De server sloot de verbinding meteen. Mogelijke oorzaken: Tailscale SSH staat aan (geen wachtwoord-login; zet uit met `sudo tailscale set --ssh=false` of gebruik een SSH-sleutel), fail2ban/firewall blokkeert dit toestel tijdelijk, of sshd beperkt gebruikers/adressen.")
-                    m.contains("Connection refused", true) -> SshState.Failed("Verbinding geweigerd door $hostPort (draait sshd op die poort?).")
-                    else -> SshState.Failed(m.ifBlank { "SSH-fout" })
+                    m.contains("Auth fail", true) || m.contains("Auth cancel", true) -> SshState.Failed("Authentication failed (wrong username, password or key).")
+                    m.contains("timeout", true) || m.contains("timed out", true) -> SshState.Failed("Timeout connecting to $hostPort.")
+                    m.contains("closed by foreign host", true) || m.contains("Connection reset", true) -> SshState.Failed("The server closed the connection immediately. Possible causes: Tailscale SSH is enabled (no password login; turn it off with `sudo tailscale set --ssh=false` or use an SSH key), fail2ban/firewall is temporarily blocking this device, or sshd restricts users/addresses.")
+                    m.contains("Connection refused", true) -> SshState.Failed("Connection refused by $hostPort (is sshd running on that port?).")
+                    else -> SshState.Failed(m.ifBlank { "SSH error" })
                 }
                 close()
-            } catch (e: Exception) { state.value = SshState.Failed(e.message ?: "Onbekende fout"); close() }
+            } catch (e: Exception) { state.value = SshState.Failed(e.message ?: "Unknown error"); close() }
         }
     }
 
@@ -110,12 +110,12 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                 val n = input.read(buf); if (n < 0) break
                 terminal.feed(String(buf, 0, n, Charsets.UTF_8)); tick.value = terminal.version
             }
-        } catch (e: Exception) { terminal.feed("\r\n[leesfout: ${e.message}]\r\n"); tick.value = terminal.version }
-        if (state.value is SshState.Connected) { state.value = SshState.Failed("Verbinding verbroken."); terminal.feed("\r\n[verbinding verbroken]\r\n"); tick.value = terminal.version }
+        } catch (e: Exception) { terminal.feed("\r\n[read error: ${e.message}]\r\n"); tick.value = terminal.version }
+        if (state.value is SshState.Connected) { state.value = SshState.Failed("Connection lost."); terminal.feed("\r\n[connection lost]\r\n"); tick.value = terminal.version }
         close()
     }
 
-    fun send(text: String) { scope.launch(Dispatchers.IO) { try { out?.write(text.toByteArray(Charsets.UTF_8)); out?.flush() } catch (_: Exception) { state.value = SshState.Failed("Schrijven mislukt: verbinding verbroken.") } } }
+    fun send(text: String) { scope.launch(Dispatchers.IO) { try { out?.write(text.toByteArray(Charsets.UTF_8)); out?.flush() } catch (_: Exception) { state.value = SshState.Failed("Write failed: connection lost.") } } }
     fun sendLine(line: String) { if (line.isNotBlank()) { if (history.lastOrNull() != line) history.add(line); if (history.size > 200) history.removeAt(0) }; send(line + "\n") }
     fun resize(c: Int, r: Int) {
         if (c == cols && r == rows) return
@@ -158,7 +158,7 @@ class SshManager(private val store: HubStore, private val secrets: SecretStore, 
 
     suspend fun importKey(name: String, privatePem: String, passphrase: String?): nl.serverhub.app.model.SshKey {
         val kp = KeyPair.load(JSch(), privatePem.toByteArray(), null)
-        if (kp.isEncrypted) require(passphrase != null && kp.decrypt(passphrase)) { "Sleutel is versleuteld: vul de juiste passphrase in." }
+        if (kp.isEncrypted) require(passphrase != null && kp.decrypt(passphrase)) { "Key is encrypted: enter the correct passphrase." }
         val pub = java.io.ByteArrayOutputStream().also { kp.writePublicKey(it, name) }.toString(Charsets.UTF_8).trim()
         val key = nl.serverhub.app.model.SshKey(name = name, publicKey = pub)
         secrets.put(SecretStore.sshPrivateKey(key.id), privatePem)

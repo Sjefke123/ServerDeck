@@ -19,15 +19,15 @@ import nl.serverhub.app.ui.*
 @Composable
 fun AuditScreen(nav: NavHostController) {
     val hub = rememberHub(); val profile by rememberActiveProfile()
-    val loader = rememberLoader(profile?.id) { hub.clients.hub(profile ?: error("Geen serverprofiel"))?.audit(200) ?: error("Geen API-token") }
+    val loader = rememberLoader(profile?.id) { hub.clients.hub(profile ?: error("No server profile"))?.audit(200) ?: error("No API token") }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Auditlog") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
-            actions = { IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Vernieuwen") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
+        TopAppBar(title = { Text("Audit log") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
+            actions = { IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Refresh") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         when (val s = loader.state) {
             is Load.Loading -> LoadingBox()
             is Load.Err -> Column(Modifier.padding(16.dp)) { ErrorBanner(s.message, onRetry = { loader.reload() }) }
             is Load.Ok -> {
-                if (s.value.isEmpty()) EmptyState(Icons.Rounded.History, "Nog geen acties", "Geregistreerde serveracties verschijnen hier.")
+                if (s.value.isEmpty()) EmptyState(Icons.Rounded.History, "No actions yet", "Recorded server actions appear here.")
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(s.value) { e ->
                         HubCard(contentPadding = PaddingValues(12.dp)) {

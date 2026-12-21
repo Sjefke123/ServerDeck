@@ -22,7 +22,7 @@ import nl.serverhub.app.ui.*
 @Composable
 fun BackupScreen(nav: NavHostController) {
     val hub = rememberHub(); val scope = rememberCoroutineScope(); val ctx = LocalContext.current; val profile by rememberActiveProfile()
-    val loader = rememberLoader(profile?.id) { hub.clients.hub(profile ?: error("Geen serverprofiel"))?.backups() ?: error("Geen API-token") }
+    val loader = rememberLoader(profile?.id) { hub.clients.hub(profile ?: error("No server profile"))?.backups() ?: error("No API token") }
     var msg by remember { mutableStateOf<String?>(null) }
     var confirmRun by remember { mutableStateOf(false) }
     var exportAsk by remember { mutableStateOf(false) }
@@ -35,19 +35,19 @@ fun BackupScreen(nav: NavHostController) {
         val data = pendingExport; pendingExport = null
         if (uri == null || data == null) return@rememberLauncherForActivityResult
         runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(data.toByteArray()) } }
-            .onSuccess { msg = "Configuratie geëxporteerd." }.onFailure { msg = "Export mislukt: ${it.message}" }
+            .onSuccess { msg = "Configuration exported." }.onFailure { msg = "Export failed: ${it.message}" }
     }
     val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        runCatching { ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) } }.onSuccess { importText = it; importPass = "" }.onFailure { msg = "Lezen mislukt: ${it.message}" }
+        runCatching { ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) } }.onSuccess { importText = it; importPass = "" }.onFailure { msg = "Reading failed: ${it.message}" }
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Back-ups") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
-            actions = { IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Vernieuwen") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
+        TopAppBar(title = { Text("Backups") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
+            actions = { IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Refresh") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             msg?.let { InfoBanner(it) }
-            SectionHeader("Server-back-ups")
+            SectionHeader("Server backups")
             when (val s = loader.state) {
                 is Load.Loading -> LoadingBox()
                 is Load.Err -> ErrorBanner(s.message, onRetry = { loader.reload() })
@@ -57,18 +57,18 @@ fun BackupScreen(nav: NavHostController) {
                         val st = when (o.status.state) { "ok" -> Status.OK; "failed" -> Status.BAD; "running" -> Status.WARN; else -> Status.UNKNOWN }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             StatusDot(st, size = 14); Spacer(Modifier.width(10.dp))
-                            Text(when (o.status.state) { "ok" -> "Laatste back-up geslaagd"; "failed" -> "Laatste back-up MISLUKT"; "running" -> "Back-up bezig"; "never" -> "Nog nooit uitgevoerd"; else -> "Status onbekend" }, style = MaterialTheme.typography.titleMedium)
+                            Text(when (o.status.state) { "ok" -> "Last backup succeeded"; "failed" -> "Last backup FAILED"; "running" -> "Backup in progress"; "never" -> "Never run"; else -> "Status unknown" }, style = MaterialTheme.typography.titleMedium)
                         }
                         if (o.status.message.isNotBlank()) Text(o.status.message, style = MaterialTheme.typography.bodyMedium)
-                        if (o.status.lastRun > 0) KeyValueRow("Laatste poging", Fmt.time((o.status.lastRun * 1000).toLong()))
-                        if (o.status.lastOk > 0) KeyValueRow("Laatste succes", Fmt.time((o.status.lastOk * 1000).toLong()))
-                        KeyValueRow("Map", o.dir.ifBlank { "niet geconfigureerd" })
+                        if (o.status.lastRun > 0) KeyValueRow("Last attempt", Fmt.time((o.status.lastRun * 1000).toLong()))
+                        if (o.status.lastOk > 0) KeyValueRow("Last success", Fmt.time((o.status.lastOk * 1000).toLong()))
+                        KeyValueRow("Folder", o.dir.ifBlank { "not configured" })
                         Spacer(Modifier.height(8.dp))
-                        if (o.canRun) Button({ confirmRun = true }, enabled = o.status.state != "running") { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Back-up nu starten") }
-                        else Text("Starten is niet geconfigureerd: stel `backup.command` in /etc/serverhub/config.toml in om je bestaande back-upscript te koppelen. ServerDeck verwijdert nooit back-ups.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (o.canRun) Button({ confirmRun = true }, enabled = o.status.state != "running") { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Start backup now") }
+                        else Text("Starting is not configured: set a backup command in the server profile to link your existing backup script. ServerDeck never deletes backups.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    SectionHeader("Back-upgeschiedenis (${o.items.size})")
-                    if (o.items.isEmpty()) Text(if (o.dir.isBlank()) "Geen back-upmap ingesteld (`backup.dir`)." else "Geen bestanden in ${o.dir}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SectionHeader("Backup history (${o.items.size})")
+                    if (o.items.isEmpty()) Text(if (o.dir.isBlank()) "No backup folder set (`backup.dir`)." else "No files in ${o.dir}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     o.items.forEach { b ->
                         HubCard(contentPadding = PaddingValues(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -77,34 +77,34 @@ fun BackupScreen(nav: NavHostController) {
                             }
                         }
                     }
-                    Text("Herstel: server-back-ups worden niet vanuit de app teruggezet (te riskant zonder jouw restore-procedure). Gebruik het herstelscript dat bij je back-uptool hoort; download een back-up via Bestanden als je die lokaal wilt bewaren.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Restore: server backups are not restored from the app (too risky without your restore procedure). Use the restore script that belongs to your backup tool; download a backup via Files if you want to keep it locally.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
-            SectionHeader("ServerDeck-configuratie")
+            SectionHeader("ServerDeck configuration")
             HubCard {
-                Text("Exporteer profielen, apps, widgets en instellingen. Kies een wachtwoord om ook tokens/wachtwoorden/SSH-sleutels versleuteld mee te nemen.", style = MaterialTheme.typography.bodyMedium)
+                Text("Export profiles, apps, widgets and settings. Choose a password to also include tokens/passwords/SSH keys, encrypted.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ exportAsk = true }) { Icon(Icons.Rounded.Upload, null); Spacer(Modifier.width(6.dp)); Text("Exporteren") }
-                    OutlinedButton({ openDoc.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(6.dp)); Text("Importeren") }
+                    Button({ exportAsk = true }) { Icon(Icons.Rounded.Upload, null); Spacer(Modifier.width(6.dp)); Text("Export") }
+                    OutlinedButton({ openDoc.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(6.dp)); Text("Import") }
                 }
             }
             Spacer(Modifier.height(24.dp))
         }
     }
 
-    if (confirmRun) ConfirmDialog("Back-up starten?", "Het geconfigureerde back-upcommando wordt op de server uitgevoerd. Er worden geen bestaande back-ups verwijderd door SERVER HUB.", "Starten", false, {
-        scope.launch { msg = try { hub.clients.hub(profile!!)!!.runBackup().message.ifBlank { "Back-up gestart." } } catch (e: Exception) { "Starten mislukt: ${e.message}" }; loader.reload(true) }
+    if (confirmRun) ConfirmDialog("Start backup?", "The configured backup command is run on the server. ServerDeck does not delete any existing backups.", "Start", false, {
+        scope.launch { msg = try { hub.clients.hub(profile!!)!!.runBackup().message.ifBlank { "Backup started." } } catch (e: Exception) { "Start failed: ${e.message}" }; loader.reload(true) }
     }, { confirmRun = false })
 
     if (exportAsk) {
         var pass by remember { mutableStateOf("") }; var pass2 by remember { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { exportAsk = false }, title = { Text("Configuratie exporteren") }, text = {
+        AlertDialog(onDismissRequest = { exportAsk = false }, title = { Text("Export configuration") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Leeg wachtwoord = export ZONDER geheimen (leesbare JSON). Met wachtwoord = inclusief geheimen, AES-256-GCM.")
-                HubTextField(pass, { pass = it }, "Wachtwoord (optioneel)", password = true)
-                if (pass.isNotEmpty()) HubTextField(pass2, { pass2 = it }, "Herhaal wachtwoord", password = true, isError = pass != pass2)
+                Text("Empty password = export WITHOUT secrets (readable JSON). With password = including secrets, AES-256-GCM.")
+                HubTextField(pass, { pass = it }, "Password (optional)", password = true)
+                if (pass.isNotEmpty()) HubTextField(pass2, { pass2 = it }, "Repeat password", password = true, isError = pass != pass2)
             }
         }, confirmButton = { Row { 
             TextButton({
@@ -113,9 +113,9 @@ fun BackupScreen(nav: NavHostController) {
                     val txt = HubConfigBackup.encode(HubConfigBackup.collect(hub.store, hub.secrets, includeSecrets = pass.isNotEmpty()), pass.takeIf { it.isNotEmpty() }?.toCharArray())
                     exportAsk = false
                     ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "ServerDeck-configuratie").putExtra(android.content.Intent.EXTRA_TEXT, txt), "Mailen of delen"))
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "ServerDeck configuration").putExtra(android.content.Intent.EXTRA_TEXT, txt), "Email or share"))
                 }
-            }) { Text("Mailen") }
+            }) { Text("Email") }
             TextButton({
             if (pass.isNotEmpty() && pass != pass2) return@TextButton
             scope.launch {
@@ -124,25 +124,25 @@ fun BackupScreen(nav: NavHostController) {
                 exportAsk = false
                 createDoc.launch("haven-config-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}${if (pass.isNotEmpty()) ".shub" else ".json"}")
             }
-        }) { Text("Bestand") } } }, dismissButton = { TextButton({ exportAsk = false }) { Text("Annuleren") } })
+        }) { Text("File") } } }, dismissButton = { TextButton({ exportAsk = false }) { Text("Cancel") } })
     }
 
     importText?.let { txt ->
         val enc = HubConfigBackup.isEncrypted(txt)
         var err by remember { mutableStateOf<String?>(null) }
-        AlertDialog(onDismissRequest = { importText = null }, title = { Text("Configuratie importeren") }, text = {
+        AlertDialog(onDismissRequest = { importText = null }, title = { Text("Import configuration") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (enc) "Versleutelde back-up. Voer het wachtwoord in." else "Leesbare back-up (zonder geheimen).")
-                if (enc) HubTextField(importPass, { importPass = it }, "Wachtwoord", password = true)
+                Text(if (enc) "Encrypted backup. Enter the password." else "Readable backup (without secrets).")
+                if (enc) HubTextField(importPass, { importPass = it }, "Password", password = true)
                 err?.let { ErrorBanner(it) }
             }
         }, confirmButton = { TextButton({
             try { importConfirm = HubConfigBackup.decode(txt, importPass.toCharArray()); importText = null } catch (e: Exception) { err = e.message }
-        }) { Text("Controleren") } }, dismissButton = { TextButton({ importText = null }) { Text("Annuleren") } })
+        }) { Text("Check") } }, dismissButton = { TextButton({ importText = null }) { Text("Cancel") } })
     }
     importConfirm?.let { snap ->
-        ConfirmDialog("Importeren en huidige configuratie vervangen?", "${snap.profiles.size} server(s), ${snap.apps.size} app(s), ${snap.secrets.size} geheim(en). Dit vervangt de huidige lokale ServerDeck-configuratie.", "Importeren", true, {
-            scope.launch { HubConfigBackup.apply(snap, hub.store, hub.secrets); hub.clients.invalidate(); msg = "Configuratie hersteld." }
+        ConfirmDialog("Import and replace current configuration?", "${snap.profiles.size} server(s), ${snap.apps.size} app(s), ${snap.secrets.size} secret(s). This replaces the current local ServerDeck configuration.", "Import", true, {
+            scope.launch { HubConfigBackup.apply(snap, hub.store, hub.secrets); hub.clients.invalidate(); msg = "Configuration restored." }
         }, { importConfirm = null })
     }
 }

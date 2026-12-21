@@ -30,7 +30,7 @@ class SshExec(
 
     private suspend fun open(trust: String?): SshState = withContext(Dispatchers.IO) {
         session?.takeIf { it.isConnected }?.let { return@withContext SshState.Connected }
-        val t = target() ?: return@withContext SshState.Failed("Geen SSH-gegevens (host/gebruiker/wachtwoord) ingesteld.")
+        val t = target() ?: return@withContext SshState.Failed("No SSH details (host/user/password) set.")
         val hostPort = "${t.host}:${t.port}"; val kh = known()
         var seen: Pair<String, String>? = null
         try {
@@ -64,15 +64,15 @@ class SshExec(
             when {
                 m.contains("HostKey has been changed", true) || m.contains("IDENTIFICATION HAS CHANGED", true) -> SshState.HostKeyChanged(hostPort, kh.firstOrNull { it.hostPort == hostPort }?.fingerprintSha256 ?: "?", seen?.second ?: "?")
                 m.contains("UnknownHostKey", true) || m.contains("reject HostKey", true) -> seen?.let { SshState.UnknownHost(hostPort, it.first, it.second) } ?: SshState.Failed(m)
-                m.contains("Auth fail", true) || m.contains("Auth cancel", true) -> SshState.Failed("Inloggen mislukt: gebruikersnaam of wachtwoord/sleutel onjuist.")
-                m.contains("timeout", true) || m.contains("timed out", true) -> SshState.Failed("Time-out: ${t.host}:${t.port} reageert niet (juist IP? firewall? staat SSH aan?).")
+                m.contains("Auth fail", true) || m.contains("Auth cancel", true) -> SshState.Failed("Login failed: wrong username or password/key.")
+                m.contains("timeout", true) || m.contains("timed out", true) -> SshState.Failed("Timeout: ${t.host}:${t.port} does not respond (correct IP? firewall? is SSH enabled?).")
                 m.contains("closed by foreign host", true) || m.contains("Connection reset", true) || m.contains("Broken pipe", true) || m.contains("End of IO Stream", true) ->
-                    SshState.Failed("De server sloot de verbinding meteen (${t.host}:${t.port}). Veelvoorkomende oorzaken: (1) Tailscale SSH staat aan op de server — die accepteert geen wachtwoord; zet uit met `sudo tailscale set --ssh=false` of gebruik een SSH-sleutel; (2) fail2ban/firewall heeft dit toestel tijdelijk geblokkeerd na mislukte pogingen (wacht 10 min of `sudo fail2ban-client unban <ip>`); (3) sshd staat alleen bepaalde gebruikers/adressen toe (AllowUsers, MaxStartups).")
-                m.contains("refused", true) -> SshState.Failed("Verbinding geweigerd door $hostPort: draait SSH op die poort?")
-                m.contains("UnknownHost", true) || m.contains("unresolved", true) -> SshState.Failed("Host ${t.host} niet gevonden.")
-                else -> SshState.Failed(m.ifBlank { "SSH-fout" })
+                    SshState.Failed("The server closed the connection immediately (${t.host}:${t.port}). Common causes: (1) Tailscale SSH is enabled on the server — it does not accept passwords; turn it off with `sudo tailscale set --ssh=false` or use an SSH key; (2) fail2ban/firewall has temporarily blocked this device after failed attempts (wait 10 min or `sudo fail2ban-client unban <ip>`); (3) sshd only allows certain users/addresses (AllowUsers, MaxStartups).")
+                m.contains("refused", true) -> SshState.Failed("Connection refused by $hostPort: is SSH running on that port?")
+                m.contains("UnknownHost", true) || m.contains("unresolved", true) -> SshState.Failed("Host ${t.host} not found.")
+                else -> SshState.Failed(m.ifBlank { "SSH error" })
             }
-        } catch (e: Exception) { SshState.Failed(e.message ?: "Onbekende fout") }
+        } catch (e: Exception) { SshState.Failed(e.message ?: "Unknown error") }
     }
 
     private suspend fun ready(): Session {
@@ -83,9 +83,9 @@ class SshExec(
         }
         if (st !is SshState.Connected) throw SshFailure(st, when (st) {
             is SshState.Failed -> st.message
-            is SshState.UnknownHost -> "Server nog niet vertrouwd (hostkey). Open de serverinstellingen en voer de verbindingstest uit."
-            is SshState.HostKeyChanged -> "WAARSCHUWING: hostkey van de server is gewijzigd. Verbinding geblokkeerd."
-            else -> "Niet verbonden"
+            is SshState.UnknownHost -> "Server not trusted yet (host key). Open the server settings and run the connection test."
+            is SshState.HostKeyChanged -> "WARNING: the server's host key has changed. Connection blocked."
+            else -> "Not connected"
         })
         return session!!
     }
@@ -105,7 +105,7 @@ class SshExec(
                 while (true) {
                     while (input.available() > 0) { val n = input.read(buf); if (n < 0) break; if (out.size() < 4_000_000) out.write(buf, 0, n) }
                     if (ch.isClosed) { if (input.available() > 0) continue; break }
-                    if (System.currentTimeMillis() > end) { throw SshFailure(SshState.Failed("Time-out"), "Commando duurde te lang (>${timeoutMs / 1000}s)") }
+                    if (System.currentTimeMillis() > end) { throw SshFailure(SshState.Failed("Timeout"), "Command took too long (>${timeoutMs / 1000}s)") }
                     delay(40)
                 }
                 ExecResult(ch.exitStatus, out.toString(Charsets.UTF_8), err.toString(Charsets.UTF_8))

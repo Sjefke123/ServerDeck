@@ -44,7 +44,7 @@ class AlertEvaluatorTest {
         val r1 = AlertEvaluator.evaluate(emptyMap(), down, rules); assertEquals(1, r1.alerts.size); assertEquals(NotifCategory.SERVER, r1.alerts[0].category)
         assertEquals(0, AlertEvaluator.evaluate(r1.newState, down, rules).alerts.size)
         val up = AlertEvaluator.evaluate(r1.newState, Snapshot(serverReachable = true, system = sys()), rules)
-        assertEquals("Server weer online", up.alerts.single().title)
+        assertEquals("Server back online", up.alerts.single().title)
     }
     @Test fun thresholdsAlertOnce() {
         val hot = Snapshot(serverReachable = true, system = sys(cpu = 95.0, disk = 97.0))

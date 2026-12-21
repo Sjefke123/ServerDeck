@@ -12,7 +12,7 @@ class SnapshotFetcher(private val clients: Clients) {
     suspend fun fetch(profile: ServerProfile, apps: List<AppEntry>, withSlow: Boolean = true, withUpdates: Boolean = withSlow): Snapshot = coroutineScope {
         val hub = clients.backend(profile)
         val now = System.currentTimeMillis()
-        if (hub == null) return@coroutineScope Snapshot(now, false, "Geen inloggegevens ingesteld voor dit profiel.")
+        if (hub == null) return@coroutineScope Snapshot(now, false, "No login details set for this profile.")
 
         val sysD = async { runCatching { hub.system() } }
         val dockerD = async { if (withSlow) runCatching { hub.docker() }.getOrNull() else null }

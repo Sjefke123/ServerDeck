@@ -34,11 +34,11 @@ fun WelcomeScreen(nav: NavHostController) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
         Spacer(Modifier.height(24.dp))
         Text("ServerDeck", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-        Text("Je server, veilig binnen handbereik.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Your server, safely within reach.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(28.dp))
-        Text("Kies je stijl", style = MaterialTheme.typography.titleLarge)
+        Text("Choose your style", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
-        listOf(ThemeMode.AMOLED to "Echt zwart: mooi en zuinig op OLED", ThemeMode.DARK to "Donkergrijs", ThemeMode.LIGHT to "Licht", ThemeMode.OCEAN to "Diepblauw met ijsblauw accent", ThemeMode.SUNSET to "Paars met warm oranje", ThemeMode.FOREST to "Donkergroen met lichtgroen", ThemeMode.ROSE to "Donkerroze met roze accent", ThemeMode.PAPER to "Warm papierlicht", ThemeMode.SYSTEM to "Volgt je telefoon").forEach { (m, sub) ->
+        listOf(ThemeMode.AMOLED to "True black: beautiful and battery-friendly on OLED", ThemeMode.DARK to "Dark gray", ThemeMode.LIGHT to "Light", ThemeMode.OCEAN to "Deep blue with ice-blue accent", ThemeMode.SUNSET to "Purple with warm orange", ThemeMode.FOREST to "Dark green with light green", ThemeMode.ROSE to "Dark pink with pink accent", ThemeMode.PAPER to "Warm paper light", ThemeMode.SYSTEM to "Follows your phone").forEach { (m, sub) ->
             val sel = s.themeMode == m
             HubCard(Modifier.padding(vertical = 5.dp), onClick = { scope.launch { hub.store.settings.update { it.copy(themeMode = m, accentHex = ThemePresets.all[m]?.accent ?: it.accentHex) } } }, accentBorder = sel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -48,7 +48,7 @@ fun WelcomeScreen(nav: NavHostController) {
                 }
             }
         }
-        Spacer(Modifier.height(20.dp)); Text("Accentkleur", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(20.dp)); Text("Accent color", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ACCENT_CHOICES.forEach { hex ->
                 Box(Modifier.size(40.dp).clip(CircleShape).background(parseAccent(hex)).clickable { scope.launch { hub.store.settings.update { it.copy(accentHex = hex) } } }, contentAlignment = Alignment.Center) {
@@ -57,7 +57,7 @@ fun WelcomeScreen(nav: NavHostController) {
             }
         }
         Spacer(Modifier.height(32.dp))
-        Button({ nav.navigate(Routes.WIZARD) { popUpTo(Routes.WELCOME) { inclusive = true } } }, Modifier.fillMaxWidth().height(52.dp)) { Text("Doorgaan") }
-        Text("Je kunt dit later altijd wijzigen onder Meer → Instellingen.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        Button({ nav.navigate(Routes.WIZARD) { popUpTo(Routes.WELCOME) { inclusive = true } } }, Modifier.fillMaxWidth().height(52.dp)) { Text("Continue") }
+        Text("You can always change this later under More → Settings.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }

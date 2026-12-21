@@ -23,16 +23,16 @@ fun DiscoverScreen(nav: NavHostController) {
     val hub = rememberHub(); val scope = rememberCoroutineScope(); val profile by rememberActiveProfile()
     val existing by hub.store.apps.flow.collectAsState(initial = emptyList())
     val loader = rememberLoader(profile?.id) {
-        val p = profile ?: throw IllegalStateException("Geen serverprofiel")
-        val api = hub.clients.hub(p) ?: throw IllegalStateException("Geen API-token voor dit profiel")
+        val p = profile ?: throw IllegalStateException("No server profile")
+        val api = hub.clients.hub(p) ?: throw IllegalStateException("No API token for this profile")
         api.discover()
     }
     val selected = remember { mutableStateMapOf<String, Boolean>() }
     var done by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Apps ontdekken") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
-            actions = { IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Opnieuw ontdekken") } },
+        TopAppBar(title = { Text("Discover apps") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
+            actions = { IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Rediscover") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
         when (val s = loader.state) {
             is Load.Loading -> LoadingBox()
@@ -41,10 +41,10 @@ fun DiscoverScreen(nav: NavHostController) {
                 val found = s.value.apps
                 val keyOf = { a: DiscoveredApp -> a.name + "|" + a.url }
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    InfoBanner("Alleen wat de server echt rapporteert: gepubliceerde Docker-poorten en apps uit de serverconfiguratie. Er worden geen poorten geraden.")
+                    InfoBanner("Only what the server actually reports: published Docker ports and apps from the server configuration. No ports are guessed.")
                     done?.let { Spacer(Modifier.height(8.dp)); InfoBanner(it) }
                 }
-                if (found.isEmpty()) EmptyState(Icons.Rounded.Radar, "Niets gevonden", "Geen containers met gepubliceerde poorten en geen apps in /etc/serverhub/config.toml. Voeg apps handmatig toe.", "Handmatig toevoegen") { nav.navigate(nl.serverhub.app.navigation.Routes.appEdit("new")) }
+                if (found.isEmpty()) EmptyState(Icons.Rounded.Radar, "Nothing found", "No containers with published ports and no apps in /etc/serverhub/config.toml. Add apps manually.", "Add manually") { nav.navigate(nl.serverhub.app.navigation.Routes.appEdit("new")) }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(found, key = { keyOf(it) }) { d ->
                         val already = existing.any { it.profileId == profile?.id && it.url.trimEnd('/').equals(d.url.trimEnd('/'), true) }
@@ -54,7 +54,7 @@ fun DiscoverScreen(nav: NavHostController) {
                                 Column(Modifier.weight(1f)) {
                                     Text(d.name, style = MaterialTheme.typography.titleMedium)
                                     Text(d.url, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(listOf(d.source, d.image).filter { it.isNotBlank() }.joinToString(" · ") + if (already) " · al in catalogus" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(listOf(d.source, d.image).filter { it.isNotBlank() }.joinToString(" · ") + if (already) " · already in catalog" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -66,9 +66,9 @@ fun DiscoverScreen(nav: NavHostController) {
                         var added = 0
                         hub.store.settings.update { s -> s.copy(ignoredUrls = s.ignoredUrls - picks.map { it.url }.toSet()) }
                         hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, picks.map { AppCatalog.fromDiscovered(it, profile!!.id) }); added = n; m }
-                        done = "$added app(s) toegevoegd aan de catalogus."
+                        done = "$added app(s) added to the catalog."
                     }
-                }, Modifier.fillMaxWidth().padding(16.dp)) { Text("Geselecteerde apps toevoegen") }
+                }, Modifier.fillMaxWidth().padding(16.dp)) { Text("Add selected apps") }
             }
         }
     }

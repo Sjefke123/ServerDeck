@@ -21,16 +21,16 @@ fun MoreScreen(nav: NavHostController) {
     val hub = rememberHub()
     val notifs by hub.store.notifHistory.flow.collectAsState(initial = emptyList())
     val entries = listOf(
-        Entry(Routes.FILES, "Bestanden", "Bestandsbeheer op de server", Icons.Rounded.Folder),
-        Entry(Routes.SSH, "SSH-terminal", "Meerdere sessies, hostkey-controle", Icons.Rounded.Terminal),
-        Entry(Routes.BACKUP, "Back-ups", "Server-back-ups & ServerDeck-config", Icons.Rounded.Backup),
-        Entry(Routes.NOTIFICATIONS, "Notificaties", "${notifs.count { !it.read }} ongelezen · drempels & categorieën", Icons.Rounded.Notifications),
-        Entry(Routes.AUDIT, "Auditlog", "Belangrijke serveracties", Icons.Rounded.History),
-        Entry(Routes.SETTINGS, "Instellingen", "Thema, beveiliging, profielen, widgets", Icons.Rounded.Settings),
-        Entry(Routes.DIAGNOSTICS, "Diagnostiek", "Tests, foutlogboek, export", Icons.Rounded.BugReport),
+        Entry(Routes.FILES, "Files", "File management on the server", Icons.Rounded.Folder),
+        Entry(Routes.SSH, "SSH terminal", "Multiple sessions, host key verification", Icons.Rounded.Terminal),
+        Entry(Routes.BACKUP, "Backups", "Server backups & ServerDeck config", Icons.Rounded.Backup),
+        Entry(Routes.NOTIFICATIONS, "Notifications", "${notifs.count { !it.read }} unread · thresholds & categories", Icons.Rounded.Notifications),
+        Entry(Routes.AUDIT, "Audit log", "Important server actions", Icons.Rounded.History),
+        Entry(Routes.SETTINGS, "Settings", "Theme, security, profiles, widgets", Icons.Rounded.Settings),
+        Entry(Routes.DIAGNOSTICS, "Diagnostics", "Tests, error log, export", Icons.Rounded.BugReport),
     )
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text("Meer", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 8.dp))
+        Text("More", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 8.dp))
         LazyColumn(contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(entries, key = { it.route }) { e ->
                 HubCard(onClick = { nav.navigate(e.route) }) {

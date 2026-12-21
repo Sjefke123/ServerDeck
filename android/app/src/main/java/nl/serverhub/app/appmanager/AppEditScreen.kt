@@ -45,15 +45,15 @@ fun AppEditScreen(nav: NavHostController, id: String) {
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text(if (existing == null) "App toevoegen" else "App bewerken") },
-            navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
+        TopAppBar(title = { Text(if (existing == null) "Add app" else "Edit app") },
+            navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HubTextField(name, { name = it }, "Naam")
-            HubTextField(url, { url = it }, "URL", placeholder = "https://… of http://…", keyboard = KeyboardType.Uri, isError = error != null && AppCatalog.validateUrl(url) != null)
-            HubTextField(port, { port = it.filter(Char::isDigit) }, "Poort (optioneel, informatief)", keyboard = KeyboardType.Number)
-            HubTextField(desc, { desc = it }, "Beschrijving")
-            Text("Icoon", style = MaterialTheme.typography.labelLarge)
+            HubTextField(name, { name = it }, "Name")
+            HubTextField(url, { url = it }, "URL", placeholder = "https://… or http://…", keyboard = KeyboardType.Uri, isError = error != null && AppCatalog.validateUrl(url) != null)
+            HubTextField(port, { port = it.filter(Char::isDigit) }, "Port (optional, informational)", keyboard = KeyboardType.Number)
+            HubTextField(desc, { desc = it }, "Description")
+            Text("Icon", style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(IconCatalog.all.keys.toList()) { k ->
                     Box(Modifier.size(48.dp).border(if (k == icon) 2.dp else 1.dp, if (k == icon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)).clickable { icon = k }, contentAlignment = Alignment.Center) {
@@ -61,25 +61,25 @@ fun AppEditScreen(nav: NavHostController, id: String) {
                     }
                 }
             }
-            Dropdown("Categorie", category.label, AppCategory.values().map { it.label }) { category = AppCategory.values()[it] }
-            Dropdown("Openen in", mode.label, BrowserMode.values().map { it.label }) { mode = BrowserMode.values()[it] }
-            HubTextField(health, { health = it }, "Health-check pad", placeholder = "/api/server/ping", supporting = "Leeg = alleen de root-URL controleren. Elke respons < 500 telt als bereikbaar.")
-            Dropdown("Authenticatie", auth.label, AppAuthMode.values().map { it.label }) { auth = AppAuthMode.values()[it] }
+            Dropdown("Category", category.label, AppCategory.values().map { it.label }) { category = AppCategory.values()[it] }
+            Dropdown("Open in", mode.label, BrowserMode.values().map { it.label }) { mode = BrowserMode.values()[it] }
+            HubTextField(health, { health = it }, "Health check path", placeholder = "/api/server/ping", supporting = "Empty = only check the root URL. Any response < 500 counts as reachable.")
+            Dropdown("Authentication", auth.label, AppAuthMode.values().map { it.label }) { auth = AppAuthMode.values()[it] }
             if (auth == AppAuthMode.BASIC) {
-                HubTextField(basicUser, { basicUser = it }, "Gebruikersnaam")
-                HubTextField(basicPw, { basicPw = it }, "Wachtwoord", password = true, supporting = if (existing != null) "Leeg laten = bestaand wachtwoord behouden" else null)
+                HubTextField(basicUser, { basicUser = it }, "Username")
+                HubTextField(basicPw, { basicPw = it }, "Password", password = true, supporting = if (existing != null) "Leave empty to keep the existing password" else null)
             }
-            if (auth == AppAuthMode.SESSION) InfoBanner("Inloggen gebeurt in de ingebouwde browser; cookies en sessie blijven bewaard.")
-            if (url.startsWith("http://")) InfoBanner("Deze URL is niet versleuteld (http). Gebruik alleen op een vertrouwd netwerk of via Tailscale/HTTPS.")
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Monitoring (health-check + meldingen)", Modifier.weight(1f)); Switch(monitoring, { monitoring = it }) }
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Favoriet", Modifier.weight(1f)); Switch(favorite, { favorite = it }) }
+            if (auth == AppAuthMode.SESSION) InfoBanner("Login happens in the built-in browser; cookies and session are kept.")
+            if (url.startsWith("http://")) InfoBanner("This URL is not encrypted (http). Only use it on a trusted network or via Tailscale/HTTPS.")
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Monitoring (health check + notifications)", Modifier.weight(1f)); Switch(monitoring, { monitoring = it }) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Favorite", Modifier.weight(1f)); Switch(favorite, { favorite = it }) }
             error?.let { ErrorBanner(it) }
             Button({
                 val e = AppCatalog.validateUrl(url)
                 when {
-                    name.isBlank() -> error = "Geef de app een naam."
+                    name.isBlank() -> error = "Give the app a name."
                     e != null -> error = e
-                    profile == null -> error = "Voeg eerst een server toe."
+                    profile == null -> error = "Add a server first."
                     else -> scope.launch {
                         val entry = (existing ?: AppEntry(profileId = profile!!.id, name = name, url = url, order = (all.maxOfOrNull { it.order } ?: 0) + 1)).copy(
                             name = name.trim(), url = url.trim(), port = port.toIntOrNull(), description = desc.trim(), icon = icon, category = category, browserMode = mode,
@@ -90,7 +90,7 @@ fun AppEditScreen(nav: NavHostController, id: String) {
                         nav.popBackStack()
                     }
                 }
-            }, Modifier.fillMaxWidth()) { Text("Opslaan") }
+            }, Modifier.fillMaxWidth()) { Text("Save") }
             Spacer(Modifier.height(24.dp))
         }
     }

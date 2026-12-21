@@ -33,11 +33,11 @@ object HubConfigBackup {
     fun decode(text: String, passphrase: CharArray?): ConfigSnapshot {
         val t = text.trim()
         val json = if (t.startsWith(ConfigBackupCodec.PREFIX)) {
-            require(passphrase != null && passphrase.isNotEmpty()) { "Deze back-up is versleuteld; voer het wachtwoord in." }
+            require(passphrase != null && passphrase.isNotEmpty()) { "This backup is encrypted; enter the password." }
             ConfigBackupCodec.decrypt(t, passphrase)
         } else t
-        val snap = try { HubJson.decodeFromString(ConfigSnapshot.serializer(), json) } catch (e: Exception) { throw IllegalArgumentException("Geen geldige ServerDeck-configuratie") }
-        require(snap.format <= 1) { "Back-up is gemaakt met een nieuwere versie van SERVER HUB" }
+        val snap = try { HubJson.decodeFromString(ConfigSnapshot.serializer(), json) } catch (e: Exception) { throw IllegalArgumentException("Not a valid ServerDeck configuration") }
+        require(snap.format <= 1) { "Backup was made with a newer version of ServerDeck" }
         return snap
     }
 

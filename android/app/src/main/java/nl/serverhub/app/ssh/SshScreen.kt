@@ -59,17 +59,17 @@ fun SshScreen(nav: NavHostController) {
     val active = sessions.firstOrNull { it.id == activeId } ?: sessions.lastOrNull()
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        TopAppBar(title = { Text("SSH") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
-            actions = { IconButton({ keysDialog = true }) { Icon(Icons.Rounded.Key, "SSH-sleutels") }; IconButton({ newDialog = true }) { Icon(Icons.Rounded.Add, "Nieuwe sessie") } },
+        TopAppBar(title = { Text("SSH") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
+            actions = { IconButton({ keysDialog = true }) { Icon(Icons.Rounded.Key, "SSH keys") }; IconButton({ newDialog = true }) { Icon(Icons.Rounded.Add, "New session") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         if (sessions.isEmpty()) {
             val t = profile?.let { hub.clients.sshTarget(it) }
-            if (t != null) Column(Modifier.padding(16.dp)) { Button({ val s = hub.ssh.open(t); activeId = s.id }, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Terminal, null); Spacer(Modifier.width(8.dp)); Text("Verbinden met ${profile?.name ?: t.label}") } }
-            EmptyState(Icons.Rounded.Terminal, "Geen SSH-sessies", "Met één tik verbinden gebruikt de inloggegevens van je serverprofiel. Hostkeys worden gecontroleerd; wachtwoorden en sleutels blijven versleuteld op dit toestel.", "Andere sessie…") { newDialog = true }
+            if (t != null) Column(Modifier.padding(16.dp)) { Button({ val s = hub.ssh.open(t); activeId = s.id }, Modifier.fillMaxWidth()) { Icon(Icons.Rounded.Terminal, null); Spacer(Modifier.width(8.dp)); Text("Connect to ${profile?.name ?: t.label}") } }
+            EmptyState(Icons.Rounded.Terminal, "No SSH sessions", "Connecting with one tap uses the login details of your server profile. Host keys are verified; passwords and keys stay encrypted on this device.", "Other session…") { newDialog = true }
         } else {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 sessions.forEach { s -> FilterChip(s.id == active?.id, { activeId = s.id }, label = { Text(s.target.label) },
-                    trailingIcon = { Icon(Icons.Rounded.Close, "Sluiten", Modifier.size(16.dp).clickableIcon { hub.ssh.close(s.id) }) }) }
+                    trailingIcon = { Icon(Icons.Rounded.Close, "Close", Modifier.size(16.dp).clickableIcon { hub.ssh.close(s.id) }) }) }
             }
             active?.let { Terminal(it, ctx) }
         }
@@ -93,26 +93,26 @@ private fun ColumnScope.Terminal(s: SshSession, ctx: Context) {
     LaunchedEffect(lineCount, tick) { if (lineCount > 0) listState.scrollToItem(lineCount - 1) }
 
     when (val st = state) {
-        is SshState.UnknownHost -> AlertDialog(onDismissRequest = {}, title = { Text("Onbekende server") }, text = {
-            Column { Text("Dit is de eerste keer dat je met ${st.hostPort} verbindt. Controleer de vingerafdruk (bv. met `ssh-keygen -lf /etc/ssh/ssh_host_${st.type.removePrefix("ssh-").lowercase()}_key.pub` op de server):"); Spacer(Modifier.height(8.dp)); Text("${st.type}\n${st.fingerprint}", style = MonoStyle) }
-        }, confirmButton = { TextButton({ s.connect(trustFingerprint = st.fingerprint) }) { Text("Vertrouwen en verbinden") } }, dismissButton = { TextButton({ s.disconnect() }) { Text("Annuleren") } })
-        is SshState.HostKeyChanged -> AlertDialog(onDismissRequest = {}, icon = { Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error) }, title = { Text("WAARSCHUWING: hostkey gewijzigd") }, text = {
-            Column { Text("De sleutel van ${st.hostPort} wijkt af van de eerder vertrouwde sleutel. Dit kan een aanval (man-in-the-middle) zijn, of de server is opnieuw geïnstalleerd. Verbinding is geblokkeerd."); Spacer(Modifier.height(8.dp))
-                Text("Verwacht: ${st.expected}\nOntvangen: ${st.actual}", style = MonoStyle) }
-        }, confirmButton = { TextButton({ s.disconnect() }) { Text("Verbreken") } }, dismissButton = { TextButton({ scope.launch { hub.ssh.forgetHost(st.hostPort); s.disconnect() } }) { Text("Oude sleutel vergeten", color = MaterialTheme.colorScheme.error) } })
+        is SshState.UnknownHost -> AlertDialog(onDismissRequest = {}, title = { Text("Unknown server") }, text = {
+            Column { Text("This is the first time you connect to ${st.hostPort}. Check the fingerprint (e.g. with `ssh-keygen -lf /etc/ssh/ssh_host_${st.type.removePrefix("ssh-").lowercase()}_key.pub` on the server):"); Spacer(Modifier.height(8.dp)); Text("${st.type}\n${st.fingerprint}", style = MonoStyle) }
+        }, confirmButton = { TextButton({ s.connect(trustFingerprint = st.fingerprint) }) { Text("Trust and connect") } }, dismissButton = { TextButton({ s.disconnect() }) { Text("Cancel") } })
+        is SshState.HostKeyChanged -> AlertDialog(onDismissRequest = {}, icon = { Icon(Icons.Rounded.Warning, null, tint = MaterialTheme.colorScheme.error) }, title = { Text("WARNING: host key changed") }, text = {
+            Column { Text("The key of ${st.hostPort} differs from the previously trusted key. This may be an attack (man-in-the-middle), or the server was reinstalled. The connection is blocked."); Spacer(Modifier.height(8.dp))
+                Text("Expected: ${st.expected}\nReceived: ${st.actual}", style = MonoStyle) }
+        }, confirmButton = { TextButton({ s.disconnect() }) { Text("Disconnect") } }, dismissButton = { TextButton({ scope.launch { hub.ssh.forgetHost(st.hostPort); s.disconnect() } }) { Text("Forget old key", color = MaterialTheme.colorScheme.error) } })
         else -> {}
     }
 
     Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(when (state) { is SshState.Connected -> Status.OK; is SshState.Connecting -> Status.WARN; else -> Status.BAD })
         Spacer(Modifier.width(8.dp))
-        Text(when (val x = state) { is SshState.Connected -> "Verbonden met ${s.target.user}@${s.target.host}"; is SshState.Connecting -> "Verbinden…"; is SshState.Failed -> x.message; is SshState.Idle -> "Niet verbonden"; else -> "Wacht op bevestiging…" }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2)
-        if (state is SshState.Connected) TextButton({ s.disconnect() }) { Text("Verbreken") } else TextButton({ s.connect() }) { Text("Opnieuw verbinden") }
+        Text(when (val x = state) { is SshState.Connected -> "Connected to ${s.target.user}@${s.target.host}"; is SshState.Connecting -> "Connecting…"; is SshState.Failed -> x.message; is SshState.Idle -> "Not connected"; else -> "Waiting for confirmation…" }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2)
+        if (state is SshState.Connected) TextButton({ s.disconnect() }) { Text("Disconnect") } else TextButton({ s.connect() }) { Text("Reconnect") }
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(8.dp).background(Color(0xFF050807), RoundedCornerShape(12.dp)).padding(8.dp)) {
         val cols = (maxWidth.value / 7.3f).toInt().coerceIn(20, 300)
         LaunchedEffect(cols) { s.resize(cols, 40) }
-        if (snap.isEmpty()) Text(if (state is SshState.Connected) "Verbonden — wachten op de server…" else "Geen uitvoer", style = MonoStyle, color = Color(0xFF7C8A83))
+        if (snap.isEmpty()) Text(if (state is SshState.Connected) "Connected — waiting for the server…" else "No output", style = MonoStyle, color = Color(0xFF7C8A83))
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             items(snap.size) { i -> Text(render(snap[i], fg), style = MonoStyle.copy(color = fg), softWrap = true) }
         }
@@ -125,15 +125,15 @@ private fun ColumnScope.Terminal(s: SshSession, ctx: Context) {
         AssistChip({ s.send("\u000C") }, { Text("Ctrl+L") })
         AssistChip({ if (s.history.isNotEmpty()) { histIdx = if (histIdx < 0) s.history.size - 1 else (histIdx - 1).coerceAtLeast(0); input = s.history[histIdx] } }, { Text("↑ historie") })
         AssistChip({ if (histIdx >= 0) { histIdx++; input = if (histIdx >= s.history.size) { histIdx = -1; "" } else s.history[histIdx] } }, { Text("↓") })
-        AssistChip({ val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.primaryClip?.getItemAt(0)?.text?.let { input += it } }, { Text("Plakken") })
-        AssistChip({ val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.setPrimaryClip(ClipData.newPlainText("terminal", s.terminal.plainText().lines().takeLast(200).joinToString("\n"))); android.widget.Toast.makeText(ctx, "Laatste 200 regels gekopieerd", android.widget.Toast.LENGTH_SHORT).show() }, { Text("Kopiëren") })
+        AssistChip({ val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.primaryClip?.getItemAt(0)?.text?.let { input += it } }, { Text("Paste") })
+        AssistChip({ val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.setPrimaryClip(ClipData.newPlainText("terminal", s.terminal.plainText().lines().takeLast(200).joinToString("\n"))); android.widget.Toast.makeText(ctx, "Last 200 lines copied", android.widget.Toast.LENGTH_SHORT).show() }, { Text("Copy") })
     }
     Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Opdracht…") }, textStyle = MonoStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+        OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Command…") }, textStyle = MonoStyle.copy(color = MaterialTheme.colorScheme.onSurface),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None),
             keyboardActions = KeyboardActions(onSend = { s.sendLine(input); input = ""; histIdx = -1 }), enabled = state is SshState.Connected)
         Spacer(Modifier.width(6.dp))
-        FilledIconButton({ s.sendLine(input); input = ""; histIdx = -1 }, enabled = state is SshState.Connected) { Icon(Icons.Rounded.Send, "Verstuur") }
+        FilledIconButton({ s.sendLine(input); input = ""; histIdx = -1 }, enabled = state is SshState.Connected) { Icon(Icons.Rounded.Send, "Send") }
     }
 }
 
@@ -146,12 +146,12 @@ private fun NewSessionDialog(profile: nl.serverhub.app.model.ServerProfile?, onD
     var useKey by remember { mutableStateOf(keys.isNotEmpty()) }; var keyId by remember { mutableStateOf(keys.firstOrNull()?.id) }
     var pw by remember { mutableStateOf(profile?.let { hub.secrets.get(SecretStore.sshPassword(it.id)) } ?: "") }
     var save by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Nieuwe SSH-sessie") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("New SSH session") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HubTextField(host, { host = it }, "Host"); HubTextField(port, { port = it.filter(Char::isDigit) }, "Poort", keyboard = androidx.compose.ui.text.input.KeyboardType.Number); HubTextField(user, { user = it }, "Gebruiker")
-            Row(verticalAlignment = Alignment.CenterVertically) { PillChip("Wachtwoord", !useKey) { useKey = false }; Spacer(Modifier.width(8.dp)); PillChip("SSH-sleutel", useKey) { useKey = true } }
-            if (useKey) { if (keys.isEmpty()) Text("Nog geen sleutels: genereer of importeer er een via het sleutel-icoon.", style = MaterialTheme.typography.bodyMedium) else keys.forEach { k -> Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(keyId == k.id, { keyId = k.id }); Text(k.name) } } }
-            else { HubTextField(pw, { pw = it }, "Wachtwoord", password = true); Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(save, { save = it }); Text("Wachtwoord veilig opslaan (Keystore)", style = MaterialTheme.typography.bodyMedium) } }
+            HubTextField(host, { host = it }, "Host"); HubTextField(port, { port = it.filter(Char::isDigit) }, "Port", keyboard = androidx.compose.ui.text.input.KeyboardType.Number); HubTextField(user, { user = it }, "User")
+            Row(verticalAlignment = Alignment.CenterVertically) { PillChip("Password", !useKey) { useKey = false }; Spacer(Modifier.width(8.dp)); PillChip("SSH key", useKey) { useKey = true } }
+            if (useKey) { if (keys.isEmpty()) Text("No keys yet: generate or import one via the key icon.", style = MaterialTheme.typography.bodyMedium) else keys.forEach { k -> Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(keyId == k.id, { keyId = k.id }); Text(k.name) } } }
+            else { HubTextField(pw, { pw = it }, "Password", password = true); Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(save, { save = it }); Text("Store password securely (Keystore)", style = MaterialTheme.typography.bodyMedium) } }
         }
     }, confirmButton = { TextButton({
         val p = port.toIntOrNull() ?: 22
@@ -159,7 +159,7 @@ private fun NewSessionDialog(profile: nl.serverhub.app.model.ServerProfile?, onD
         else SshTarget(host.trim(), p, user.trim(), pw, null, null, "${user.trim()}@${host.trim()}")
         if (!useKey && save && profile != null) hub.secrets.put(SecretStore.sshPassword(profile.id), pw)
         onConnect(t)
-    }, enabled = host.isNotBlank() && user.isNotBlank() && (!useKey || keyId != null) && (useKey || pw.isNotEmpty())) { Text("Verbinden") } }, dismissButton = { TextButton(onDismiss) { Text("Annuleren") } })
+    }, enabled = host.isNotBlank() && user.isNotBlank() && (!useKey || keyId != null) && (useKey || pw.isNotEmpty())) { Text("Connect") } }, dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -168,17 +168,17 @@ private fun KeysDialog(onDismiss: () -> Unit) {
     val keys by hub.store.sshKeys.flow.collectAsState(initial = emptyList())
     var name by remember { mutableStateOf("") }; var pem by remember { mutableStateOf("") }; var pass by remember { mutableStateOf("") }; var err by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("SSH-sleutels") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("SSH keys") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             keys.forEach { k -> Column { Text(k.name, style = MaterialTheme.typography.titleMedium); Text(k.publicKey, style = MonoStyle, maxLines = 3)
-                Row { TextButton({ (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("pubkey", k.publicKey)) }) { Text("Publieke sleutel kopiëren") }; TextButton({ scope.launch { hub.ssh.deleteKey(k.id) } }) { Text("Verwijderen") } } } }
-            if (keys.isEmpty()) Text("Geen sleutels. Zet de publieke sleutel in ~/.ssh/authorized_keys op je server.", style = MaterialTheme.typography.bodyMedium)
-            HubTextField(name, { name = it }, "Naam voor nieuwe sleutel")
-            Button({ scope.launch { try { hub.ssh.generateKey(name.trim()); name = ""; err = null } catch (e: Exception) { err = e.message } } }, enabled = name.isNotBlank() && !importing) { Text("Ed25519-sleutel genereren") }
-            TextButton({ importing = !importing }) { Text(if (importing) "Import annuleren" else "Bestaande privésleutel plakken…") }
-            if (importing) { HubTextField(pem, { pem = it }, "Privésleutel (PEM/OpenSSH)", singleLine = false); HubTextField(pass, { pass = it }, "Passphrase (indien versleuteld)", password = true)
-                Button({ scope.launch { try { hub.ssh.importKey(name.trim(), pem, pass.ifEmpty { null }); name = ""; pem = ""; pass = ""; importing = false; err = null } catch (e: Exception) { err = e.message ?: "Ongeldige sleutel" } } }, enabled = name.isNotBlank() && pem.isNotBlank()) { Text("Importeren") } }
+                Row { TextButton({ (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("pubkey", k.publicKey)) }) { Text("Copy public key") }; TextButton({ scope.launch { hub.ssh.deleteKey(k.id) } }) { Text("Delete") } } } }
+            if (keys.isEmpty()) Text("No keys. Put the public key in ~/.ssh/authorized_keys on your server.", style = MaterialTheme.typography.bodyMedium)
+            HubTextField(name, { name = it }, "Name for new key")
+            Button({ scope.launch { try { hub.ssh.generateKey(name.trim()); name = ""; err = null } catch (e: Exception) { err = e.message } } }, enabled = name.isNotBlank() && !importing) { Text("Generate Ed25519 key") }
+            TextButton({ importing = !importing }) { Text(if (importing) "Cancel import" else "Paste existing private key…") }
+            if (importing) { HubTextField(pem, { pem = it }, "Private key (PEM/OpenSSH)", singleLine = false); HubTextField(pass, { pass = it }, "Passphrase (if encrypted)", password = true)
+                Button({ scope.launch { try { hub.ssh.importKey(name.trim(), pem, pass.ifEmpty { null }); name = ""; pem = ""; pass = ""; importing = false; err = null } catch (e: Exception) { err = e.message ?: "Invalid key" } } }, enabled = name.isNotBlank() && pem.isNotBlank()) { Text("Import") } }
             err?.let { ErrorBanner(it) }
         }
-    }, confirmButton = { TextButton(onDismiss) { Text("Sluiten") } })
+    }, confirmButton = { TextButton(onDismiss) { Text("Close") } })
 }

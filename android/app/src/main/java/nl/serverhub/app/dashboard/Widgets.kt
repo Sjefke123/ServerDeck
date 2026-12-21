@@ -32,7 +32,7 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RingGauge(sys.cpuPercent, "CPU", size = 76)
                         Spacer(Modifier.width(12.dp))
-                        Column { Text("${sys.cpuCount} kernen", style = MaterialTheme.typography.bodyMedium); if (sys.load.size >= 3) Text("Load ${sys.load.joinToString(" ") { "%.2f".format(it) }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Column { Text("${sys.cpuCount} cores", style = MaterialTheme.typography.bodyMedium); if (sys.load.size >= 3) Text("Load ${sys.load.joinToString(" ") { "%.2f".format(it) }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     Spacer(Modifier.height(6.dp)); LineChart(d.history.map { it.cpuPercent }, max = 100.0)
                 }
@@ -49,7 +49,7 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
                 }
             }
             WidgetType.STORAGE -> {
-                Title("Opslag", Icons.Rounded.Storage)
+                Title("Storage", Icons.Rounded.Storage)
                 if (sys == null || sys.disks.isEmpty()) NA() else sys.disks.take(4).forEach { dk ->
                     Text("${dk.mount}  ·  ${Fmt.bytes(dk.used)} / ${Fmt.bytes(dk.total)}", style = MaterialTheme.typography.bodyMedium)
                     LinearProgressIndicator(progress = { (dk.percent / 100).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 4.dp).height(6.dp),
@@ -57,7 +57,7 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
                 }
             }
             WidgetType.NETWORK -> {
-                Title("Netwerk", Icons.Rounded.SwapVert)
+                Title("Network", Icons.Rounded.SwapVert)
                 if (sys == null) NA() else {
                     KeyValueRow("↓ Download", Fmt.rate(sys.net.rxRate)); KeyValueRow("↑ Upload", Fmt.rate(sys.net.txRate))
                     KeyValueRow("Totaal ↓", Fmt.bytes(sys.net.rxBytes)); KeyValueRow("Totaal ↑", Fmt.bytes(sys.net.txBytes))
@@ -75,35 +75,35 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
             WidgetType.DOCKER -> {
                 Title("Docker", Icons.Rounded.ViewInAr, onClick = { nav.navigate(Routes.SERVER) })
                 val dk = s.docker
-                if (dk == null) NA() else if (!dk.available) Text("Niet beschikbaar: ${dk.error.ifBlank { "Docker niet gevonden" }}", style = MaterialTheme.typography.bodyMedium)
+                if (dk == null) NA() else if (!dk.available) Text("Not available: ${dk.error.ifBlank { "Docker niet gevonden" }}", style = MaterialTheme.typography.bodyMedium)
                 else {
                     val run = dk.containers.count { it.state == "running" }
                     Text("$run / ${dk.containers.size}", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text("containers actief", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("containers running", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     dk.containers.filter { it.state != "running" }.take(3).forEach { Text("⏹ ${it.name}", style = MaterialTheme.typography.bodyMedium, color = Palette.warn) }
                 }
             }
             WidgetType.BACKUPS -> {
-                Title("Back-ups", Icons.Rounded.Backup, onClick = { nav.navigate(Routes.BACKUP) })
+                Title("Backups", Icons.Rounded.Backup, onClick = { nav.navigate(Routes.BACKUP) })
                 val b = s.backup
                 if (b == null) NA() else {
                     val st = when (b.status.state) { "ok" -> Status.OK; "failed" -> Status.BAD; "running" -> Status.WARN; else -> Status.UNKNOWN }
-                    Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(st); Spacer(Modifier.width(8.dp)); Text(when (b.status.state) { "ok" -> "Laatste back-up geslaagd"; "failed" -> "Laatste back-up mislukt"; "running" -> "Bezig…"; "never" -> "Nog geen back-up"; else -> "Status onbekend" }, fontWeight = FontWeight.Medium) }
-                    if (b.status.lastOk > 0) Text("Laatste succes: ${Fmt.ago((b.status.lastOk * 1000).toLong())}", style = MaterialTheme.typography.bodyMedium)
-                    Text("${b.items.size} bestanden", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(st); Spacer(Modifier.width(8.dp)); Text(when (b.status.state) { "ok" -> "Last backup succeeded"; "failed" -> "Last backup failed"; "running" -> "Working…"; "never" -> "No backup yet"; else -> "Status unknown" }, fontWeight = FontWeight.Medium) }
+                    if (b.status.lastOk > 0) Text("Last success: ${Fmt.ago((b.status.lastOk * 1000).toLong())}", style = MaterialTheme.typography.bodyMedium)
+                    Text("${b.items.size} files", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             WidgetType.NOTIFICATIONS -> {
-                Title("Notificaties", Icons.Rounded.Notifications, onClick = { nav.navigate(Routes.NOTIFICATIONS) })
+                Title("Notifications", Icons.Rounded.Notifications, onClick = { nav.navigate(Routes.NOTIFICATIONS) })
                 val unread = d.notifs.count { !it.read }
-                Text("$unread ongelezen", style = MaterialTheme.typography.titleMedium, color = if (unread > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                Text("$unread unread", style = MaterialTheme.typography.titleMedium, color = if (unread > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 d.notifs.takeLast(3).reversed().forEach { Text("• ${it.title}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                if (d.notifs.isEmpty()) Text("Geen meldingen", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (d.notifs.isEmpty()) Text("No notifications", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             WidgetType.RECENT -> {
-                Title("Recent geopend", Icons.Rounded.History)
+                Title("Recently opened", Icons.Rounded.History)
                 val recent = d.apps.filter { it.lastOpened > 0 }.sortedByDescending { it.lastOpened }.take(4)
-                if (recent.isEmpty()) Text("Nog niets geopend", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (recent.isEmpty()) Text("Nothing opened yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 recent.forEach { a ->
                     TextButton({ onOpenApp(a) }, contentPadding = PaddingValues(0.dp)) {
                         Icon(IconCatalog.get(a.icon), null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
@@ -121,10 +121,10 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
     Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp))
         Text(t, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        if (onClick != null) IconButton(onClick, Modifier.size(24.dp)) { Icon(Icons.Rounded.ChevronRight, "Openen") }
+        if (onClick != null) IconButton(onClick, Modifier.size(24.dp)) { Icon(Icons.Rounded.ChevronRight, "Open") }
     }
 }
 
-@Composable private fun NA(text: String = "Geen gegevens (server offline of niet beschikbaar)") {
+@Composable private fun NA(text: String = "No data (server offline or unavailable)") {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

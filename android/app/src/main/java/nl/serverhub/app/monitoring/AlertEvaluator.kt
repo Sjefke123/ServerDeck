@@ -22,21 +22,21 @@ object AlertEvaluator {
         val wasDown = prev[serverKey] == "down"
         if (!snap.serverReachable) {
             if (!wasDown) {
-                emit(NotifCategory.SERVER, "Server offline", snap.error ?: "De server is niet bereikbaar.")
+                emit(NotifCategory.SERVER, "Server offline", snap.error ?: "The server is unreachable.")
             }
             state[serverKey] = "down"
             return EvalResult(alerts, state) // zonder verbinding kunnen we de rest niet beoordelen
         } else {
-            if (wasDown) emit(NotifCategory.SERVER, "Server weer online", "De verbinding is hersteld.")
+            if (wasDown) emit(NotifCategory.SERVER, "Server back online", "The connection is restored.")
             state[serverKey] = "up"
         }
 
         snap.system?.let { s ->
-            threshold("cpu", NotifCategory.CPU, "CPU te hoog", s.cpuPercent, rule(NotifCategory.CPU), prev, state) { "CPU-belasting is ${"%.0f".format(it)}%." }?.let { alerts += it }
-            threshold("ram", NotifCategory.RAM, "RAM te hoog", s.mem.percent, rule(NotifCategory.RAM), prev, state) { "Geheugengebruik is ${"%.0f".format(it)}%." }?.let { alerts += it }
+            threshold("cpu", NotifCategory.CPU, "CPU too high", s.cpuPercent, rule(NotifCategory.CPU), prev, state) { "CPU load is ${"%.0f".format(it)}%." }?.let { alerts += it }
+            threshold("ram", NotifCategory.RAM, "RAM too high", s.mem.percent, rule(NotifCategory.RAM), prev, state) { "Memory usage is ${"%.0f".format(it)}%." }?.let { alerts += it }
             val worst = s.disks.maxByOrNull { it.percent }
             if (worst != null) {
-                threshold("disk", NotifCategory.DISK, "Opslag bijna vol", worst.percent, rule(NotifCategory.DISK), prev, state) { "${worst.mount} is ${"%.0f".format(it)}% vol." }?.let { alerts += it }
+                threshold("disk", NotifCategory.DISK, "Storage almost full", worst.percent, rule(NotifCategory.DISK), prev, state) { "${worst.mount} is ${"%.0f".format(it)}% vol." }?.let { alerts += it }
             }
         }
 
@@ -44,7 +44,7 @@ object AlertEvaluator {
         snap.docker?.takeIf { it.available }?.containers?.forEach { c ->
             val key = "docker:${c.name}"
             val running = c.state.equals("running", true)
-            if (!running && prev[key] == "running") emit(NotifCategory.DOCKER, "Container gestopt", "${c.name} (${c.image}) is ${c.state}.")
+            if (!running && prev[key] == "running") emit(NotifCategory.DOCKER, "Container stopped", "${c.name} (${c.image}) is ${c.state}.")
             state[key] = if (running) "running" else "stopped"
         }
 
@@ -52,7 +52,7 @@ object AlertEvaluator {
         snap.services?.forEach { sv ->
             val key = "svc:${sv.name}"
             val failed = sv.active.equals("failed", true)
-            if (failed && prev[key] != "failed") emit(NotifCategory.SERVICE, "Service mislukt", "${sv.name} staat op 'failed'.")
+            if (failed && prev[key] != "failed") emit(NotifCategory.SERVICE, "Service failed", "${sv.name} is in the 'failed' state.")
             state[key] = if (failed) "failed" else "ok"
         }
 
@@ -60,7 +60,7 @@ object AlertEvaluator {
         snap.appHealth.forEach { (id, up) ->
             val key = "app:$id"
             val name = snap.appNames[id] ?: id
-            if (!up && prev[key] != "down") emit(NotifCategory.SERVICE, "$name niet bereikbaar", "De health-check van $name faalt.")
+            if (!up && prev[key] != "down") emit(NotifCategory.SERVICE, "$name unreachable", "The health check of $name is failing.")
             state[key] = if (up) "up" else "down"
         }
 
@@ -68,7 +68,7 @@ object AlertEvaluator {
         snap.backup?.status?.let { b ->
             val key = "backup"
             val marker = "failed:${b.lastRun.toLong()}"
-            if (b.state == "failed" && prev[key] != marker) emit(NotifCategory.BACKUP, "Back-up mislukt", b.message.ifBlank { "De laatste back-up is mislukt." })
+            if (b.state == "failed" && prev[key] != marker) emit(NotifCategory.BACKUP, "Backup failed", b.message.ifBlank { "The last backup failed." })
             state[key] = if (b.state == "failed") marker else b.state
         }
 
@@ -76,7 +76,7 @@ object AlertEvaluator {
         snap.updates?.let { u ->
             val key = "updates"
             val marker = "${u.count}/${u.security}"
-            if (u.security > 0 && prev[key] != marker) emit(NotifCategory.MAINTENANCE, "Beveiligingsupdates beschikbaar", "${u.security} van ${u.count} updates zijn beveiligingsupdates.")
+            if (u.security > 0 && prev[key] != marker) emit(NotifCategory.MAINTENANCE, "Security updates available", "${u.security} of ${u.count} updates are security updates.")
             state[key] = marker
         }
         return EvalResult(alerts, state)

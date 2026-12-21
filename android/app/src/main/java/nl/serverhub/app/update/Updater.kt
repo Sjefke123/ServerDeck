@@ -38,13 +38,13 @@ object Updater {
         try {
             http.newCall(req(contentsUrl(repo, branch, "output/update.json"), token)).execute().use { r ->
                 when {
-                    r.code == 404 -> throw UpdateException("Niet gevonden (404). Controleer repo en branch (standaard Sjefke123/ServerDeck, main). Is de repo privé? Vul dan een GitHub-token in.")
-                    r.code == 401 || r.code == 403 -> throw UpdateException("GitHub weigert toegang (${r.code}). Controleer je token (rechten: Contents lezen) of wacht even bij rate-limit.")
-                    !r.isSuccessful -> throw UpdateException("GitHub-fout ${r.code}")
+                    r.code == 404 -> throw UpdateException("Not found (404). Check repo and branch (default Sjefke123/ServerDeck, main). Is the repo private? Then enter a GitHub token.")
+                    r.code == 401 || r.code == 403 -> throw UpdateException("GitHub refuses access (${r.code}). Check your token (permission: Contents read) or wait a moment if rate-limited.")
+                    !r.isSuccessful -> throw UpdateException("GitHub error ${r.code}")
                 }
-                parse(r.body?.string().orEmpty()) ?: throw UpdateException("update.json is ongeldig")
+                parse(r.body?.string().orEmpty()) ?: throw UpdateException("update.json is invalid")
             }
-        } catch (e: UpdateException) { throw e } catch (e: java.io.IOException) { throw UpdateException("Geen verbinding met GitHub: ${e.message}") }
+        } catch (e: UpdateException) { throw e } catch (e: java.io.IOException) { throw UpdateException("No connection to GitHub: ${e.message}") }
     }
 
     /** Downloadt de APK naar de cache en controleert de SHA-256. */
@@ -54,14 +54,14 @@ object Updater {
         val client = http.newBuilder().readTimeout(120, java.util.concurrent.TimeUnit.SECONDS).build()
         try {
             client.newCall(req(contentsUrl(repo, branch, info.apk), token)).execute().use { r ->
-                if (!r.isSuccessful) throw UpdateException("Download mislukt (${r.code})")
-                val body = r.body ?: throw UpdateException("Lege download"); val total = body.contentLength().coerceAtLeast(1)
+                if (!r.isSuccessful) throw UpdateException("Download failed (${r.code})")
+                val body = r.body ?: throw UpdateException("Empty download"); val total = body.contentLength().coerceAtLeast(1)
                 val md = MessageDigest.getInstance("SHA-256"); var done = 0L
                 body.byteStream().use { i -> out.outputStream().use { o -> val buf = ByteArray(32768); while (true) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n); md.update(buf, 0, n); done += n; onProgress((done.toFloat() / total).coerceAtMost(1f)) } } }
                 val hex = md.digest().joinToString("") { "%02x".format(it) }
-                if (!hex.equals(info.sha256, true)) { out.delete(); throw UpdateException("Controlesom klopt niet: download is beschadigd of aangepast. Niet geïnstalleerd.") }
+                if (!hex.equals(info.sha256, true)) { out.delete(); throw UpdateException("Checksum mismatch: the download is corrupted or modified. Not installed.") }
             }
-        } catch (e: java.io.IOException) { throw UpdateException("Download onderbroken: ${e.message}") }
+        } catch (e: java.io.IOException) { throw UpdateException("Download interrupted: ${e.message}") }
         out
     }
 

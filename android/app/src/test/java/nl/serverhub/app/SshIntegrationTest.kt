@@ -55,7 +55,7 @@ class SshIntegrationTest {
         val bad = exec("fout").connect(); println("BAD: $bad")
         // eerst vertrouwen, dan met het verkeerde wachtwoord => Auth-fout (niet Unknown)
         val e0 = exec(); val uh = e0.connect() as SshState.UnknownHost; val fp = uh.fingerprint
-        val e1 = exec("fout"); val r = e1.connect(fp); println("WRONGPW: $r"); assertTrue("kreeg $r", r is SshState.Failed && r.message.contains("Inloggen mislukt"))
+        val e1 = exec("fout"); val r = e1.connect(fp); println("WRONGPW: $r"); assertTrue("kreeg $r", r is SshState.Failed && r.message.contains("Login failed"))
         // gewijzigde sleutel
         val tampered = listOf(KnownHost("127.0.0.1:$port", uh.type, "SHA256:AAAA"))
         val e2 = SshExec({ SshTarget("127.0.0.1", port!!, user, pass, null, null, "t") }, { tampered.toList() }, { _: KnownHost -> })

@@ -57,7 +57,7 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
 
     val bottom = listOf(
         Tab(Routes.HOME, "Home", Icons.Rounded.Dashboard), Tab(Routes.APPS, "Apps", Icons.Rounded.Apps),
-        Tab(Routes.SERVER, "Server", Icons.Rounded.Dns), Tab(Routes.SWITCHER, "Tabs", Icons.Rounded.Tab), Tab(Routes.MORE, "Meer", Icons.Rounded.MoreHoriz),
+        Tab(Routes.SERVER, "Server", Icons.Rounded.Dns), Tab(Routes.SWITCHER, "Tabs", Icons.Rounded.Tab), Tab(Routes.MORE, "More", Icons.Rounded.MoreHoriz),
     )
     val showBar = route in bottom.map { it.route } + listOf(Routes.FILES, Routes.SSH, Routes.BACKUP, Routes.NOTIFICATIONS, Routes.SETTINGS, Routes.DIAGNOSTICS)
 

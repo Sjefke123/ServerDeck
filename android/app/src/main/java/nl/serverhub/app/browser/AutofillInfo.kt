@@ -8,13 +8,13 @@ import android.webkit.WebView
 
 /** Diagnose van wachtwoordmanager-autofill (Proton Pass, Bitwarden, Google…) in de ingebouwde browser. */
 data class AutofillStatus(val supported: Boolean, val enabledForApp: Boolean, val servicePackage: String?, val webView: String?) {
-    val serviceName: String get() = servicePackage?.let { friendly(it) } ?: "geen"
+    val serviceName: String get() = servicePackage?.let { friendly(it) } ?: "none"
     val isProton: Boolean get() = servicePackage?.contains("proton", true) == true
 
     fun advice(): String = when {
-        !supported -> "Dit toestel ondersteunt geen autofill."
-        servicePackage == null || !enabledForApp -> "Er is geen autofill-service actief. Kies hem hieronder (Android-instellingen → Wachtwoorden en autofill → Autofill-service)."
-        else -> "Autofill-service actief: $serviceName. Tik in de browser op een inlogveld: de suggestie van je wachtwoordmanager verschijnt boven het toetsenbord of als dropdown. Verschijnt er niets: ontgrendel de wachtwoordmanager eerst, en update 'Android System WebView' in de Play Store."
+        !supported -> "This device does not support autofill."
+        servicePackage == null || !enabledForApp -> "No autofill service is active. Choose one below (Android settings → Passwords and autofill → Autofill service)."
+        else -> "Autofill service active: $serviceName. Tap a login field in the browser: your password manager's suggestion appears above the keyboard or as a dropdown. If nothing appears: unlock the password manager first, and update 'Android System WebView' in the Play Store."
     }
 
     companion object {

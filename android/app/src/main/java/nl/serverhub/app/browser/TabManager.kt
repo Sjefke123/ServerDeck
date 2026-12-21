@@ -169,17 +169,17 @@ class TabManager(private val appCtx: Context, private val store: HubStore, priva
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) { sync(tab, view) }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) { tab.error = "Kan pagina niet laden: ${error.description} (code ${error.errorCode})"; tab.loading = false }
+            if (request.isForMainFrame) { tab.error = "Cannot load page: ${error.description} (code ${error.errorCode})"; tab.loading = false }
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, resp: WebResourceResponse) {
-            if (request.isForMainFrame && resp.statusCode >= 500) tab.error = "Server meldt fout ${resp.statusCode}"
+            if (request.isForMainFrame && resp.statusCode >= 500) tab.error = "Server reports error ${resp.statusCode}"
         }
 
         /** Géén bypass: ongeldig certificaat = verbinding weigeren en dit tonen. */
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: android.net.http.SslError) {
             handler.cancel()
-            tab.error = "Onveilige verbinding geweigerd (certificaat ongeldig of niet vertrouwd: ${sslReason(error)}). Gebruik een geldig HTTPS-certificaat of http op een vertrouwd LAN."
+            tab.error = "Insecure connection refused (certificate invalid or untrusted: ${sslReason(error)}). Use a valid HTTPS certificate or http on a trusted LAN."
             tab.loading = false
         }
 
@@ -190,8 +190,8 @@ class TabManager(private val appCtx: Context, private val store: HubStore, priva
     }
 
     private fun sslReason(e: android.net.http.SslError) = when (e.primaryError) {
-        android.net.http.SslError.SSL_EXPIRED -> "verlopen"; android.net.http.SslError.SSL_UNTRUSTED -> "niet vertrouwd"
-        android.net.http.SslError.SSL_IDMISMATCH -> "hostnaam komt niet overeen"; android.net.http.SslError.SSL_NOTYETVALID -> "nog niet geldig"; else -> "onbekend"
+        android.net.http.SslError.SSL_EXPIRED -> "expired"; android.net.http.SslError.SSL_UNTRUSTED -> "not trusted"
+        android.net.http.SslError.SSL_IDMISMATCH -> "hostname mismatch"; android.net.http.SslError.SSL_NOTYETVALID -> "not yet valid"; else -> "unknown"
     }
 
     private fun chrome(tab: BrowserTab) = object : WebChromeClient() {
@@ -222,8 +222,8 @@ class TabManager(private val appCtx: Context, private val store: HubStore, priva
             req.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             req.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, cd, mime))
             (appCtx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
-            android.widget.Toast.makeText(appCtx, "Download gestart", android.widget.Toast.LENGTH_SHORT).show()
-        }.onFailure { android.widget.Toast.makeText(appCtx, "Download mislukt: ${it.message}", android.widget.Toast.LENGTH_LONG).show() }
+            android.widget.Toast.makeText(appCtx, "Download started", android.widget.Toast.LENGTH_SHORT).show()
+        }.onFailure { android.widget.Toast.makeText(appCtx, "Download failed: ${it.message}", android.widget.Toast.LENGTH_LONG).show() }
     }
 
     companion object {

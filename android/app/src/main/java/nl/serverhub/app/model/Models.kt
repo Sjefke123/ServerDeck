@@ -3,7 +3,7 @@ package nl.serverhub.app.model
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-enum class ConnectionType(val label: String) { LAN("LAN / lokaal IP"), TAILSCALE("Tailscale"), DOMAIN("Eigen domeinnaam") }
+enum class ConnectionType(val label: String) { LAN("LAN / local IP"), TAILSCALE("Tailscale"), DOMAIN("Own domain name") }
 
 /** Eén serverprofiel. Geheimen (token, wachtwoorden) staan NIET hier maar in SecretStore. */
 @Serializable
@@ -28,18 +28,18 @@ data class ServerProfile(
     val sshUser: String = "",
 ) {
     /** Adres om aan de gebruiker te tonen. */
-    fun address(): String = if (backend == Backend.SSH) (sshHost.ifBlank { "(geen host)" } + ":" + sshPort) else apiUrl
+    fun address(): String = if (backend == Backend.SSH) (sshHost.ifBlank { "(no host)" } + ":" + sshPort) else apiUrl
 }
 
-enum class Backend(val label: String) { SSH("Direct via SSH (niets installeren op de server)"), API("server-API-service (optioneel)") }
+enum class Backend(val label: String) { SSH("Direct via SSH (nothing to install on the server)"), API("server API service (optional)") }
 
 enum class AppCategory(val label: String) {
-    PHOTOS("Foto's"), GAMING("Gaming"), AI("AI"), AUTOMATION("Automatisering"), DEVELOPMENT("Development"),
-    SERVER("Serverbeheer"), FILES("Bestanden"), MONITORING("Monitoring"), OTHER("Overig")
+    PHOTOS("Photos"), GAMING("Gaming"), AI("AI"), AUTOMATION("Automation"), DEVELOPMENT("Development"),
+    SERVER("Server management"), FILES("Files"), MONITORING("Monitoring"), OTHER("Other")
 }
 
-enum class BrowserMode(val label: String) { INTERNAL("In SERVER HUB"), CUSTOM_TAB("Custom Tab"), EXTERNAL("Externe browser") }
-enum class AppAuthMode(val label: String) { NONE("Geen"), SESSION("Inloggen in de app (cookies)"), BASIC("HTTP Basic") }
+enum class BrowserMode(val label: String) { INTERNAL("In ServerDeck"), CUSTOM_TAB("Custom Tab"), EXTERNAL("External browser") }
+enum class AppAuthMode(val label: String) { NONE("None"), SESSION("Log in inside the app (cookies)"), BASIC("HTTP Basic") }
 
 @Serializable
 data class AppEntry(
@@ -69,8 +69,8 @@ data class AppEntry(
 }
 
 enum class ThemeMode(val label: String) {
-    SYSTEM("Automatisch"), DARK("Donker"), LIGHT("Licht"), AMOLED("AMOLED zwart"),
-    OCEAN("Oceaan"), SUNSET("Zonsondergang"), FOREST("Bos"), ROSE("Roze nacht"), PAPER("Papier")
+    SYSTEM("Automatic"), DARK("Dark"), LIGHT("Light"), AMOLED("AMOLED black"),
+    OCEAN("Ocean"), SUNSET("Sunset"), FOREST("Forest"), ROSE("Rose night"), PAPER("Paper")
 }
 
 @Serializable
@@ -94,8 +94,8 @@ data class AppSettings(
 )
 
 enum class WidgetType(val label: String) {
-    CPU("CPU"), RAM("RAM"), STORAGE("Opslag"), NETWORK("Netwerk"), UPTIME("Uptime"), DOCKER("Docker"), BACKUPS("Back-ups"),
-    NOTIFICATIONS("Notificaties"), RECENT("Recent geopend"), APP("App/container")
+    CPU("CPU"), RAM("RAM"), STORAGE("Storage"), NETWORK("Network"), UPTIME("Uptime"), DOCKER("Docker"), BACKUPS("Backups"),
+    NOTIFICATIONS("Notifications"), RECENT("Recently opened"), APP("App/container")
 }
 
 @Serializable
@@ -106,9 +106,9 @@ data class WidgetConfig(val type: WidgetType, val enabled: Boolean = true, val o
 }
 
 enum class NotifCategory(val label: String, val channel: String) {
-    SERVER("Server online/offline", "server"), CPU("CPU te hoog", "resources"), RAM("RAM te hoog", "resources"),
-    DISK("Opslag bijna vol", "resources"), DOCKER("Docker-container gestopt", "apps"), BACKUP("Back-up mislukt", "backup"), SERVICE("Serviceproblemen", "apps"),
-    MAINTENANCE("Onderhoud", "server")
+    SERVER("Server online/offline", "server"), CPU("CPU too high", "resources"), RAM("RAM too high", "resources"),
+    DISK("Storage almost full", "resources"), DOCKER("Docker container stopped", "apps"), BACKUP("Backup failed", "backup"), SERVICE("Service problems", "apps"),
+    MAINTENANCE("Maintenance", "server")
 }
 
 @Serializable

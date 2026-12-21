@@ -8,7 +8,7 @@ import kotlinx.serialization.builtins.ListSerializer
 
 /** Pure logica voor de app-catalogus: ontdekken → AppEntry, zoeken/filteren/sorteren, import/export. */
 object AppCatalog {
-    enum class Sort(val label: String) { MANUAL("Eigen volgorde"), NAME("Naam"), RECENT("Recent"), CATEGORY("Categorie") }
+    enum class Sort(val label: String) { MANUAL("Custom order"), NAME("Name"), RECENT("Recent"), CATEGORY("Category") }
 
     fun filter(apps: List<AppEntry>, query: String, category: AppCategory?, onlyFav: Boolean, showHidden: Boolean): List<AppEntry> {
         val q = query.trim().lowercase()
@@ -55,7 +55,7 @@ object AppCatalog {
 
     fun validateUrl(u: String): String? {
         val t = u.trim()
-        if (!Regex("^https?://[^\\s/]+.*$", RegexOption.IGNORE_CASE).matches(t)) return "Voer een geldige URL in die begint met http:// of https://"
+        if (!Regex("^https?://[^\\s/]+.*$", RegexOption.IGNORE_CASE).matches(t)) return "Enter a valid URL starting with http:// or https://"
         return null
     }
 }

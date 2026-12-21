@@ -26,11 +26,11 @@ fun ProfilesScreen(nav: NavHostController) {
     val history by hub.store.connHistory.flow.collectAsState(initial = emptyList())
     var delete by remember { mutableStateOf<ServerProfile?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Serverprofielen") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Terug") } },
-            actions = { IconButton({ nav.navigate(Routes.profile("new")) }) { Icon(Icons.Rounded.Add, "Toevoegen") } },
+        TopAppBar(title = { Text("Server profiles") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
+            actions = { IconButton({ nav.navigate(Routes.profile("new")) }) { Icon(Icons.Rounded.Add, "Add") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (profiles.isEmpty()) item { EmptyState(Icons.Rounded.Dns, "Geen servers", "Voeg je eerste server toe.", "Server toevoegen") { nav.navigate(Routes.WIZARD) } }
+            if (profiles.isEmpty()) item { EmptyState(Icons.Rounded.Dns, "No servers", "Add your first server.", "Add server") { nav.navigate(Routes.WIZARD) } }
             items(profiles, key = { it.id }) { p ->
                 val active = p.id == (settings.activeProfileId.ifBlank { profiles.firstOrNull()?.id })
                 HubCard(accentBorder = active, onClick = { nav.navigate(Routes.profile(p.id)) }) {
@@ -40,24 +40,24 @@ fun ProfilesScreen(nav: NavHostController) {
                             Text("${p.connectionType.label} · ${p.address()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             history.lastOrNull { it.profileId == p.id }?.let { Text("${if (it.ok) "Verbonden" else "Mislukt"} · ${Fmt.ago(it.time)}", style = MaterialTheme.typography.labelSmall, color = if (it.ok) Palette.ok else Palette.bad) }
                         }
-                        if (active) Text("ACTIEF", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        else TextButton({ scope.launch { hub.store.settings.update { it.copy(activeProfileId = p.id) }; hub.monitor.refreshNow() } }) { Text("Activeren") }
-                        IconButton({ delete = p }) { Icon(Icons.Rounded.Delete, "Verwijderen") }
+                        if (active) Text("ACTIVE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        else TextButton({ scope.launch { hub.store.settings.update { it.copy(activeProfileId = p.id) }; hub.monitor.refreshNow() } }) { Text("Activate") }
+                        IconButton({ delete = p }) { Icon(Icons.Rounded.Delete, "Delete") }
                     }
                 }
             }
-            item { SectionHeader("Verbindingsgeschiedenis") }
-            if (history.isEmpty()) item { Text("Nog geen gebeurtenissen.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { SectionHeader("Connection history") }
+            if (history.isEmpty()) item { Text("No events yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(history.takeLast(20).reversed()) { e ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusDot(if (e.ok) Status.OK else Status.BAD); Spacer(Modifier.width(10.dp))
-                    Column { Text(if (e.ok) "Verbonden" else "Verbinding verloren", style = MaterialTheme.typography.bodyMedium); Text("${Fmt.time(e.time)} · ${e.detail}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column { Text(if (e.ok) "Connected" else "Connection lost", style = MaterialTheme.typography.bodyMedium); Text("${Fmt.time(e.time)} · ${e.detail}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         }
     }
     delete?.let { p ->
-        ConfirmDialog("Profiel verwijderen?", "\"${p.name}\", de bijbehorende apps in de catalogus en opgeslagen geheimen worden uit ServerDeck verwijderd. De server zelf wordt niet aangeraakt.", "Verwijderen", true, {
+        ConfirmDialog("Delete profile?", "\"${p.name}\", its apps in the catalog and saved secrets are removed from ServerDeck. The server itself is not touched.", "Delete", true, {
             scope.launch {
                 hub.secrets.remove(SecretStore.hubToken(p.id)); hub.secrets.remove(SecretStore.sshPassword(p.id))
                 hub.store.profiles.update { l -> l.filter { it.id != p.id } }; hub.store.apps.update { l -> l.filter { it.profileId != p.id } }

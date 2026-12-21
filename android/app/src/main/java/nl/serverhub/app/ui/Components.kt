@@ -74,7 +74,7 @@ fun ErrorBanner(message: String, modifier: Modifier = Modifier, onRetry: (() -> 
             Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
             Spacer(Modifier.width(10.dp))
             Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            if (onRetry != null) TextButton(onRetry) { Text("Opnieuw") }
+            if (onRetry != null) TextButton(onRetry) { Text("Retry") }
         }
     }
 }
@@ -155,16 +155,16 @@ fun HubTextField(
         placeholder = placeholder?.let { { Text(it) } }, supportingText = supporting?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard),
         visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
-        trailingIcon = if (password) ({ IconButton({ show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Toon/verberg") } }) else null,
+        trailingIcon = if (password) ({ IconButton({ show = !show }) { Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Show/hide") } }) else null,
         shape = RoundedCornerShape(14.dp),
     )
 }
 
 @Composable
-fun ConfirmDialog(title: String, text: String, confirmLabel: String = "Bevestigen", danger: Boolean = false, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun ConfirmDialog(title: String, text: String, confirmLabel: String = "Confirm", danger: Boolean = false, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(text) },
         confirmButton = { TextButton({ onConfirm(); onDismiss() }) { Text(confirmLabel, color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) } },
-        dismissButton = { TextButton(onDismiss) { Text("Annuleren") } })
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -172,7 +172,7 @@ fun InputDialog(title: String, label: String, initial: String = "", confirmLabel
     var v by remember { mutableStateOf(initial) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { HubTextField(v, { v = it }, label) },
         confirmButton = { TextButton({ onConfirm(v.trim()); onDismiss() }, enabled = v.isNotBlank()) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onDismiss) { Text("Annuleren") } })
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -205,7 +205,7 @@ object Fmt {
     }
     fun ago(t: Long, now: Long = System.currentTimeMillis()): String {
         val s = (now - t) / 1000
-        return when { t <= 0 -> "nooit"; s < 60 -> "zojuist"; s < 3600 -> "${s / 60} min geleden"; s < 86400 -> "${s / 3600} u geleden"; else -> "${s / 86400} d geleden" }
+        return when { t <= 0 -> "never"; s < 60 -> "just now"; s < 3600 -> "${s / 60} min ago"; s < 86400 -> "${s / 3600} h ago"; else -> "${s / 86400} d ago" }
     }
-    fun time(t: Long): String = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale("nl", "NL")).format(java.util.Date(t))
+    fun time(t: Long): String = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH).format(java.util.Date(t))
 }

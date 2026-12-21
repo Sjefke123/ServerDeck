@@ -35,19 +35,19 @@ class HubApi(baseUrl: String, private val token: String, val http: OkHttpClient,
                 body
             }
         } catch (e: ApiException) { throw e }
-        catch (e: UnknownHostException) { throw ApiException(-1, "Host niet gevonden (${e.message}). Controleer het serveradres.") }
-        catch (e: ConnectException) { throw ApiException(-1, "Verbinding geweigerd of server onbereikbaar. Draait de server-API en klopt de poort?") }
-        catch (e: SocketTimeoutException) { throw ApiException(-1, "Time-out: de server reageert niet (firewall/VPN/Tailscale actief?).") }
-        catch (e: SSLException) { throw ApiException(-1, "TLS-fout: ${e.message}. Certificaat niet vertrouwd; controleer HTTPS of keur de vingerafdruk goed.") }
-        catch (e: IOException) { throw ApiException(-1, "Netwerkfout: ${e.message}") }
+        catch (e: UnknownHostException) { throw ApiException(-1, "Host not found (${e.message}). Check the server address.") }
+        catch (e: ConnectException) { throw ApiException(-1, "Connection refused or server unreachable. Is the server API running and is the port correct?") }
+        catch (e: SocketTimeoutException) { throw ApiException(-1, "Timeout: the server does not respond (firewall/VPN/Tailscale active?).") }
+        catch (e: SSLException) { throw ApiException(-1, "TLS error: ${e.message}. Certificate not trusted; check HTTPS or approve the fingerprint.") }
+        catch (e: IOException) { throw ApiException(-1, "Network error: ${e.message}") }
     }
 
     private fun errorFor(code: Int, body: String): String = when (code) {
-        401 -> "Niet geautoriseerd: token ongeldig of verlopen."
-        403 -> "Geen toestemming voor deze actie (server-side beperkt)."
-        404 -> "Niet gevonden op de server."
+        401 -> "Not authorized: token invalid or expired."
+        403 -> "No permission for this action (restricted server-side)."
+        404 -> "Not found on the server."
         else -> runCatching { json.parseToJsonElement(body).let { (it as? kotlinx.serialization.json.JsonObject)?.get("detail")?.toString()?.trim('"') } }.getOrNull()
-            ?: "Serverfout $code"
+            ?: "Server error $code"
     }
 
     private suspend fun <T> get(path: String, s: KSerializer<T>): T = json.decodeFromString(s, exec(req(path).get().build()))
@@ -58,7 +58,7 @@ class HubApi(baseUrl: String, private val token: String, val http: OkHttpClient,
         // /api/health is publiek; niet-authenticerend zodat we ook "bereikbaar maar token fout" kunnen onderscheiden
         val r = Request.Builder().url("$base/api/health").get().build()
         try { http.newCall(r).execute().use { json.decodeFromString(Health.serializer(), it.body?.string().orEmpty()) } }
-        catch (e: Exception) { throw ApiException(-1, e.message ?: "onbereikbaar") }
+        catch (e: Exception) { throw ApiException(-1, e.message ?: "unreachable") }
     }
 
     override suspend fun system() = get("/api/system", SystemInfo.serializer())

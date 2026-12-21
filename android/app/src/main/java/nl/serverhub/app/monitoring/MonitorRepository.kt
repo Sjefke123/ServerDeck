@@ -102,8 +102,8 @@ class MonitorRepository(
     private suspend fun recordConnection(p: ServerProfile, snap: Snapshot) {
         if (lastConnOk == snap.serverReachable) return
         lastConnOk = snap.serverReachable
-        store.connHistory.update { (it + ConnectionEvent(System.currentTimeMillis(), p.id, snap.serverReachable, snap.error ?: "verbonden")).takeLast(100) }
-        if (!snap.serverReachable) store.log("WARN", "monitor", "Server onbereikbaar: ${snap.error}")
+        store.connHistory.update { (it + ConnectionEvent(System.currentTimeMillis(), p.id, snap.serverReachable, snap.error ?: "connected")).takeLast(100) }
+        if (!snap.serverReachable) store.log("WARN", "monitor", "Server unreachable: ${snap.error}")
     }
 
     private suspend fun cache(p: ServerProfile, snap: Snapshot) {

@@ -32,13 +32,13 @@ object ConfigBackupCodec {
 
     /** @throws IllegalArgumentException bij fout wachtwoord of beschadigde data */
     fun decrypt(blob: String, pass: CharArray): String {
-        require(blob.startsWith(PREFIX)) { "Geen ServerDeck-versleutelde back-up" }
+        require(blob.startsWith(PREFIX)) { "Not a ServerDeck encrypted backup" }
         val raw = Base64.getDecoder().decode(blob.removePrefix(PREFIX))
-        require(raw.size > 28 + 16) { "Beschadigde back-up" }
+        require(raw.size > 28 + 16) { "Corrupted backup" }
         val salt = raw.copyOfRange(0, 16); val iv = raw.copyOfRange(16, 28)
         return try {
             val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(pass, salt), GCMParameterSpec(128, iv)) }
             String(c.doFinal(raw, 28, raw.size - 28), Charsets.UTF_8)
-        } catch (e: Exception) { throw IllegalArgumentException("Fout wachtwoord of beschadigde back-up") }
+        } catch (e: Exception) { throw IllegalArgumentException("Wrong password or corrupted backup") }
     }
 }

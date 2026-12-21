@@ -35,7 +35,7 @@ fun AppWidget(w: WidgetConfig, d: WidgetData, nav: NavHostController, modifier: 
     val c = if (w.container != null) containers.firstOrNull { it.name == w.container } else app?.let { AppMatch.container(it, containers) }
     var confirm by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
-    if (app == null && c == null) { HubCard(modifier) { Text(w.container ?: "App", style = MaterialTheme.typography.titleMedium); Text("Niet (meer) gevonden.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
+    if (app == null && c == null) { HubCard(modifier) { Text(w.container ?: "App", style = MaterialTheme.typography.titleMedium); Text("Not found (anymore).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
     val health = app?.let { d.snap.appHealth[it.id] }
     val running = c?.state == "running"
     val status = when { c != null -> if (running) Status.OK else Status.BAD; health == true -> Status.OK; health == false -> Status.BAD; else -> Status.UNKNOWN }
@@ -44,18 +44,18 @@ fun AppWidget(w: WidgetConfig, d: WidgetData, nav: NavHostController, modifier: 
             Icon(IconCatalog.get(app?.icon ?: "docker"), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
             Text(app?.name ?: c!!.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); StatusDot(status)
         }
-        Text(listOfNotNull(c?.let { if (running) "Actief" else it.state.ifBlank { "Gestopt" } }, if (c == null) when (health) { true -> "Bereikbaar"; false -> "Niet bereikbaar"; null -> null } else null, c?.status?.takeIf { running }).joinToString(" · ").ifBlank { app?.url.orEmpty() },
+        Text(listOfNotNull(c?.let { if (running) "Active" else it.state.ifBlank { "Stopped" } }, if (c == null) when (health) { true -> "Reachable"; false -> "Unreachable"; null -> null } else null, c?.status?.takeIf { running }).joinToString(" · ").ifBlank { app?.url.orEmpty() },
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         msg?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             if (app != null) FilledTonalButton({ openApp(hub, nav, app) }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Open") }
             if (c != null) {
-                if (running) { IconButton({ confirm = "stop" }) { Icon(Icons.Rounded.Stop, "Stop") }; IconButton({ confirm = "restart" }) { Icon(Icons.Rounded.RestartAlt, "Herstart") } }
+                if (running) { IconButton({ confirm = "stop" }) { Icon(Icons.Rounded.Stop, "Stop") }; IconButton({ confirm = "restart" }) { Icon(Icons.Rounded.RestartAlt, "Restart") } }
                 else IconButton({ confirm = "start" }) { Icon(Icons.Rounded.PlayArrow, "Start") }
             }
         }
     }
-    confirm?.let { a -> ConfirmDialog("${a.replaceFirstChar { it.uppercase() }} ${c!!.name}?", "De container wordt via SSH op de server aangepast (staat in het auditlog).", "Uitvoeren", a == "stop", {
-        scope.launch { msg = try { d.profile?.let { hub.clients.backend(it)?.dockerAction(c.id, a) }; "Uitgevoerd" } catch (e: Exception) { "Mislukt: ${e.message}" }; hub.monitor.refreshNow() }
+    confirm?.let { a -> ConfirmDialog("${a.replaceFirstChar { it.uppercase() }} ${c!!.name}?", "The container is changed on the server via SSH (recorded in the audit log).", "Execute", a == "stop", {
+        scope.launch { msg = try { d.profile?.let { hub.clients.backend(it)?.dockerAction(c.id, a) }; "Executed" } catch (e: Exception) { "Failed: ${e.message}" }; hub.monitor.refreshNow() }
     }, { confirm = null }) }
 }

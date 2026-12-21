@@ -105,10 +105,10 @@ fun BrowserScreen(nav: NavHostController) {
                     Row(Modifier.clip(RoundedCornerShape(50)).background(if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable { tabsMgr.select(t.id) }.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(t.title.ifBlank { t.url }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp), style = MaterialTheme.typography.labelLarge)
-                        IconButton({ tabsMgr.close(t.id) }, Modifier.size(28.dp)) { Icon(Icons.Rounded.Close, "Tab sluiten", Modifier.size(16.dp)) }
+                        IconButton({ tabsMgr.close(t.id) }, Modifier.size(28.dp)) { Icon(Icons.Rounded.Close, "Close tab", Modifier.size(16.dp)) }
                     }
                 }
-                item { IconButton({ newTabDialog = true }) { Icon(Icons.Rounded.Add, "Nieuwe tab") } }
+                item { IconButton({ newTabDialog = true }) { Icon(Icons.Rounded.Add, "New tab") } }
             }
             // URL-balk
             if (tab != null) Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { editUrl = true }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -121,8 +121,8 @@ fun BrowserScreen(nav: NavHostController) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tab == null) {
                 Column(Modifier.align(Alignment.Center)) {
-                    EmptyState(Icons.Rounded.Public, "Geen open tabs", "Open een app vanaf Home of Apps, of voer een URL in.", "Nieuwe tab") { newTabDialog = true }
-                    TextButton({ nav.navigate(Routes.HOME) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Naar Home") }
+                    EmptyState(Icons.Rounded.Public, "No open tabs", "Open an app from Home or Apps, or enter a URL.", "New tab") { newTabDialog = true }
+                    TextButton({ nav.navigate(Routes.HOME) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Go to Home") }
                 }
             } else {
                 key(tab.id) {
@@ -139,8 +139,8 @@ fun BrowserScreen(nav: NavHostController) {
                     Column(Modifier.align(Alignment.Center).padding(24.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp)).padding(16.dp)) {
                         ErrorBanner(e)
                         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button({ tab.error = null; tab.webView?.reload() }) { Text("Opnieuw") }
-                            OutlinedButton({ openExternal(ctx, tab.url) }) { Text("Externe browser") }
+                            Button({ tab.error = null; tab.webView?.reload() }) { Text("Retry") }
+                            OutlinedButton({ openExternal(ctx, tab.url) }) { Text("External browser") }
                         }
                     }
                 }
@@ -149,28 +149,28 @@ fun BrowserScreen(nav: NavHostController) {
         }
 
         if (!fullscreen) BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.height(56.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-            IconButton({ tab?.webView?.goBack() }, enabled = tab?.canGoBack == true) { Icon(Icons.Rounded.ArrowBack, "Terug") }
-            IconButton({ tab?.webView?.goForward() }, enabled = tab?.canGoForward == true) { Icon(Icons.Rounded.ArrowForward, "Vooruit") }
-            IconButton({ if (tab?.loading == true) tab.webView?.stopLoading() else tab?.webView?.reload() }, enabled = tab != null) { Icon(if (tab?.loading == true) Icons.Rounded.Close else Icons.Rounded.Refresh, if (tab?.loading == true) "Laden stoppen" else "Vernieuwen") }
+            IconButton({ tab?.webView?.goBack() }, enabled = tab?.canGoBack == true) { Icon(Icons.Rounded.ArrowBack, "Back") }
+            IconButton({ tab?.webView?.goForward() }, enabled = tab?.canGoForward == true) { Icon(Icons.Rounded.ArrowForward, "Forward") }
+            IconButton({ if (tab?.loading == true) tab.webView?.stopLoading() else tab?.webView?.reload() }, enabled = tab != null) { Icon(if (tab?.loading == true) Icons.Rounded.Close else Icons.Rounded.Refresh, if (tab?.loading == true) "Stop loading" else "Refresh") }
             IconButton({ nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false }; launchSingleTop = true } }) { Icon(Icons.Rounded.Home, "Home") }
             IconButton({ nav.navigate(Routes.SWITCHER) }) { BadgedBox({ Badge { Text("${tabs.size}") } }) { Icon(Icons.Rounded.Tab, "Tabs") } }
-            IconButton({ fullscreen = true }, enabled = tab != null) { Icon(Icons.Rounded.Fullscreen, "Volledig scherm") }
+            IconButton({ fullscreen = true }, enabled = tab != null) { Icon(Icons.Rounded.Fullscreen, "Fullscreen") }
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Meer") }
+                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Openen in externe browser") }, { menu = false; tab?.let { openExternal(ctx, it.url) } }, leadingIcon = { Icon(Icons.Rounded.OpenInBrowser, null) })
-                    DropdownMenuItem({ Text("Openen in Firefox (extensies)") }, { menu = false; tab?.let { t -> val i = Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).setPackage("org.mozilla.firefox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (runCatching { ctx.startActivity(i) }.isFailure) info = "Firefox is niet geïnstalleerd" } }, leadingIcon = { Icon(Icons.Rounded.Extension, null) })
-                    DropdownMenuItem({ Text("Openen in Custom Tab") }, { menu = false; tab?.let { runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(ctx, Uri.parse(it.url)) } } }, leadingIcon = { Icon(Icons.Rounded.Launch, null) })
-                    DropdownMenuItem({ Text("URL kopiëren") }, { menu = false; tab?.let { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("url", it.url)); info = "URL gekopieerd" } }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
-                    DropdownMenuItem({ Text("Tab sluiten") }, { menu = false; tab?.let { tabsMgr.close(it.id) } }, leadingIcon = { Icon(Icons.Rounded.Close, null) })
+                    DropdownMenuItem({ Text("Open in external browser") }, { menu = false; tab?.let { openExternal(ctx, it.url) } }, leadingIcon = { Icon(Icons.Rounded.OpenInBrowser, null) })
+                    DropdownMenuItem({ Text("Open in Firefox (extensions)") }, { menu = false; tab?.let { t -> val i = Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).setPackage("org.mozilla.firefox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (runCatching { ctx.startActivity(i) }.isFailure) info = "Firefox is not installed" } }, leadingIcon = { Icon(Icons.Rounded.Extension, null) })
+                    DropdownMenuItem({ Text("Open in Custom Tab") }, { menu = false; tab?.let { runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(ctx, Uri.parse(it.url)) } } }, leadingIcon = { Icon(Icons.Rounded.Launch, null) })
+                    DropdownMenuItem({ Text("Copy URL") }, { menu = false; tab?.let { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("url", it.url)); info = "URL copied" } }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
+                    DropdownMenuItem({ Text("Close tab") }, { menu = false; tab?.let { tabsMgr.close(it.id) } }, leadingIcon = { Icon(Icons.Rounded.Close, null) })
                 }
             }
         }
     }
-    if (fullscreen && customView == null) FilledTonalIconButton({ fullscreen = false }, Modifier.padding(12.dp).statusBarsPadding()) { Icon(Icons.Rounded.FullscreenExit, "Volledig scherm verlaten") }
+    if (fullscreen && customView == null) FilledTonalIconButton({ fullscreen = false }, Modifier.padding(12.dp).statusBarsPadding()) { Icon(Icons.Rounded.FullscreenExit, "Exit fullscreen") }
 
-    if (editUrl && tab != null) InputDialog("Adres", "URL", tab.url, "Ga", { tabsMgr.openUrl(it, newTab = false) }, { editUrl = false })
-    if (newTabDialog) InputDialog("Nieuwe tab", "URL", profile?.homeUrl ?: "", "Openen", { tabsMgr.openUrl(it, it, null, true) }, { newTabDialog = false })
+    if (editUrl && tab != null) InputDialog("Address", "URL", tab.url, "Ga", { tabsMgr.openUrl(it, newTab = false) }, { editUrl = false })
+    if (newTabDialog) InputDialog("New tab", "URL", profile?.homeUrl ?: "", "Open", { tabsMgr.openUrl(it, it, null, true) }, { newTabDialog = false })
     info?.let { LaunchedEffect(it) { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show(); info = null } }
 }
 

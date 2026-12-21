@@ -29,10 +29,10 @@ import nl.serverhub.app.ui.*
 fun ServerScreen(nav: NavHostController) {
     val profile by rememberActiveProfile()
     var tab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Monitoring", "Historie", "Opslag", "Versies", "Services", "Docker", "Systeem")
+    val titles = listOf("Monitoring", "History", "Storage", "Versions", "Services", "Docker", "System")
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text("Serverbeheer", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 8.dp))
-        if (profile == null) { EmptyState(Icons.Rounded.Dns, "Geen server", "Voeg eerst een server toe."); return@Column }
+        Text("Server management", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 8.dp))
+        if (profile == null) { EmptyState(Icons.Rounded.Dns, "No server", "Add a server first."); return@Column }
         ScrollableTabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent, edgePadding = 8.dp) { titles.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) } }
         when (tab) { 0 -> MonitoringTab(nav); 1 -> HistoryTab(); 2 -> StorageTab(); 3 -> VersionsTab(); 4 -> ServicesTab(); 5 -> DockerTab(); 6 -> SystemTab() }
     }
@@ -47,19 +47,19 @@ private fun MonitoringTab(nav: NavHostController) {
     val sys = snap.system
     LaunchedEffect(snap.time / 30_000) { procs.reload(true) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!snap.serverReachable) item { ErrorBanner(snap.error ?: "Server niet bereikbaar") }
+        if (!snap.serverReachable) item { ErrorBanner(snap.error ?: "Server unreachable") }
         item { WidgetCard(WidgetType.CPU, data, nav, {}) }
         item { WidgetCard(WidgetType.RAM, data, nav, {}) }
         item { WidgetCard(WidgetType.STORAGE, data, nav, {}) }
         item { WidgetCard(WidgetType.NETWORK, data, nav, {}) }
         if (sys != null) item {
-            HubCard { Text("Systeeminformatie", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp))
-                KeyValueRow("Hostnaam", sys.hostname); KeyValueRow("Besturingssysteem", sys.os); KeyValueRow("Kernel", sys.kernel); KeyValueRow("CPU-kernen", "${sys.cpuCount}")
-                KeyValueRow("Uptime", Fmt.uptime(sys.uptimeS)); KeyValueRow("Temperatuur", sys.temperatureC?.let { "${"%.0f".format(it)} °C" } ?: "niet beschikbaar")
-                KeyValueRow("Actieve services", "${sys.servicesRunning}"); KeyValueRow("Swap", if (sys.swap.total > 0) "${Fmt.bytes(sys.swap.used)} / ${Fmt.bytes(sys.swap.total)}" else "geen") }
+            HubCard { Text("System information", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp))
+                KeyValueRow("Hostname", sys.hostname); KeyValueRow("Operating system", sys.os); KeyValueRow("Kernel", sys.kernel); KeyValueRow("CPU cores", "${sys.cpuCount}")
+                KeyValueRow("Uptime", Fmt.uptime(sys.uptimeS)); KeyValueRow("Temperature", sys.temperatureC?.let { "${"%.0f".format(it)} °C" } ?: "unavailable")
+                KeyValueRow("Active services", "${sys.servicesRunning}"); KeyValueRow("Swap", if (sys.swap.total > 0) "${Fmt.bytes(sys.swap.used)} / ${Fmt.bytes(sys.swap.total)}" else "none") }
         }
         item {
-            HubCard { Text("Top processen", style = MaterialTheme.typography.titleMedium)
+            HubCard { Text("Top processes", style = MaterialTheme.typography.titleMedium)
                 when (val s = procs.state) {
                     is Load.Loading -> LoadingBox(); is Load.Err -> ErrorBanner(s.message)
                     is Load.Ok -> s.value.forEach { p -> Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
@@ -82,8 +82,8 @@ private fun ServicesTab() {
             is Load.Loading -> LoadingBox()
             is Load.Err -> Column(Modifier.padding(16.dp)) { ErrorBanner(s.message, onRetry = { loader.reload() }) }
             is Load.Ok -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("Alleen services uit de allowlist in /etc/serverhub/config.toml zijn beheerbaar.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (s.value.isEmpty()) item { EmptyState(Icons.Rounded.Settings, "Geen services geconfigureerd", "Voeg services toe onder [services] allow = [...] in config.toml.") }
+                item { Text("Only services from the allowlist in /etc/serverhub/config.toml can be managed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (s.value.isEmpty()) item { EmptyState(Icons.Rounded.Settings, "No services configured", "Add services under [services] allow = [...] in config.toml.") }
                 items(s.value, key = { it.name }) { sv ->
                     HubCard(contentPadding = PaddingValues(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -91,8 +91,8 @@ private fun ServicesTab() {
                             Column(Modifier.weight(1f)) { Text(sv.name, style = MaterialTheme.typography.titleMedium); Text("${sv.active}/${sv.sub} · ${sv.enabled}${if (sv.description.isNotBlank()) " · " + sv.description else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2) }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton({ confirm = sv to "start" }) { Text("Start") }; TextButton({ confirm = sv to "stop" }) { Text("Stop") }; TextButton({ confirm = sv to "restart" }) { Text("Herstart") }
-                            TextButton({ scope.launch { logs = try { sv.name to hub.clients.hub(profile!!)!!.serviceLogs(sv.name).lines } catch (e: Exception) { sv.name to listOf("Fout: ${e.message}") } } }) { Text("Logs") }
+                            TextButton({ confirm = sv to "start" }) { Text("Start") }; TextButton({ confirm = sv to "stop" }) { Text("Stop") }; TextButton({ confirm = sv to "restart" }) { Text("Restart") }
+                            TextButton({ scope.launch { logs = try { sv.name to hub.clients.hub(profile!!)!!.serviceLogs(sv.name).lines } catch (e: Exception) { sv.name to listOf("Error: ${e.message}") } } }) { Text("Logs") }
                         }
                     }
                 }
@@ -100,8 +100,8 @@ private fun ServicesTab() {
         }
     }
     confirm?.let { (sv, action) ->
-        ConfirmDialog("${action.replaceFirstChar { it.uppercase() }} ${sv.name}?", "Deze actie wordt op de server uitgevoerd en in het auditlog vastgelegd.", "Uitvoeren", action == "stop", {
-            scope.launch { msg = try { hub.clients.hub(profile!!)!!.serviceAction(sv.name, action).message.ifBlank { "Uitgevoerd" } } catch (e: Exception) { "Mislukt: ${e.message}" }; loader.reload(true) }
+        ConfirmDialog("${action.replaceFirstChar { it.uppercase() }} ${sv.name}?", "This action is executed on the server and recorded in the audit log.", "Execute", action == "stop", {
+            scope.launch { msg = try { hub.clients.hub(profile!!)!!.serviceAction(sv.name, action).message.ifBlank { "Executed" } } catch (e: Exception) { "Failed: ${e.message}" }; loader.reload(true) }
         }, { confirm = null })
     }
     logs?.let { (n, lines) -> LogDialog("Logs: $n", lines) { logs = null } }
@@ -111,8 +111,8 @@ private fun ServicesTab() {
 fun LogDialog(title: String, lines: List<String>, onClose: () -> Unit) {
     AlertDialog(onDismissRequest = onClose, title = { Text(title) }, text = {
         SelectionContainer { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState(), reverseScrolling = true).horizontalScroll(rememberScrollState())) {
-            if (lines.isEmpty()) Text("(geen logregels)") else lines.forEach { Text(it, style = MonoStyle, softWrap = false) } } }
-    }, confirmButton = { TextButton(onClose) { Text("Sluiten") } })
+            if (lines.isEmpty()) Text("(no log lines)") else lines.forEach { Text(it, style = MonoStyle, softWrap = false) } } }
+    }, confirmButton = { TextButton(onClose) { Text("Close") } })
 }
 
 @Composable
@@ -132,18 +132,18 @@ private fun DockerTab() {
         when (sub) {
             0 -> when (val s = loader.state) {
                 is Load.Loading -> LoadingBox(); is Load.Err -> Column(Modifier.padding(16.dp)) { ErrorBanner(s.message, onRetry = { loader.reload() }) }
-                is Load.Ok -> if (!s.value.available) Column(Modifier.padding(16.dp)) { InfoBanner("Docker niet beschikbaar: ${s.value.error.ifBlank { "niet geïnstalleerd of geen toegang" }}") }
+                is Load.Ok -> if (!s.value.available) Column(Modifier.padding(16.dp)) { InfoBanner("Docker not available: ${s.value.error.ifBlank { "niet geïnstalleerd of geen toegang" }}") }
                 else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (s.value.containers.isEmpty()) item { EmptyState(Icons.Rounded.ViewInAr, "Geen containers", "Er zijn geen containers op deze host.") }
+                    if (s.value.containers.isEmpty()) item { EmptyState(Icons.Rounded.ViewInAr, "No containers", "There are no containers on this host.") }
                     items(s.value.containers, key = { it.id }) { c ->
                         HubCard(contentPadding = PaddingValues(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 StatusDot(if (c.state == "running") Status.OK else if (c.state == "restarting") Status.WARN else Status.BAD); Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) { Text(c.name, style = MaterialTheme.typography.titleMedium); Text("${c.image} · ${c.status}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis); if (c.ports.isNotBlank()) Text(c.ports, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
-                            Row { TextButton({ confirm = c to "start" }, enabled = c.state != "running") { Text("Start") }; TextButton({ confirm = c to "stop" }, enabled = c.state == "running") { Text("Stop") }; TextButton({ confirm = c to "restart" }) { Text("Herstart") } }
-                            Row { TextButton({ scope.launch { logs = c.name to (try { hub.clients.hub(profile!!)!!.dockerLogs(c.id).lines } catch (e: Exception) { listOf("Fout: ${e.message}") }) } }) { Text("Logs") }
-                                TextButton({ scope.launch { info = c.name to (try { hub.clients.hub(profile!!)!!.dockerInspect(c.id).json } catch (e: Exception) { "Fout: ${e.message}" }) } }) { Text("Info") } }
+                            Row { TextButton({ confirm = c to "start" }, enabled = c.state != "running") { Text("Start") }; TextButton({ confirm = c to "stop" }, enabled = c.state == "running") { Text("Stop") }; TextButton({ confirm = c to "restart" }) { Text("Restart") } }
+                            Row { TextButton({ scope.launch { logs = c.name to (try { hub.clients.hub(profile!!)!!.dockerLogs(c.id).lines } catch (e: Exception) { listOf("Error: ${e.message}") }) } }) { Text("Logs") }
+                                TextButton({ scope.launch { info = c.name to (try { hub.clients.hub(profile!!)!!.dockerInspect(c.id).json } catch (e: Exception) { "Error: ${e.message}" }) } }) { Text("Info") } }
                         }
                     }
                 }
@@ -155,8 +155,8 @@ private fun DockerTab() {
         }
     }
     confirm?.let { (c, action) ->
-        ConfirmDialog("${action.replaceFirstChar { it.uppercase() }} ${c.name}?", "De container wordt op de server aangepast; dit wordt in het auditlog vastgelegd.", "Uitvoeren", action == "stop", {
-            scope.launch { msg = try { hub.clients.hub(profile!!)!!.dockerAction(c.id, action).message.ifBlank { "Uitgevoerd" } } catch (e: Exception) { "Mislukt: ${e.message}" }; loader.reload(true); hub.monitor.refreshNow() }
+        ConfirmDialog("${action.replaceFirstChar { it.uppercase() }} ${c.name}?", "The container is changed on the server; this is recorded in the audit log.", "Execute", action == "stop", {
+            scope.launch { msg = try { hub.clients.hub(profile!!)!!.dockerAction(c.id, action).message.ifBlank { "Executed" } } catch (e: Exception) { "Failed: ${e.message}" }; loader.reload(true); hub.monitor.refreshNow() }
         }, { confirm = null })
     }
     logs?.let { (n, l) -> LogDialog("Logs: $n", l) { logs = null } }
@@ -174,43 +174,43 @@ private fun SystemTab() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         msg?.let { InfoBanner(it) }
         HubCard {
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Updates", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); IconButton({ updates.reload() }) { Icon(Icons.Rounded.Refresh, "Controleren") } }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Updates", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); IconButton({ updates.reload() }) { Icon(Icons.Rounded.Refresh, "Check") } }
             when (val s = updates.state) {
                 is Load.Loading -> LoadingBox(); is Load.Err -> ErrorBanner(s.message)
                 is Load.Ok -> { val u = s.value
-                    Text(if (u.count == 0) "Alles is bijgewerkt" else "${u.count} updates beschikbaar (${u.security} beveiliging)", style = MaterialTheme.typography.titleMedium, color = if (u.security > 0) Palette.warn else MaterialTheme.colorScheme.primary)
-                    if (u.checkedAt > 0) Text("Pakketlijst van ${Fmt.ago((u.checkedAt * 1000).toLong())} (apt-lijst van de server)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (u.count == 0) "Everything is up to date" else "${u.count} updates available (${u.security} security)", style = MaterialTheme.typography.titleMedium, color = if (u.security > 0) Palette.warn else MaterialTheme.colorScheme.primary)
+                    if (u.checkedAt > 0) Text("Package list from ${Fmt.ago((u.checkedAt * 1000).toLong())} (server's apt list)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     u.packages.take(25).forEach { Text("• $it", style = MonoStyle) }
-                    if (u.count > 25) Text("… en ${u.count - 25} meer", style = MaterialTheme.typography.labelSmall)
-                    Text("Installeren doe je bewust op de server (`apt upgrade`); ServerDeck voert geen automatische upgrades uit.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (u.count > 25) Text("… and ${u.count - 25} more", style = MaterialTheme.typography.labelSmall)
+                    Text("You install deliberately on the server (`apt upgrade`); ServerDeck does not run automatic upgrades.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
         HubCard {
-            Text("Alles bijwerken", style = MaterialTheme.typography.titleMedium)
-            Text("Voert `apt update` en `apt upgrade` uit op de server (kan enkele minuten duren). Bevestiging vereist; staat in het auditlog.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Update everything", style = MaterialTheme.typography.titleMedium)
+            Text("Runs `apt update` and `apt upgrade` on the server (may take a few minutes). Confirmation required; recorded in the audit log.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            Button({ confirm = "upgrade"; typed = "" }, enabled = !upgrading) { if (upgrading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading) "Bezig met updaten…" else "Server updaten") }
+            Button({ confirm = "upgrade"; typed = "" }, enabled = !upgrading) { if (upgrading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading) "Updating…" else "Update server") }
         }
         HubCard(accentBorder = false) {
-            Text("Server-acties", style = MaterialTheme.typography.titleMedium)
-            Text("Vereisen bevestiging. Worden in het auditlog vastgelegd. Na afsluiten kan de server alleen fysiek/via WoL weer aan.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Server actions", style = MaterialTheme.typography.titleMedium)
+            Text("Require confirmation. Recorded in the audit log. After shutdown the server can only be turned on physically/via WoL.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ confirm = "reboot"; typed = "" }) { Icon(Icons.Rounded.RestartAlt, null); Spacer(Modifier.width(6.dp)); Text("Herstarten") }
-                OutlinedButton({ confirm = "shutdown"; typed = "" }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Rounded.PowerSettingsNew, null); Spacer(Modifier.width(6.dp)); Text("Afsluiten") }
+                OutlinedButton({ confirm = "reboot"; typed = "" }) { Icon(Icons.Rounded.RestartAlt, null); Spacer(Modifier.width(6.dp)); Text("Restart") }
+                OutlinedButton({ confirm = "shutdown"; typed = "" }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Rounded.PowerSettingsNew, null); Spacer(Modifier.width(6.dp)); Text("Shut down") }
             }
         }
     }
-    if (confirm == "upgrade") ConfirmDialog("Server updaten?", "Alle beschikbare pakketupdates worden geïnstalleerd (apt upgrade). Diensten kunnen kort herstarten. Doorgaan?", "Updaten", false, {
-        scope.launch { upgrading = true; msg = try { "Klaar:\n" + hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Updaten mislukt: ${e.message}" }; upgrading = false; updates.reload(true) }
+    if (confirm == "upgrade") ConfirmDialog("Update server?", "All available package updates will be installed (apt upgrade). Services may restart briefly. Continue?", "Update", false, {
+        scope.launch { upgrading = true; msg = try { "Done:\n" + hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Update failed: ${e.message}" }; upgrading = false; updates.reload(true) }
     }, { confirm = null })
     confirm?.takeIf { it != "upgrade" }?.let { action ->
         val word = if (action == "reboot") "REBOOT" else "SHUTDOWN"
-        AlertDialog(onDismissRequest = { confirm = null }, title = { Text(if (action == "reboot") "Server herstarten?" else "Server afsluiten?") }, text = {
-            Column { Text("Alle diensten op de server worden onderbroken. Typ $word om te bevestigen."); Spacer(Modifier.height(8.dp)); HubTextField(typed, { typed = it }, word) }
+        AlertDialog(onDismissRequest = { confirm = null }, title = { Text(if (action == "reboot") "Restart server?" else "Shut down server?") }, text = {
+            Column { Text("All services on the server will be interrupted. Type $word to confirm."); Spacer(Modifier.height(8.dp)); HubTextField(typed, { typed = it }, word) }
         }, confirmButton = { TextButton({
-            scope.launch { msg = try { hub.clients.hub(profile!!)!!.power(action, word).message.ifBlank { "Opdracht verstuurd" } } catch (e: Exception) { "Mislukt: ${e.message}" } }; confirm = null
-        }, enabled = typed == word) { Text("Uitvoeren", color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton({ confirm = null }) { Text("Annuleren") } })
+            scope.launch { msg = try { hub.clients.hub(profile!!)!!.power(action, word).message.ifBlank { "Command sent" } } catch (e: Exception) { "Failed: ${e.message}" } }; confirm = null
+        }, enabled = typed == word) { Text("Execute", color = MaterialTheme.colorScheme.error) } }, dismissButton = { TextButton({ confirm = null }) { Text("Cancel") } })
     }
 }
 
@@ -221,27 +221,27 @@ private fun StorageTab() {
     var path by remember { mutableStateOf("/") }
     var du by remember { mutableStateOf<Load<List<DirUsage>>?>(null) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Opslag", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)); IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Vernieuwen") } } }
+        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Storage", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)); IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Refresh") } } }
         when (val s = loader.state) {
             is Load.Loading -> item { LoadingBox() }
             is Load.Err -> item { ErrorBanner(s.message, onRetry = { loader.reload() }) }
             is Load.Ok -> {
                 val st = s.value
                 item { val total = st.filesystems.sumOf { it.total }; val used = st.filesystems.sumOf { it.used }
-                    HubCard(accentBorder = true) { Text("Totaal", style = MaterialTheme.typography.titleMedium); Text("${Fmt.bytes(used)} van ${Fmt.bytes(total)} gebruikt", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("Vrij: ${Fmt.bytes(total - used)} · ${st.filesystems.size} bestandssystemen", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                item { SectionHeader("Bestandssystemen & mounts") }
+                    HubCard(accentBorder = true) { Text("Total", style = MaterialTheme.typography.titleMedium); Text("${Fmt.bytes(used)} of ${Fmt.bytes(total)} used", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("Free: ${Fmt.bytes(total - used)} · ${st.filesystems.size} filesystems", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                item { SectionHeader("Filesystems & mounts") }
                 items(st.filesystems, key = { it.device + it.mount }) { f ->
                     HubCard(contentPadding = PaddingValues(12.dp)) {
                         Text(f.mount, style = MaterialTheme.typography.titleMedium)
                         Text("${f.device} · ${f.type}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         LinearProgressIndicator(progress = { (f.percent / 100).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp),
                             color = if (f.percent >= 90) Palette.bad else if (f.percent >= 75) Palette.warn else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-                        Text("${Fmt.bytes(f.used)} / ${Fmt.bytes(f.total)} (${f.percent.toInt()}%) · vrij ${Fmt.bytes(f.total - f.used)}", style = MaterialTheme.typography.bodyMedium)
+                        Text("${Fmt.bytes(f.used)} / ${Fmt.bytes(f.total)} (${f.percent.toInt()}%) · free ${Fmt.bytes(f.total - f.used)}", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 if (st.devices.isNotEmpty()) {
-                    item { SectionHeader("Fysieke schijven & partities") }
+                    item { SectionHeader("Physical disks & partitions") }
                     items(st.devices.size) { i -> val d = st.devices[i]
                         Row(Modifier.fillMaxWidth().padding(start = (d.depth * 16).dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (d.depth == 0) Icons.Rounded.Storage else Icons.Rounded.SubdirectoryArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp))
@@ -250,17 +250,17 @@ private fun StorageTab() {
                         } }
                 }
                 if (st.docker.isNotEmpty()) {
-                    item { SectionHeader("Docker-opslag") }
-                    item { HubCard { st.docker.forEach { KeyValueRow(it.type, "${it.size} (${it.count}) · terug te winnen ${it.reclaimable}") } } }
+                    item { SectionHeader("Docker storage") }
+                    item { HubCard { st.docker.forEach { KeyValueRow(it.type, "${it.size} (${it.count}) · reclaimable ${it.reclaimable}") } } }
                 }
             }
         }
-        item { SectionHeader("Wat neemt ruimte in? (mapgrootte)") }
-        item { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { HubTextField(path, { path = it }, "Map", placeholder = "/var/lib/docker") }; Spacer(Modifier.width(8.dp))
-            Button({ du = Load.Loading; scope.launch { du = try { Load.Ok(hub.clients.backend(profile!!)!!.dirUsage(path.trim())) } catch (e: Exception) { Load.Err(e.message ?: "Mislukt") } } }) { Text("Meten") } } }
-        item { when (val d = du) { null -> Text("Meet een map om de grootste submappen te zien (kan even duren).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item { SectionHeader("What takes up space? (folder size)") }
+        item { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { HubTextField(path, { path = it }, "Folder", placeholder = "/var/lib/docker") }; Spacer(Modifier.width(8.dp))
+            Button({ du = Load.Loading; scope.launch { du = try { Load.Ok(hub.clients.backend(profile!!)!!.dirUsage(path.trim())) } catch (e: Exception) { Load.Err(e.message ?: "Failed") } } }) { Text("Measure") } } }
+        item { when (val d = du) { null -> Text("Measure a folder to see the largest subfolders (may take a while).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             is Load.Loading -> LoadingBox(); is Load.Err -> ErrorBanner(d.message)
-            is Load.Ok -> if (d.value.isEmpty()) Text("Geen submappen of geen leesrechten.") else { val max = d.value.first().size.coerceAtLeast(1)
+            is Load.Ok -> if (d.value.isEmpty()) Text("No subfolders or no read permission.") else { val max = d.value.first().size.coerceAtLeast(1)
                 HubCard { d.value.forEach { e -> Text("${Fmt.bytes(e.size)}  ${e.path}", style = MonoStyle); LinearProgressIndicator(progress = { e.size.toFloat() / max }, Modifier.fillMaxWidth().padding(bottom = 6.dp).height(4.dp)) } } } } }
     }
 }
@@ -273,32 +273,32 @@ private fun VersionsTab() {
     var upd by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    upd?.let { n -> ConfirmDialog("$n bijwerken?", "De nieuwste image wordt opgehaald en de container opnieuw aangemaakt (alleen met Docker Compose automatisch). Data in volumes blijft behouden.", "Bijwerken", false, { scope.launch { busy = true; note = try { "$n: " + hub.clients.backend(profile!!)!!.updateContainer(n).message } catch (e: Exception) { "Bijwerken mislukt: ${e.message}" }; busy = false; loader.reload(true) } }, { upd = null }) }
+    upd?.let { n -> ConfirmDialog("Update $n?", "The newest image is pulled and the container recreated (automatic only with Docker Compose). Data in volumes is kept.", "Update", false, { scope.launch { busy = true; note = try { "$n: " + hub.clients.backend(profile!!)!!.updateContainer(n).message } catch (e: Exception) { "Update failed: ${e.message}" }; busy = false; loader.reload(true) } }, { upd = null }) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         note?.let { n -> item { InfoBanner(n) } }
-        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Versies & updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)); IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Vernieuwen") } } }
+        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Versions & updates", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f)); IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Refresh") } } }
         when (val s = loader.state) {
             is Load.Loading -> item { LoadingBox() }
             is Load.Err -> item { ErrorBanner(s.message, onRetry = { loader.reload() }) }
             is Load.Ok -> { val v = s.value
-                item { HubCard { KeyValueRow("Besturingssysteem", v.os.ifBlank { "onbekend" }); KeyValueRow("Kernel", v.kernel); KeyValueRow("Docker", v.docker.ifBlank { "niet gevonden" }); if (v.compose.isNotBlank()) KeyValueRow("Docker Compose", v.compose) } }
-                item { SectionHeader("Nieuwe versies beschikbaar (${v.upgrades.size})") }
-                if (v.upgrades.isEmpty()) item { InfoBanner("Alle pakketten zijn bijgewerkt (volgens de laatste apt-lijst op de server).") }
+                item { HubCard { KeyValueRow("Operating system", v.os.ifBlank { "unknown" }); KeyValueRow("Kernel", v.kernel); KeyValueRow("Docker", v.docker.ifBlank { "not found" }); if (v.compose.isNotBlank()) KeyValueRow("Docker Compose", v.compose) } }
+                item { SectionHeader("New versions available (${v.upgrades.size})") }
+                if (v.upgrades.isEmpty()) item { InfoBanner("All packages are up to date (according to the server's latest apt list).") }
                 items(v.upgrades.sortedByDescending { it.security }, key = { it.name }) { u ->
                     HubCard(contentPadding = PaddingValues(12.dp), accentBorder = u.security) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(u.name, style = MaterialTheme.typography.titleMedium); Text("${u.from} → ${u.to}", style = MonoStyle) }
-                            if (u.security) Text("BEVEILIGING", style = MaterialTheme.typography.labelSmall, color = Palette.warn) }
+                            if (u.security) Text("SECURITY", style = MaterialTheme.typography.labelSmall, color = Palette.warn) }
                     } }
-                item { SectionHeader("Containers: gebruikte versie") }
-                if (v.containers.isEmpty()) item { Text("Geen containers.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { SectionHeader("Containers: version in use") }
+                if (v.containers.isEmpty()) item { Text("No containers.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(v.containers, key = { it.name }) { c ->
                     HubCard(contentPadding = PaddingValues(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { StatusDot(if (c.state == "running") Status.OK else Status.BAD); Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) { Text(c.name, style = MaterialTheme.typography.titleMedium); Text("${c.image}:${c.tag}${if (c.imageAge.isNotBlank()) " · image ${c.imageAge}" else ""}", style = MonoStyle)
-                                TextButton({ upd = c.name }, contentPadding = PaddingValues(0.dp)) { Text("Bijwerken (pull + opnieuw starten)") }
-                                if (c.tag == "latest") Text("Tag 'latest': controleer zelf of er een nieuwere image is (docker pull).", style = MaterialTheme.typography.labelSmall, color = Palette.warn) } } } }
-                item { Text("Installeren van updates doe je bewust op de server; ServerDeck voert geen upgrades uit. Nieuwere Docker-images kunnen zonder registry-toegang niet automatisch worden gedetecteerd.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                TextButton({ upd = c.name }, contentPadding = PaddingValues(0.dp)) { Text("Update (pull + recreate)") }
+                                if (c.tag == "latest") Text("Tag 'latest': check yourself whether a newer image exists (docker pull).", style = MaterialTheme.typography.labelSmall, color = Palette.warn) } } } }
+                item { Text("Installing updates is something you do deliberately on the server; ServerDeck does not run upgrades. Newer Docker images cannot be detected automatically without registry access.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -320,28 +320,28 @@ private fun HistoryTab() {
     val sel = pts.getOrNull(selIdx)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1, 6, 24).forEach { h -> PillChip("$h u", rangeH == h) { rangeH = h; pos = 1f } } } }
-        if (samples.isEmpty()) { item { EmptyState(Icons.Rounded.Timeline, "Nog geen geschiedenis", "ServerDeck legt metingen vast zolang de app (of de achtergrondcontrole) draait. Kom straks terug.") }; return@LazyColumn }
+        if (samples.isEmpty()) { item { EmptyState(Icons.Rounded.Timeline, "No history yet", "ServerDeck records measurements while the app (or background check) is running. Come back later.") }; return@LazyColumn }
         item {
             val up = HistoryMath.uptimePercent(samples)
             HubCard(accentBorder = true) {
-                Text("Beschikbaarheid", style = MaterialTheme.typography.titleMedium)
-                Text(up?.let { "%.1f%% online".format(it) } ?: "onbekend", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                Text("Availability", style = MaterialTheme.typography.titleMedium)
+                Text(up?.let { "%.1f%% online".format(it) } ?: "unknown", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(8.dp)); UpDownBar(samples, now - rangeH * 3600_000L, now)
-                Row(Modifier.fillMaxWidth()) { Text("${rangeH} u geleden", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f)); Text("nu", style = MaterialTheme.typography.labelSmall) }
+                Row(Modifier.fillMaxWidth()) { Text("${rangeH} h ago", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f)); Text("nu", style = MaterialTheme.typography.labelSmall) }
                 HistoryMath.segments(samples).filter { !it.up }.takeLast(3).forEach { Text("⛔ offline ${Fmt.time(it.from)} – ${Fmt.time(it.to)}", style = MaterialTheme.typography.labelSmall, color = Palette.bad) }
             }
         }
         item { HubCard { Text("CPU", style = MaterialTheme.typography.titleMedium); ScrubChart(pts.map { if (it.up) it.cpu else 0.0 }, 100.0, selIdx) } }
         item { HubCard { Text("RAM", style = MaterialTheme.typography.titleMedium); ScrubChart(pts.map { if (it.up) it.ram else 0.0 }, 100.0, selIdx) } }
-        item { HubCard { Text("Netwerk", style = MaterialTheme.typography.titleMedium); ScrubChart(pts.map { it.rx + it.tx }, null, selIdx) } }
+        item { HubCard { Text("Network", style = MaterialTheme.typography.titleMedium); ScrubChart(pts.map { it.rx + it.tx }, null, selIdx) } }
         item {
             HubCard(accentBorder = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ playing = !playing }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pauzeer" else "Afspelen") }
+                    IconButton({ playing = !playing }) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "Pause" else "Play") }
                     Slider(pos, { pos = it; playing = false }, Modifier.weight(1f))
                 }
                 if (sel != null) { Text(Fmt.time(sel.t), style = MaterialTheme.typography.titleMedium)
-                    if (!sel.up) Text("Server was offline", color = Palette.bad) else { KeyValueRow("CPU", "%.0f%%".format(sel.cpu)); KeyValueRow("RAM", "%.0f%%".format(sel.ram)); KeyValueRow("Schijf", "%.0f%%".format(sel.disk)); KeyValueRow("Netwerk", "↓ ${Fmt.rate(sel.rx)}  ↑ ${Fmt.rate(sel.tx)}") } }
+                    if (!sel.up) Text("Server was offline", color = Palette.bad) else { KeyValueRow("CPU", "%.0f%%".format(sel.cpu)); KeyValueRow("RAM", "%.0f%%".format(sel.ram)); KeyValueRow("Disk", "%.0f%%".format(sel.disk)); KeyValueRow("Network", "↓ ${Fmt.rate(sel.rx)}  ↑ ${Fmt.rate(sel.tx)}") } }
             }
         }
     }

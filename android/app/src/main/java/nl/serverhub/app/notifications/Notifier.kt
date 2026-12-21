@@ -24,10 +24,10 @@ class Notifier(private val ctx: Context, private val store: HubStore) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         listOf(
-            Triple("server", "Serverstatus", NotificationManager.IMPORTANCE_HIGH),
-            Triple("resources", "Resources (CPU/RAM/opslag)", NotificationManager.IMPORTANCE_DEFAULT),
+            Triple("server", "Server status", NotificationManager.IMPORTANCE_HIGH),
+            Triple("resources", "Resources (CPU/RAM/storage)", NotificationManager.IMPORTANCE_DEFAULT),
             Triple("apps", "Apps & services", NotificationManager.IMPORTANCE_DEFAULT),
-            Triple("backup", "Back-ups", NotificationManager.IMPORTANCE_HIGH),
+            Triple("backup", "Backups", NotificationManager.IMPORTANCE_HIGH),
         ).forEach { (id, name, imp) -> nm.createNotificationChannel(NotificationChannel(id, name, imp)) }
     }
 

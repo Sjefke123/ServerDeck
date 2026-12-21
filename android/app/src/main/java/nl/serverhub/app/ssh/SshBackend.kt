@@ -29,12 +29,12 @@ class SshBackend(
 
     private fun sudoHint(r: ExecResult) =
         if (r.err.contains("password is required", true) || r.err.contains("a terminal is required", true) || r.err.contains("incorrect password", true) || r.err.contains("not in the sudoers", true))
-            "sudo geweigerd: gebruiker heeft geen sudo-rechten of het wachtwoord klopt niet." else r.err.trim().take(300)
+            "sudo refused: the user has no sudo rights or the password is wrong." else r.err.trim().take(300)
 
     private suspend fun actionResult(label: String, target: String, r: ExecResult): ActionResult {
         val ok = r.exit == 0
         audit(label, target, ok, if (ok) "" else sudoHint(r))
-        return ActionResult(ok, if (ok) "OK" else sudoHint(r).ifBlank { "Mislukt (exit ${r.exit})" }).also { if (!ok) throw ApiException(r.exit, it.message) }
+        return ActionResult(ok, if (ok) "OK" else sudoHint(r).ifBlank { "Failed (exit ${r.exit})" }).also { if (!ok) throw ApiException(r.exit, it.message) }
     }
 
     // ---------- Docker (met automatische sudo-terugval bij 'permission denied') ----------
@@ -60,12 +60,12 @@ class SshBackend(
     }
 
     override suspend fun serviceAction(name: String, action: String): ActionResult {
-        require(SshParsers.validName(name) && action in setOf("start", "stop", "restart")) { "Ongeldige service of actie" }
+        require(SshParsers.validName(name) && action in setOf("start", "stop", "restart")) { "Invalid service or action" }
         return actionResult("service $action", name, sudo("systemctl $action ${shq(name)}"))
     }
 
     override suspend fun serviceLogs(name: String, lines: Int): LogsResult {
-        require(SshParsers.validName(name)) { "Ongeldige servicenaam" }
+        require(SshParsers.validName(name)) { "Invalid service name" }
         var r = exec.run("journalctl -u ${shq(name)} -n ${lines.coerceIn(1, 1000)} --no-pager 2>&1")
         if (r.out.contains("No journal files were opened") || r.out.contains("not seeing messages", true) || r.out.contains("permission", true)) r = sudo("journalctl -u ${shq(name)} -n ${lines.coerceIn(1, 1000)} --no-pager 2>&1")
         return LogsResult(r.out.lines().takeLast(lines))
@@ -74,13 +74,13 @@ class SshBackend(
     override suspend fun docker(): DockerOverview {
         val r = docker("ps -a --format '{{json .}}'")
         return if (r.exit == 0) DockerOverview(true, "", SshParsers.dockerPs(r.out))
-        else DockerOverview(false, when { r.out.contains("not found", true) || r.out.contains("command not found") -> "Docker is niet geïnstalleerd"; r.out.contains("permission denied", true) -> "Geen toegang tot Docker (gebruiker niet in groep 'docker' en sudo faalt)"; else -> r.out.trim().take(200) })
+        else DockerOverview(false, when { r.out.contains("not found", true) || r.out.contains("command not found") -> "Docker is not installed"; r.out.contains("permission denied", true) -> "No access to Docker (user not in the 'docker' group and sudo fails)"; else -> r.out.trim().take(200) })
     }
 
     private fun validId(id: String) = Regex("^[A-Za-z0-9][A-Za-z0-9_.-]*$").matches(id)
 
     override suspend fun dockerAction(id: String, action: String): ActionResult {
-        require(validId(id) && action in setOf("start", "stop", "restart")) { "Ongeldige container of actie" }
+        require(validId(id) && action in setOf("start", "stop", "restart")) { "Invalid container or action" }
         return actionResult("docker $action", id, docker("$action $id"))
     }
     override suspend fun dockerLogs(id: String, lines: Int): LogsResult { require(validId(id)); return LogsResult(docker("logs --tail ${lines.coerceIn(1, 1000)} $id").out.lines()) }
@@ -89,14 +89,14 @@ class SshBackend(
     override suspend fun dockerVolumes() = SshParsers.dockerVolumes(docker("volume ls --format '{{json .}}'").out)
 
     override suspend fun power(action: String, confirm: String): ActionResult {
-        require((action == "reboot" && confirm == "REBOOT") || (action == "shutdown" && confirm == "SHUTDOWN")) { "Bevestiging onjuist" }
+        require((action == "reboot" && confirm == "REBOOT") || (action == "shutdown" && confirm == "SHUTDOWN")) { "Incorrect confirmation" }
         val r = sudo(if (action == "reboot") "systemctl reboot" else "systemctl poweroff")
         // De SSH-verbinding valt weg tijdens reboot; exit 255 is dan normaal.
         val ok = r.exit == 0 || r.exit == -1 || r.exit == 255
         audit(action, "server", ok, if (ok) "" else sudoHint(r))
         if (!ok) throw ApiException(r.exit, sudoHint(r))
         exec.close()
-        return ActionResult(true, "Opdracht verstuurd; de server wordt nu ${if (action == "reboot") "herstart" else "afgesloten"}.")
+        return ActionResult(true, "Command sent; the server is now ${if (action == "reboot") "restarting" else "shutting down"}.")
     }
 
     override suspend fun updates(): UpdatesInfo {
@@ -123,7 +123,7 @@ class SshBackend(
         val listening: List<Pair<Int, String>> = if (ss.exit == 0 && ss.out.isNotBlank()) SshParsers.listening(ss.out)
             else SshParsers.procListening(exec.run("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").out).map { it to "" }
         listening.filter { it.first !in dockerPorts && it.first != 22 && it.first > 0 }.forEach { (p, proc) ->
-            out += DiscoveredApp("Poort $p${if (proc.isNotBlank()) " ($proc)" else ""}", "http://$host:$p", p, "poort", proc, "", "", "Luistert op de server; wordt getest of het een website is.")
+            out += DiscoveredApp("Port $p${if (proc.isNotBlank()) " ($proc)" else ""}", "http://$host:$p", p, "port", proc, "", "", "Listening on the server; being tested to see if it is a website.")
         }
         return DiscoverResult(out.distinctBy { it.url }, host)
     }
@@ -133,12 +133,12 @@ class SshBackend(
     private fun knownApp(s: String): K4? {
         val l = s.lowercase()
         return when {
-            "immich" in l && "server" in l || l.contains("immich-server") -> K4("Immich", "", "PHOTOS", "Foto's en video's")
-            "n8n" in l -> K4("n8n", "", "AUTOMATION", "Workflow-automatisering")
-            "portainer" in l -> K4("Portainer", "", "SERVER", "Docker-beheer")
-            "ampinstmgr" in l || "cubecoders" in l -> K4("AMP", "", "GAMING", "Game-serverbeheer")
+            "immich" in l && "server" in l || l.contains("immich-server") -> K4("Immich", "", "PHOTOS", "Photos and videos")
+            "n8n" in l -> K4("n8n", "", "AUTOMATION", "Workflow automation")
+            "portainer" in l -> K4("Portainer", "", "SERVER", "Docker management")
+            "ampinstmgr" in l || "cubecoders" in l -> K4("AMP", "", "GAMING", "Game server management")
             "grafana" in l -> K4("Grafana", "", "MONITORING", "Dashboards")
-            "nextcloud" in l -> K4("Nextcloud", "", "FILES", "Bestanden")
+            "nextcloud" in l -> K4("Nextcloud", "", "FILES", "Files")
             "jellyfin" in l -> K4("Jellyfin", "", "OTHER", "Media")
             "opencode" in l -> K4("OpenCode", "", "DEVELOPMENT", "")
             else -> null
@@ -153,7 +153,7 @@ class SshBackend(
     }
 
     override suspend fun dirUsage(path: String): List<DirUsage> {
-        if (!path.startsWith("/")) throw ApiException(400, "Geef een absoluut pad op, bv. /var of /home")
+        if (!path.startsWith("/")) throw ApiException(400, "Enter an absolute path, e.g. /var or /home")
         val r = exec.run("du -x -B1 --max-depth=1 -- ${shq(path)} 2>/dev/null | sort -rn | head -n 40", timeoutMs = 90_000)
         return SshParsers.du(r.out, path).take(25)
     }
@@ -173,11 +173,11 @@ class SshBackend(
         val ok = r.exit == 0
         audit("server-upgrade", "apt", ok, if (ok) "" else sudoHint(r))
         if (!ok) throw ApiException(r.exit, sudoHint(r).ifBlank { r.out.takeLast(300) })
-        return ActionResult(true, r.out.lines().takeLast(12).joinToString("\n").ifBlank { "Klaar." })
+        return ActionResult(true, r.out.lines().takeLast(12).joinToString("\n").ifBlank { "Done." })
     }
 
     override suspend fun updateContainer(name: String): ActionResult {
-        require(validId(name)) { "Ongeldige containernaam" }
+        require(validId(name)) { "Invalid container name" }
         val labels = docker("inspect --format '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{.Config.Image}}' $name")
         if (labels.exit != 0) throw ApiException(404, labels.out.trim().take(200))
         val (dir, files, service, image) = labels.out.trim().split('|').let { listOf(it.getOrElse(0) { "" }, it.getOrElse(1) { "" }, it.getOrElse(2) { "" }, it.getOrElse(3) { "" }) }
@@ -186,9 +186,9 @@ class SshBackend(
             docker("compose --project-directory ${shq(dir)} $f pull ${shq(service)} && docker compose --project-directory ${shq(dir)} $f up -d ${shq(service)}".removePrefix("compose ").let { "compose " + it }, timeoutMs = 20 * 60_000L)
         } else {
             val pulled = docker("pull ${shq(image)}", 20 * 60_000L)
-            if (pulled.exit == 0) ExecResult(0, pulled.out + "\nImage opgehaald. Deze container is niet via Docker Compose beheerd: maak hem zelf opnieuw aan om de nieuwe versie te gebruiken.", "") else pulled
+            if (pulled.exit == 0) ExecResult(0, pulled.out + "\nImage pulled. This container is not managed by Docker Compose: recreate it yourself to use the new version.", "") else pulled
         }
-        audit("container bijwerken", name, out.exit == 0, if (out.exit == 0) "" else out.out.takeLast(150))
+        audit("update container", name, out.exit == 0, if (out.exit == 0) "" else out.out.takeLast(150))
         if (out.exit != 0) throw ApiException(out.exit, out.out.takeLast(300))
         return ActionResult(true, out.out.lines().takeLast(6).joinToString("\n"))
     }
@@ -204,27 +204,27 @@ class SshBackend(
         val st = exec.run("cat $statusFile 2>/dev/null").out.trim().split(' ')
         val ts = st.getOrNull(1)?.toDoubleOrNull() ?: 0.0
         val status = when (st.firstOrNull()) {
-            "running" -> BackupStatus("running", ts, 0.0, "Back-up bezig", true)
+            "running" -> BackupStatus("running", ts, 0.0, "Backup in progress", true)
             "ok" -> BackupStatus("ok", ts, ts, "", true)
-            "failed" -> BackupStatus("failed", ts, items.firstOrNull()?.mtime ?: 0.0, "Het back-upcommando eindigde met een foutcode.", true)
-            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Back-upbestanden gevonden; resultaat niet via ServerDeck gestart.", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
+            "failed" -> BackupStatus("failed", ts, items.firstOrNull()?.mtime ?: 0.0, "The backup command ended with an error code.", true)
+            else -> if (items.isNotEmpty()) BackupStatus("unknown", 0.0, items.first().mtime, "Backup files found; result unknown (not started via ServerDeck).", profile.backupCommand.isNotBlank()) else BackupStatus(if (profile.backupCommand.isBlank()) "unknown" else "never", 0.0, 0.0, "", profile.backupCommand.isNotBlank())
         }
         return BackupOverview(dir, items.map { BackupItem(it.name, it.size, it.mtime) }, status, profile.backupCommand.isNotBlank())
     }
 
     override suspend fun runBackup(): ActionResult {
-        val cmd = profile.backupCommand.trim(); require(cmd.isNotBlank()) { "Geen back-upcommando ingesteld in het serverprofiel" }
+        val cmd = profile.backupCommand.trim(); require(cmd.isNotBlank()) { "No backup command set in the server profile" }
         val wrapped = "echo \"running \$(date +%s)\" > $statusFile; if sh -c ${shq(cmd)}; then echo \"ok \$(date +%s)\" > $statusFile; else echo \"failed \$(date +%s)\" > $statusFile; fi"
         val r = exec.run("nohup sh -c ${shq(wrapped)} >/dev/null 2>&1 &\necho started")
-        audit("back-up gestart", "server", r.exit == 0, cmd.take(80))
-        return ActionResult(r.exit == 0, "Back-up gestart op de server (draait op de achtergrond).")
+        audit("backup started", "server", r.exit == 0, cmd.take(80))
+        return ActionResult(r.exit == 0, "Backup started on the server (running in the background).")
     }
 
     // ---------- Bestanden via SFTP ----------
     private suspend fun home(): String = exec.sftp { it.home }
 
-    private suspend fun rootPath(name: String): String = fileRoots().firstOrNull { it.name == name }?.path ?: throw ApiException(403, "Map '$name' is niet toegestaan")
-    private suspend fun resolve(root: String, rel: String): String = SshParsers.safeJoin(rootPath(root), rel) ?: throw ApiException(403, "Pad buiten de toegestane map")
+    private suspend fun rootPath(name: String): String = fileRoots().firstOrNull { it.name == name }?.path ?: throw ApiException(403, "Folder '$name' is not allowed")
+    private suspend fun resolve(root: String, rel: String): String = SshParsers.safeJoin(rootPath(root), rel) ?: throw ApiException(403, "Path outside the allowed folder")
 
     private var rootsCache: Pair<Long, List<FileRoot>>? = null
 
@@ -234,9 +234,9 @@ class SshBackend(
         val h = home()
         val skip = listOf("/var/lib/docker", "/var/lib/containers", "/snap", "/run", "/sys", "/proc", "/boot/efi")
         val mounts = SshParsers.dfAll(exec.run("df -P -B1 -T 2>/dev/null").out).filter { f -> skip.none { f.mount.startsWith(it) } }
-            .map { f -> FileRoot(f.mount, f.mount, "${f.type} · ${Fmt0.bytes(f.used)} van ${Fmt0.bytes(f.total)} (${f.percent.toInt()}%)", f.percent) }
-        val extra = profile.fileRoots.split(',', '\n').map { it.trim() }.filter { it.startsWith("/") && it != "/" }.distinct().map { FileRoot(it, it, "extra map") }
-        val list = (listOf(FileRoot("Home", h, "thuismap")) + mounts + extra).distinctBy { it.name }
+            .map { f -> FileRoot(f.mount, f.mount, "${f.type} · ${Fmt0.bytes(f.used)} of ${Fmt0.bytes(f.total)} (${f.percent.toInt()}%)", f.percent) }
+        val extra = profile.fileRoots.split(',', '\n').map { it.trim() }.filter { it.startsWith("/") && it != "/" }.distinct().map { FileRoot(it, it, "extra folder") }
+        val list = (listOf(FileRoot("Home", h, "home folder")) + mounts + extra).distinctBy { it.name }
         return list.also { rootsCache = System.currentTimeMillis() to it }
     }
 
@@ -247,7 +247,7 @@ class SshBackend(
                 ch.ls(abs).filterIsInstance<ChannelSftp.LsEntry>().filter { it.filename != "." && it.filename != ".." }.map {
                     FileEntry(it.filename, if (path.isEmpty()) it.filename else "$path/${it.filename}", it.attrs.isDir, it.attrs.size, it.attrs.mTime.toDouble())
                 }
-            } catch (e: SftpException) { throw ApiException(404, "Map niet leesbaar: ${e.message}") }
+            } catch (e: SftpException) { throw ApiException(404, "Folder not readable: ${e.message}") }
         }
         return FileListing(root, path, entries)
     }
@@ -261,18 +261,18 @@ class SshBackend(
         }.toList()
     }
 
-    override suspend fun mkdir(root: String, path: String): ActionResult = actionResult("map maken", "$root/$path", exec.run("mkdir -p -- ${shq(resolve(root, path))}"))
+    override suspend fun mkdir(root: String, path: String): ActionResult = actionResult("create folder", "$root/$path", exec.run("mkdir -p -- ${shq(resolve(root, path))}"))
     override suspend fun delete(root: String, path: String): ActionResult {
-        if (path.isBlank()) throw ApiException(403, "De hoofdmap zelf kan niet worden verwijderd")
-        return actionResult("verwijderd", "$root/$path", exec.run("rm -rf -- ${shq(resolve(root, path))}"))
+        if (path.isBlank()) throw ApiException(403, "The root folder itself cannot be deleted")
+        return actionResult("deleted", "$root/$path", exec.run("rm -rf -- ${shq(resolve(root, path))}"))
     }
     override suspend fun rename(root: String, path: String, newName: String): ActionResult {
-        if (newName.contains('/') || newName.isBlank() || newName == "." || newName == "..") throw ApiException(400, "Ongeldige naam")
+        if (newName.contains('/') || newName.isBlank() || newName == "." || newName == "..") throw ApiException(400, "Invalid name")
         val src = resolve(root, path)
-        return actionResult("hernoemd", "$root/$path", exec.run("mv -n -- ${shq(src)} ${shq(src.substringBeforeLast('/') + "/" + newName)}"))
+        return actionResult("renamed", "$root/$path", exec.run("mv -n -- ${shq(src)} ${shq(src.substringBeforeLast('/') + "/" + newName)}"))
     }
-    override suspend fun copy(root: String, path: String, destDir: String) = actionResult("gekopieerd", "$root/$path", exec.run("cp -a -n -- ${shq(resolve(root, path))} ${shq(resolve(root, destDir))}/"))
-    override suspend fun move(root: String, path: String, destDir: String) = actionResult("verplaatst", "$root/$path", exec.run("mv -n -- ${shq(resolve(root, path))} ${shq(resolve(root, destDir))}/"))
+    override suspend fun copy(root: String, path: String, destDir: String) = actionResult("copied", "$root/$path", exec.run("cp -a -n -- ${shq(resolve(root, path))} ${shq(resolve(root, destDir))}/"))
+    override suspend fun move(root: String, path: String, destDir: String) = actionResult("moved", "$root/$path", exec.run("mv -n -- ${shq(resolve(root, path))} ${shq(resolve(root, destDir))}/"))
 
     override suspend fun download(root: String, path: String, out: File): Long {
         val abs = resolve(root, path)
@@ -281,7 +281,7 @@ class SshBackend(
     }
 
     override suspend fun upload(root: String, dir: String, fileName: String, file: File): ActionResult {
-        if (fileName.contains('/')) throw ApiException(400, "Ongeldige bestandsnaam")
+        if (fileName.contains('/')) throw ApiException(400, "Invalid file name")
         val abs = resolve(root, dir) + "/" + fileName
         exec.sftp { ch -> file.inputStream().use { ch.put(it, abs) } }
         audit("upload", "$root/$dir/$fileName", true)

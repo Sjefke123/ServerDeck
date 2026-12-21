@@ -17,15 +17,15 @@ open class IntegrationHttp(protected val http: OkHttpClient) {
             http.newCall(req).execute().use { r ->
                 val body = r.body?.string().orEmpty()
                 if (!r.isSuccessful) throw ApiException(r.code, when (r.code) {
-                    401, 403 -> "Authenticatie geweigerd (${r.code}). Controleer gebruikersnaam/wachtwoord of API-sleutel."
-                    404 -> "Endpoint niet gevonden (404). Controleer URL en versie."
+                    401, 403 -> "Authentication refused (${r.code}). Check the username/password or API key."
+                    404 -> "Endpoint not found (404). Check the URL and version."
                     else -> "HTTP ${r.code}"
                 })
                 if (body.isBlank()) JsonNull else HubJson.parseToJsonElement(body)
             }
         } catch (e: ApiException) { throw e }
-        catch (e: IOException) { throw ApiException(-1, "Niet bereikbaar: ${e.message}") }
-        catch (e: SerializationExceptionAlias) { throw ApiException(-2, "Onverwacht antwoord van de server") }
+        catch (e: IOException) { throw ApiException(-1, "Unreachable: ${e.message}") }
+        catch (e: SerializationExceptionAlias) { throw ApiException(-2, "Unexpected response from the server") }
     }
 
     protected fun jsonBody(o: JsonObject) = o.toString().toRequestBody("application/json".toMediaType())
