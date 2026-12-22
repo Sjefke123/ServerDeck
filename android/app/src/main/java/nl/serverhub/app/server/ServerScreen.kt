@@ -28,13 +28,14 @@ import nl.serverhub.app.ui.*
 @Composable
 fun ServerScreen(nav: NavHostController) {
     val profile by rememberActiveProfile()
-    var tab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Monitoring", "History", "Storage", "Versions", "Services", "Docker", "System")
+    val hub0 = rememberHub()
+    var tab by remember { mutableIntStateOf(hub0.pendingServerTab.also { hub0.pendingServerTab = 0 }) }
+    val titles = listOf("Monitoring", "Updates", "History", "Storage", "Versions", "Services", "Docker")
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text("Server management", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 8.dp))
         if (profile == null) { EmptyState(Icons.Rounded.Dns, "No server", "Add a server first."); return@Column }
         ScrollableTabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent, edgePadding = 8.dp) { titles.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) } }
-        when (tab) { 0 -> MonitoringTab(nav); 1 -> HistoryTab(); 2 -> StorageTab(); 3 -> VersionsTab(); 4 -> ServicesTab(); 5 -> DockerTab(); 6 -> SystemTab() }
+        when (tab) { 0 -> MonitoringTab(nav); 1 -> SystemTab(); 2 -> HistoryTab(); 3 -> StorageTab(); 4 -> VersionsTab(); 5 -> ServicesTab(); 6 -> DockerTab() }
     }
 }
 
@@ -176,18 +177,6 @@ private fun SystemTab() {
     var confirm by remember { mutableStateOf<String?>(null) }
     var typed by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
-    var upgrading by remember { mutableStateOf(false) }
-    var up by remember { mutableStateOf(UpgradeStatus()) }
-    LaunchedEffect(profile?.id, upgrading) {
-        // status ophalen en, zolang er een update draait, elke 2 s verversen (ook na terugkeer in de app)
-        while (true) {
-            val st = runCatching { hub.clients.backend(profile!!)!!.upgradeStatus() }.getOrNull() ?: break
-            if (up.state == "running" && st.state != "running") updates.reload(true)
-            up = st
-            if (st.state != "running") break
-            kotlinx.coroutines.delay(2000)
-        }
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         msg?.let { InfoBanner(it) }
         HubCard {
@@ -202,22 +191,7 @@ private fun SystemTab() {
                     Text("You install deliberately on the server (`apt upgrade`); ServerDeck does not run automatic upgrades.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
-        HubCard {
-            Text("Update everything", style = MaterialTheme.typography.titleMedium)
-            Text("Runs `apt update` and `apt upgrade` on the server (may take a few minutes). Confirmation required; recorded in the audit log.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            Button({ confirm = "upgrade"; typed = "" }, enabled = !upgrading && up.state != "running") { if (upgrading || up.state == "running") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading || up.state == "running") "Updating…" else "Update server") }
-        }
-        if (up.state != "none") HubCard(accentBorder = up.state == "running") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(when (up.state) { "ok" -> Status.OK; "failed" -> Status.BAD; else -> Status.WARN }); Spacer(Modifier.width(8.dp))
-                Text(when (up.state) { "running" -> "Update in progress…"; "ok" -> "Update finished"; else -> "Update failed (exit code ${up.code})" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            }
-            if (up.state == "running") LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-            if (up.state == "ok" && up.rebootRequired) InfoBanner("A reboot is recommended to finish the update (kernel or core libraries changed).")
-            if (up.state == "failed") Text("Common causes: another package manager is running, a held package, or no space left. See the log below.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SelectionContainer { Column(Modifier.padding(top = 6.dp)) { up.log.takeLast(14).forEach { Text(it, style = MonoStyle, maxLines = 2, overflow = TextOverflow.Ellipsis) } } }
-        }
+        ServerUpdateCard { updates.reload(true) }
         HubCard(accentBorder = false) {
             Text("Server actions", style = MaterialTheme.typography.titleMedium)
             Text("Require confirmation. Recorded in the audit log. After shutdown the server can only be turned on physically/via WoL.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -228,10 +202,7 @@ private fun SystemTab() {
             }
         }
     }
-    if (confirm == "upgrade") ConfirmDialog("Update server?", "All available package updates will be installed (apt update + upgrade). It runs on the server itself, so it keeps going if the app closes. Services may restart briefly. Continue?", "Update", false, {
-        scope.launch { upgrading = true; msg = try { hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Could not start the update: ${e.message}" }; upgrading = false }
-    }, { confirm = null })
-    confirm?.takeIf { it != "upgrade" }?.let { action ->
+    confirm?.let { action ->
         val word = if (action == "reboot") "REBOOT" else "SHUTDOWN"
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text(if (action == "reboot") "Restart server?" else "Shut down server?") }, text = {
             Column { Text("All services on the server will be interrupted. Type $word to confirm."); Spacer(Modifier.height(8.dp)); HubTextField(typed, { typed = it }, word) }
@@ -309,6 +280,7 @@ private fun VersionsTab() {
             is Load.Loading -> item { LoadingBox() }
             is Load.Err -> item { ErrorBanner(s.message, onRetry = { loader.reload() }) }
             is Load.Ok -> { val v = s.value
+                if (v.upgrades.isNotEmpty()) item { ServerUpdateCard { loader.reload(true) } }
                 item { HubCard { KeyValueRow("Operating system", v.os.ifBlank { "unknown" }); KeyValueRow("Kernel", v.kernel); KeyValueRow("Docker", v.docker.ifBlank { "not found" }); if (v.compose.isNotBlank()) KeyValueRow("Docker Compose", v.compose) } }
                 item { SectionHeader("New versions available (${v.upgrades.size})") }
                 if (v.upgrades.isEmpty()) item { InfoBanner("All packages are up to date (according to the server's latest apt list).") }
@@ -391,4 +363,46 @@ private fun ScrubChart(values: List<Double>, max: Double?, marker: Int) {
     Box { LineChart(values, max = max)
         if (marker >= 0 && values.size > 1) { val c = MaterialTheme.colorScheme.primary
             androidx.compose.foundation.Canvas(Modifier.matchParentSize()) { val x = size.width * marker / (values.size - 1); drawLine(c, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 3f) } } }
+}
+
+/** Update-knop + live voortgang van een server-update (draait los op de server). Gedeeld door de tabbladen Updates en Versions. */
+@Composable
+fun ServerUpdateCard(onFinished: () -> Unit = {}) {
+    val hub = rememberHub(); val scope = rememberCoroutineScope(); val profile by rememberActiveProfile()
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var upgrading by remember { mutableStateOf(false) }
+    var up by remember { mutableStateOf(UpgradeStatus()) }
+    LaunchedEffect(profile?.id, upgrading) {
+        // status ophalen en, zolang er een update draait, elke 2 s verversen (ook na terugkeer in de app)
+        while (true) {
+            val st = runCatching { hub.clients.backend(profile!!)!!.upgradeStatus() }.getOrNull() ?: break
+            if (up.state == "running" && st.state != "running") onFinished()
+            up = st
+            if (st.state != "running") break
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        msg?.let { InfoBanner(it) }
+        HubCard {
+            Text("Update everything", style = MaterialTheme.typography.titleMedium)
+            Text("Runs `apt update` and `apt upgrade` on the server (may take a few minutes). Confirmation required; recorded in the audit log.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            Button({ confirm = "upgrade" }, enabled = !upgrading && up.state != "running") { if (upgrading || up.state == "running") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading || up.state == "running") "Updating…" else "Update server") }
+        }
+        if (up.state != "none") HubCard(accentBorder = up.state == "running") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(when (up.state) { "ok" -> Status.OK; "failed" -> Status.BAD; else -> Status.WARN }); Spacer(Modifier.width(8.dp))
+                Text(when (up.state) { "running" -> "Update in progress…"; "ok" -> "Update finished"; else -> "Update failed (exit code ${up.code})" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            }
+            if (up.state == "running") LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            if (up.state == "ok" && up.rebootRequired) InfoBanner("A reboot is recommended to finish the update (kernel or core libraries changed).")
+            if (up.state == "failed") Text("Common causes: another package manager is running, a held package, or no space left. See the log below.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SelectionContainer { Column(Modifier.padding(top = 6.dp)) { up.log.takeLast(14).forEach { Text(it, style = MonoStyle, maxLines = 2, overflow = TextOverflow.Ellipsis) } } }
+        }
+    }
+    if (confirm == "upgrade") ConfirmDialog("Update server?", "All available package updates will be installed (apt update + upgrade). It runs on the server itself, so it keeps going if the app closes. Services may restart briefly. Continue?", "Update", false, {
+        scope.launch { upgrading = true; msg = try { hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Could not start the update: ${e.message}" }; upgrading = false }
+    }, { confirm = null })
 }

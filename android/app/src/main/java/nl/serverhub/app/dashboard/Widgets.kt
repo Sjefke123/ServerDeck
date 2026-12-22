@@ -60,7 +60,7 @@ fun WidgetCard(type: WidgetType, d: WidgetData, nav: NavHostController, onOpenAp
                 Title("Network", Icons.Rounded.SwapVert)
                 if (sys == null) NA() else {
                     KeyValueRow("↓ Download", Fmt.rate(sys.net.rxRate)); KeyValueRow("↑ Upload", Fmt.rate(sys.net.txRate))
-                    KeyValueRow("Totaal ↓", Fmt.bytes(sys.net.rxBytes)); KeyValueRow("Totaal ↑", Fmt.bytes(sys.net.txBytes))
+                    KeyValueRow("Total ↓", Fmt.bytes(sys.net.rxBytes)); KeyValueRow("Total ↑", Fmt.bytes(sys.net.txBytes))
                     LineChart(d.history.map { it.net.rxRate + it.net.txRate })
                 }
             }

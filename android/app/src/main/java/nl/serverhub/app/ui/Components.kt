@@ -123,6 +123,7 @@ fun RingGauge(percent: Double, label: String, modifier: Modifier = Modifier, siz
 /** Eenvoudige lijngrafiek met vulling; values in [0, max]. */
 @Composable
 fun LineChart(values: List<Double>, modifier: Modifier = Modifier, max: Double? = null, color: Color = MaterialTheme.colorScheme.primary) {
+    if (values.size < 2) return   // nog geen meetreeks: geen lege ruimte reserveren
     val m = (max ?: (values.maxOrNull() ?: 1.0)).coerceAtLeast(1e-6)
     val grid = MaterialTheme.colorScheme.outlineVariant
     Canvas(modifier.fillMaxWidth().height(70.dp)) {
@@ -199,7 +200,7 @@ object Fmt {
     fun rate(bps: Double) = bytes(bps.toLong()) + "/s"
     fun uptime(s: Long): String {
         val d = s / 86400; val h = (s % 86400) / 3600; val m = (s % 3600) / 60
-        return if (d > 0) "${d}d ${h}u" else if (h > 0) "${h}u ${m}m" else "${m}m"
+        return if (d > 0) "${d}d ${h}h" else if (h > 0) "${h}h ${m}m" else "${m}m"
     }
     fun ago(t: Long, now: Long = System.currentTimeMillis()): String {
         val s = (now - t) / 1000

@@ -75,7 +75,7 @@ fun HomeScreen(nav: NavHostController) {
                         AssistChip({ nav.navigate(r) }, { Text(l) }, leadingIcon = { Icon(ic, null, Modifier.size(18.dp)) }, shape = androidx.compose.foundation.shape.RoundedCornerShape(50))
                     }
                 }
-                snap.updates?.takeIf { it.count > 0 }?.let { u -> Spacer(Modifier.height(8.dp)); AssistChip({ nav.navigate(Routes.SERVER) }, { Text("${u.count} updates on the server${if (u.security > 0) " (${u.security} beveiliging)" else ""}") }, leadingIcon = { Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(18.dp)) }) }
+                snap.updates?.takeIf { it.count > 0 }?.let { u -> Spacer(Modifier.height(8.dp)); AssistChip({ hub.pendingServerTab = 1; nav.navigate(Routes.SERVER) }, { Text("${u.count} updates on the server${if (u.security > 0) " (${u.security} security)" else ""} · tap to update") }, leadingIcon = { Icon(Icons.Rounded.SystemUpdate, null, Modifier.size(18.dp)) }) }
             }
 
             if (edit) item {

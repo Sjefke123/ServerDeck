@@ -22,6 +22,8 @@ class HubApp : Application() {
     lateinit var notifier: Notifier; private set
     /** Nieuwste gevonden app-versie (als nieuwer dan de huidige). */
     var availableUpdate: nl.serverhub.app.update.UpdateInfo? by androidx.compose.runtime.mutableStateOf(null)
+    /** Welk tabblad het Server-scherm moet openen (1 = Updates); wordt na gebruik teruggezet. */
+    var pendingServerTab: Int = 0
     lateinit var ssh: nl.serverhub.app.ssh.SshManager; private set
 
     override fun onCreate() {
