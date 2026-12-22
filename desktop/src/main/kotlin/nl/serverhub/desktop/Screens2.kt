@@ -1,6 +1,8 @@
 package nl.serverhub.desktop
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
 import nl.serverhub.app.model.AppCategory
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -98,6 +100,7 @@ fun AppsScreen(conn: Conn, focusSearch: Int = 0) {
     }) {
         if (scanning) { if (model.progress > 0f) LinearProgressIndicator(progress = { model.progress }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth()) }
         model.msg?.let { InfoBox(it) }
+        if (model.details.isNotEmpty() && !scanning) { val clip = LocalClipboardManager.current; TextButton({ clip.setText(AnnotatedString(model.details)); model.msg = "Scan details copied. Paste them in your message." }) { Text("Copy scan details") } }
         val cats = apps.filter { !it.hidden }.map { it.category }.distinct().sortedBy { it.ordinal }
         if (cats.size > 1 || apps.any { it.favorite }) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(category == null && !favOnly, { category = null; favOnly = false }, label = { Text("All") })

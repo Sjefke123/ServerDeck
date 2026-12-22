@@ -168,7 +168,7 @@ class SshBackend(
                 dockerPorts += p
                 val k = knownApp(c.image + " " + c.name)
                 val scheme = if (p == 443 || p == 8443) "https" else "http"
-                out += DiscoveredApp(k?.first ?: c.name, "$scheme://$host:$p", p, "docker", c.image, k?.second ?: "", k?.fourth ?: "", k?.third ?: "", c.project)
+                out += DiscoveredApp(k?.first?.takeIf { it.isNotBlank() } ?: c.name, "$scheme://$host:$p", p, "docker", c.image, k?.second ?: "", k?.fourth ?: "", k?.third ?: "", c.project)
             }
         }
         val ss = exec.run("ss -tlnpH 2>/dev/null")
@@ -177,7 +177,8 @@ class SshBackend(
         listening.filter { it.first !in dockerPorts && it.first != 22 && it.first > 0 }.forEach { (p, proc) ->
             out += DiscoveredApp("Port $p${if (proc.isNotBlank()) " ($proc)" else ""}", "http://$host:$p", p, "port", proc, "", "", "Listening on the server; being tested to see if it is a website.")
         }
-        return DiscoverResult(out.distinctBy { it.url }, host)
+        val docker = if (d.exit == 0) "Docker: ${out.count { it.source == "docker" }} published container ports" else "Docker could not be read: ${d.out.trim().lines().lastOrNull().orEmpty().take(160)}"
+        return DiscoverResult(out.distinctBy { it.url }, host, "$docker. Other listening ports: ${out.count { it.source == "port" }}.")
     }
 
     private data class K4(val first: String, val second: String, val third: String, val fourth: String)

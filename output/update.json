@@ -1,1 +1,1 @@
-{"versionCode":24,"versionName":"1.11.0","apk":"output/ServerDeck-1.11.0-release.apk","sha256":"3311680fb72c078e7610e083c61d4f9c5ae16d643def2cf6be9d4514b3e48b03","notes":"System screen, Docker networks and stats, backup schedule, new computer app features."}
+{"versionCode":25,"versionName":"1.11.1","apk":"output/ServerDeck-1.11.1-release.apk","sha256":"e02927660828f305a74a86ca2346b481cf0bcfe8923fb9866df1f8b0a3d4cfbb","notes":"Fixed apps showing without a name or not at all."}

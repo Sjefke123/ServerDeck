@@ -40,8 +40,13 @@ object AppCatalog {
         AppCategory.NETWORK -> "network"; AppCategory.PRODUCTIVITY -> "notes"; AppCategory.OTHER -> "apps"
     }
 
+    private fun placeholder(a: AppEntry) = a.group.ifBlank { a.url.substringAfter("://").substringBefore('/').substringAfterLast(':').let { "Port $it" } }
+    /** Leeg, of nog de noodnaam: mag door de volgende scan vervangen worden. */
+    fun needsName(a: AppEntry) = a.name.isBlank() || a.name == placeholder(a)
+
     /** Apps in "Other" opnieuw indelen op basis van naam/image (ook handmatig toegevoegde). */
-    fun recategorize(apps: List<AppEntry>): List<AppEntry> = apps.map { a0 ->
+    fun recategorize(apps: List<AppEntry>): List<AppEntry> = apps.map { original ->
+        val a0 = if (original.name.isBlank()) original.copy(name = placeholder(original)) else original   // nooit een naamloze kaart
         // oude scans zetten de categorienaam ("FILES") als omschrijving: opruimen
         val a = if (AppCategory.values().any { it.name == a0.description || it.label == a0.description }) a0.copy(description = KnownApps.match(a0.name)?.description.orEmpty()) else a0
         if (a.category != AppCategory.OTHER) a else KnownApps.match(a.name + " " + a.description)?.let { m -> a.copy(category = m.category, icon = if (a.icon == "apps") iconFor(m.category) else a.icon) } ?: a
@@ -59,6 +64,8 @@ object AppCatalog {
     /** Voegt alleen nieuwe items toe (op URL) en laat bestaande onaangetast. */
     fun merge(existing: List<AppEntry>, incoming: List<AppEntry>): Pair<List<AppEntry>, Int> {
         var added = 0; val out = existing.toMutableList()
+        // eerder naamloos opgeslagen apps krijgen alsnog de naam van de scan
+        incoming.filter { it.name.isNotBlank() }.forEach { n -> val i = out.indexOfFirst { sameApp(it, n) }; if (i >= 0 && needsName(out[i])) out[i] = out[i].copy(name = n.name) }
         // bestaande apps zonder groep krijgen de groep van de scan (zonder eigen keuzes te overschrijven)
         incoming.filter { it.category != AppCategory.OTHER }.forEach { n -> val i = out.indexOfFirst { sameApp(it, n) }; if (i >= 0 && out[i].category == AppCategory.OTHER) out[i] = out[i].copy(category = n.category, icon = if (out[i].icon == "apps") n.icon else out[i].icon) }
         incoming.filter { it.group.isNotBlank() }.forEach { n -> val i = out.indexOfFirst { sameApp(it, n) }; if (i >= 0 && out[i].group.isBlank()) out[i] = out[i].copy(group = n.group) }

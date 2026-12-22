@@ -21,6 +21,13 @@ class WebProbeTest {
         timed(slowPage.localPort).let { (r, ms) -> assertEquals("http://127.0.0.1:${slowPage.localPort}", r?.url); assertTrue(ms < 4000, "duurde $ms ms") }
         listOf(stream, silent, slowPage).forEach { it.close() }
     }
+    @Test fun aRedirectToAnUnknownNameStillCountsAsAWebsite() {
+        val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0); s.createContext("/") { x -> x.responseHeaders.add("Location", "https://cloud.does-not-exist.invalid/login"); x.sendResponseHeaders(302, -1); x.close() }; s.start()
+        assertEquals("http://127.0.0.1:${s.address.port}", timed(s.address.port).first?.url); s.stop(0)
+    }
+    @Test fun theSameAppOnHttpAndHttpsIsNotAddedTwice() {
+        assertTrue(AppsModel.sameAddress("http://h:8006", "https://h:8006/")); assertTrue(AppsModel.sameAddress("http://H", "http://h:80")); assertFalse(AppsModel.sameAddress("http://h:80", "http://h:81")); assertFalse(AppsModel.sameAddress("http://h:80/a", "http://h:80/b"))
+    }
     @Test fun nonWebServicesAreNotMistakenForAWebsite() { val s = raw("SSH-2.0-OpenSSH\r\n"); assertNull(timed(s.localPort).first); s.close() }
     @Test fun normalSiteIsFoundWithItsTitle() {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0); s.createContext("/") { x -> val b = "<html><title> My\n App </title></html>".toByteArray(); x.responseHeaders.add("Content-Type", "text/html"); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }; s.start()

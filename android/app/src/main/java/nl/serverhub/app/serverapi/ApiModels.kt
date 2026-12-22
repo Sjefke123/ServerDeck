@@ -60,7 +60,7 @@ data class FileEntry(
     val name: String, val url: String = "", val port: Int? = null, val source: String = "docker", val image: String = "",
     val integration: String = "", val description: String = "", val category: String = "", val group: String = "",
 )
-@Serializable data class DiscoverResult(val apps: List<DiscoveredApp> = emptyList(), val host: String = "")
+@Serializable data class DiscoverResult(val apps: List<DiscoveredApp> = emptyList(), val host: String = "", val note: String = "")
 
 @Serializable data class BackupItem(val name: String, val size: Long = 0, val mtime: Double = 0.0)
 @Serializable

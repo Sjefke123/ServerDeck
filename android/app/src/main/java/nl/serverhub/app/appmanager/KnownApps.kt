@@ -7,7 +7,8 @@ object KnownApps {
     data class Match(val name: String, val category: AppCategory, val description: String)
 
     private val table: List<Pair<List<String>, Match>> = listOf(
-        listOf("immich", "photoprism", "piwigo", "lychee") to Match("Immich", AppCategory.PHOTOS, "Photos and videos"),
+        listOf("immich") to Match("Immich", AppCategory.PHOTOS, "Photos and videos"),
+        listOf("photoprism", "piwigo", "lychee") to Match("", AppCategory.PHOTOS, "Photos and videos"),
         listOf("navidrome", "jellyfin", "plex", "emby", "audiobookshelf", "sonarr", "radarr", "lidarr", "bazarr", "prowlarr", "jellyseerr", "overseerr", "kavita", "calibre", "komga", "airsonic", "funkwhale", "tautulli") to Match("", AppCategory.MEDIA, "Media"),
         listOf("ampinstmgr", "cubecoders", "minecraft", "itzg", "mc-server", "pterodactyl", "pufferpanel", "valheim", "terraria", "factorio", "satisfactory", "palworld", "crafty", "steamcmd", "gameserver", "game-server") to Match("", AppCategory.GAMING, "Game server"),
         listOf("ollama", "open-webui", "openwebui", "comfyui", "stable-diffusion", "localai", "text-generation", "flowise", "langflow", "librechat", "anythingllm", "lobe-chat", "invokeai", "fooocus", "whisper") to Match("", AppCategory.AI, "AI"),

@@ -546,3 +546,21 @@ class CronTest {
         assertEquals(old, cron.replace(with, null)); assertNull(cron.hourOf(old)); assertEquals("", cron.replace("", null))
     }
 }
+
+class AppNameTest {
+    private fun app(name: String, url: String, group: String = "") = nl.serverhub.app.model.AppEntry(profileId = "p", name = name, url = url, group = group)
+    @Test fun aRecognisedAppNeverLosesItsName() {
+        for (image in listOf("nextcloud:latest", "portainer/portainer-ce", "grafana/grafana", "pihole/pihole", "jellyfin/jellyfin", "photoprism/photoprism")) {
+            val k = nl.serverhub.app.appmanager.KnownApps.match(image)!!
+            assertTrue("$image krijgt een verkeerde naam: ${k.name}", k.name.isBlank())   // lege naam = containernaam gebruiken
+        }
+        assertEquals("Immich", nl.serverhub.app.appmanager.KnownApps.match("ghcr.io/immich-app/immich-server")!!.name)
+    }
+    @Test fun appsSavedWithoutANameAreRepaired() {
+        val cat = nl.serverhub.app.appmanager.AppCatalog
+        val shown = cat.recategorize(listOf(app("", "http://h:8080"), app("", "http://h:81", "stack")))
+        assertEquals(listOf("Port 8080", "stack"), shown.map { it.name })
+        assertEquals("nextcloud", cat.merge(shown, listOf(app("nextcloud", "http://h:8080"))).first[0].name)
+        assertEquals("Mijn cloud", cat.merge(listOf(app("Mijn cloud", "http://h:8080")), listOf(app("nextcloud", "http://h:8080"))).first[0].name)
+    }
+}

@@ -26,7 +26,8 @@ object WebProbe {
     /** Bekende poorten zonder website (databases, mail, bestandsdeling): niet testen, dat kost alleen wachttijd. */
     private val NOT_WEB = setOf(21, 22, 23, 25, 53, 110, 111, 139, 143, 389, 445, 465, 514, 587, 636, 873, 993, 995, 1433, 1521, 1883, 2049, 3260, 3306, 3389, 5432, 5672, 5900, 6379, 11211, 25565, 27017)
     private val TITLE = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val http: HttpClient by lazy { HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NORMAL).build() }
+    private val http: HttpClient by lazy { HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build() }
+    private val following: HttpClient by lazy { HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NORMAL).build() }
     private val io = Dispatchers.IO.limitedParallelism(48)
 
     data class Hit(val url: String, val title: String?)
@@ -44,7 +45,13 @@ object WebProbe {
         val done = withTimeoutOrNull(limitMs) {
             Result.success(try {
                 runInterruptible(io) {
-                    val r = http.send(HttpRequest.newBuilder(URI(url)).timeout(Duration.ofMillis(limitMs)).GET().build(), HttpResponse.BodyHandlers.ofInputStream())
+                    val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofMillis(limitMs)).GET().build()
+                    var r = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+                    if (r.statusCode() in 300..399) {
+                        // een doorverwijzing is al een website, ook als het doel (bv. een domeinnaam) vanaf hier niet bestaat
+                        early = Hit(url, null); r.body().close()
+                        r = runCatching { following.send(request, HttpResponse.BodyHandlers.ofInputStream()) }.getOrNull() ?: return@runInterruptible early
+                    }
                     val ct = r.headers().firstValue("content-type").orElse("")
                     // is het zeker een webpagina, dan telt hij ook als de rest te traag is
                     if (r.statusCode() != 400 && ct.contains("html", true)) early = Hit(url, null)
@@ -61,7 +68,7 @@ object WebProbe {
                 if (scheme == "https" && generateSequence<Throwable>(e) { it.cause }.take(8).any { it is CertificateException || it is CertPathValidatorException }) Hit(url, null) else null
             })
         }
-        return if (done != null) done.getOrNull() else early
+        return done?.getOrNull() ?: early
     }
 }
 
@@ -72,6 +79,8 @@ class AppsModel(private val conn: Conn, private val scope: CoroutineScope) {
     var scanning by mutableStateOf(false); private set
     var progress by mutableStateOf(0f); private set
     var msg by mutableStateOf<String?>(null)
+    /** Verslag van de laatste zoekactie, om te kunnen doorsturen bij problemen. */
+    var details by mutableStateOf(""); private set
     private var tried = false
 
     /** app-id -> bereikbaar; ontbreekt = nog niet gemeten. */
@@ -81,7 +90,7 @@ class AppsModel(private val conn: Conn, private val scope: CoroutineScope) {
 
     fun save(l: List<AppEntry>) = synchronized(this) { apps = l; conn.store.saveApps(pid, l) }
     /** Bij openen: zoeken als er nog niets is, of als de vorige keer lang geleden was. Anders de bewaarde lijst gebruiken. */
-    fun scanOnce(now: Long = System.currentTimeMillis()) { if (!tried && (apps.isEmpty() || now - lastScan > STALE_MS)) scan() }
+    fun scanOnce(now: Long = System.currentTimeMillis()) { if (!tried && (apps.isEmpty() || now - lastScan > STALE_MS || conn.store.apps(pid).any { it.name.isBlank() })) scan() }
     fun cancel() { job?.cancel() }
     suspend fun refreshStatus() {
         val io = Dispatchers.IO.limitedParallelism(24)
@@ -93,29 +102,47 @@ class AppsModel(private val conn: Conn, private val scope: CoroutineScope) {
         tried = true; scanning = true; progress = 0f; msg = "Looking for apps on your server…"
         job = scope.launch {
             try {
-                val found = withTimeout(60_000) { conn.backend.discover() }.apps.filter { it.port != null && !WebProbe.skip(it.port!!) }
-                var done = 0; var sites = 0; var added = 0
+                val result = withTimeout(90_000) { conn.backend.discover() }
+                val found = result.apps.filter { it.port != null && !WebProbe.skip(it.port!!) }
+                var done = 0; var sites = 0; var added = 0; var silent = 0
+                val report = StringBuilder("${result.note}\n")
                 coroutineScope {
                     found.forEach { d -> launch {
                         // gepubliceerde containerpoort die niet antwoordt: één herkansing met meer tijd (hij kan aan het opstarten zijn)
                         val hit = WebProbe.probe(conn.profile.sshHost, d.port!!) ?: if (d.source == "docker") WebProbe.probe(conn.profile.sshHost, d.port!!, 8000) else null
                         synchronized(this@AppsModel) {
-                            if (hit != null) {
-                                val name = if (d.name.startsWith("Port ") || d.source == "port") hit.title ?: d.name else d.name
-                                val (m, n) = AppCatalog.merge(apps, listOf(AppCatalog.fromDiscovered(d.copy(url = hit.url, name = name), pid)))
-                                sites++; added += n; save(AppCatalog.recategorize(m))   // meteen tonen, niet pas als alles klaar is
+                            report.appendLine("${d.port}  ${d.source}  ${d.name}: " + (hit?.url ?: "no web page from this computer"))
+                            // een container met een poort hoort er te staan, ook als deze computer er nu niet bij kan
+                            if (hit == null && d.source == "docker") silent++
+                            if (hit != null || d.source == "docker") {
+                                val url = hit?.url ?: d.url
+                                val name = if (d.name.startsWith("Port ") || d.source == "port") hit?.title ?: d.name else d.name
+                                val known = apps.any { sameAddress(it.url, url) }
+                                if (hit != null) sites++
+                                if (!known) { val (m, n) = AppCatalog.merge(apps, listOf(AppCatalog.fromDiscovered(d.copy(url = url, name = name), pid))); added += n; save(AppCatalog.recategorize(m)) }   // meteen tonen
+                                else save(apps.map { if (sameAddress(it.url, url) && AppCatalog.needsName(it)) it.copy(name = name) else it })
                             }
-                            done++; progress = done.toFloat() / found.size; msg = "Checked $done of ${found.size}, $sites apps found…"
+                            done++; progress = done.toFloat() / found.size; msg = "Checked $done of ${found.size}, $sites websites answered…"
                         }
                     } }
                 }
                 lastScan = System.currentTimeMillis(); conn.store.setSetting("lastScan:$pid", lastScan.toString())
-                msg = if (sites == 0) "No websites found on ${conn.profile.sshHost}. If your apps do run, this computer may not be able to reach them (firewall or Tailscale)." else "$sites apps found, $added new."
+                details = "ServerDeck ${Updates.version} scan of ${conn.profile.sshHost}\n$report"
+                msg = "$sites websites answered, $added new." +
+                    (if (silent > 0) " $silent containers did not answer from this computer (red dot): use ⋮ → Test connection." else "") +
+                    (if (sites == 0) " If your apps do run, this computer may not reach them (firewall or Tailscale)." else "") + " ${result.note}"
             } catch (e: TimeoutCancellationException) { msg = "The server took too long to answer. Try again." }
             catch (e: CancellationException) { msg = "Scan stopped. Apps found so far are kept."; throw e }
             catch (e: Exception) { msg = "Scan failed: ${e.message}" }
             finally { scanning = false }
         }
     }
-    companion object { const val STALE_MS = 24 * 3600_000L }
+    companion object {
+        const val STALE_MS = 24 * 3600_000L
+        /** Zelfde computer en poort, ongeacht http/https. */
+        fun sameAddress(a: String, b: String): Boolean {
+            fun key(u: String) = runCatching { val x = URI(u); (x.host ?: u).lowercase() + ":" + (if (x.port > 0) x.port else if (x.scheme == "https") 443 else 80) + x.path.orEmpty().trimEnd('/') }.getOrDefault(u)
+            return key(a) == key(b)
+        }
+    }
 }
