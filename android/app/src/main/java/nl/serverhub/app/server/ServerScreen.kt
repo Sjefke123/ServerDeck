@@ -372,11 +372,14 @@ fun ServerUpdateCard(onFinished: () -> Unit = {}) {
     var confirm by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     var upgrading by remember { mutableStateOf(false) }
+    var withContainers by remember { mutableStateOf(false) }
     var up by remember { mutableStateOf(UpgradeStatus()) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(profile?.id, upgrading) {
         // status ophalen en, zolang er een update draait, elke 2 s verversen (ook na terugkeer in de app)
         while (true) {
             val st = runCatching { hub.clients.backend(profile!!)!!.upgradeStatus() }.getOrNull() ?: break
+            if (st.state == "running") nl.serverhub.app.notifications.UpgradeWatcher.schedule(ctx, 45)
             if (up.state == "running" && st.state != "running") onFinished()
             up = st
             if (st.state != "running") break
@@ -387,8 +390,9 @@ fun ServerUpdateCard(onFinished: () -> Unit = {}) {
         msg?.let { InfoBanner(it) }
         HubCard {
             Text("Update everything", style = MaterialTheme.typography.titleMedium)
-            Text("Runs `apt update` and `apt upgrade` on the server (may take a few minutes). Confirmation required; recorded in the audit log.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
+            Text("Runs `apt update` and `apt upgrade` on the server in the background (may take a few minutes). You can close the app: you will get a notification when it is done. Recorded in the audit log.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(withContainers, { withContainers = it }); Text("Also update Docker containers (pull new images and recreate Compose projects)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)) }
+            Spacer(Modifier.height(4.dp))
             Button({ confirm = "upgrade" }, enabled = !upgrading && up.state != "running") { if (upgrading || up.state == "running") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading || up.state == "running") "Updating…" else "Update server") }
         }
         if (up.state != "none") HubCard(accentBorder = up.state == "running") {
@@ -402,7 +406,7 @@ fun ServerUpdateCard(onFinished: () -> Unit = {}) {
             SelectionContainer { Column(Modifier.padding(top = 6.dp)) { up.log.takeLast(14).forEach { Text(it, style = MonoStyle, maxLines = 2, overflow = TextOverflow.Ellipsis) } } }
         }
     }
-    if (confirm == "upgrade") ConfirmDialog("Update server?", "All available package updates will be installed (apt update + upgrade). It runs on the server itself, so it keeps going if the app closes. Services may restart briefly. Continue?", "Update", false, {
-        scope.launch { upgrading = true; msg = try { hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Could not start the update: ${e.message}" }; upgrading = false }
+    if (confirm == "upgrade") ConfirmDialog("Update server?", "All available package updates will be installed (apt update + upgrade)${if (withContainers) " and your Docker Compose containers will be pulled and recreated" else ""}. It runs on the server itself in the background, so it keeps going if the app closes, and you get a notification when it finishes. Services may restart briefly. Continue?", "Update", false, {
+        scope.launch { upgrading = true; msg = try { hub.clients.backend(profile!!)!!.upgradeServer(withContainers).message.also { nl.serverhub.app.notifications.UpgradeWatcher.schedule(ctx, 30) } } catch (e: Exception) { "Could not start the update: ${e.message}" }; upgrading = false }
     }, { confirm = null })
 }

@@ -47,7 +47,7 @@ class SshIntegrationTest {
         assertFalse(b.list("Home", "").entries.any { it.name == "nieuw" })
         val du = b.dirUsage("/home/$user"); println("DU: $du")
         assertThrows(Exception::class.java) { runBlocking { b.dirUsage("relatief") } }
-        val up = runCatching { b.upgradeServer() }.exceptionOrNull(); println("UPGRADE without sudo: " + up?.message)
+        val up = runCatching { b.upgradeServer(false) }.exceptionOrNull(); println("UPGRADE without sudo: " + up?.message)
         assertTrue("zonder sudo moet de update netjes weigeren", up is nl.serverhub.app.serverapi.ApiException && up.message!!.contains("sudo", ignoreCase = true))
         assertEquals("none", b.upgradeStatus().state)
         e.close()

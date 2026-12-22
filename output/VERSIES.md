@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.9.2 | 20 | `ServerDeck-1.9.2-release.apk` | Server update: removed the too-strict "another package operation is running" block (apt now waits up to 10 min for the dpkg lock itself); runs in the background with a notification when finished (WorkManager); optional "Also update Docker containers" (Compose pull + up -d per project) |
 | 1.9.1 | 19 | `ServerDeck-1.9.1-release.apk` | The "N updates on the server" chip on Home now opens Server → Updates directly; "Update server" button also at the top of the Versions tab; tab "System" renamed "Updates" and moved next to Monitoring; no empty space above charts without data; leftover Dutch ("Totaal", "3u") fixed |
 | 1.9.0 | 18 | `ServerDeck-1.9.0-release.apk` | Server update fixed: runs detached on the server (survives lost connection/sleeping phone), live progress card with log, `--allow-releaseinfo-change`, lock/sudo pre-checks with clear messages, reboot-required hint. Errors are now logged automatically and persist; "Report a problem" copies a redacted report (no passwords/IPs/usernames) to paste to Claude |
 | 1.8.1 | 17 | `ServerDeck-1.8.1-release.apk` | Apps: categories as a compact bar at the top (icon + name + count) instead of the left column; compact tiles, 3 per row using the full width |

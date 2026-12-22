@@ -422,6 +422,26 @@ class UpgradeScriptTest {
         val (st, log) = run("echo \"apt-get \$@\"; exit 0")
         assertEquals("ok 0", st); assertTrue(log.contains("== apt-get update")); assertTrue(log.contains("--allow-releaseinfo-change")); assertTrue(log.contains("force-confold")); assertTrue(log.contains("== done"))
     }
+    @Test fun waitsForTheAptLockInsteadOfFailing() {
+        val (_, log) = run("echo \"apt-get \$@\"; exit 0")
+        assertTrue(log.contains("DPkg::Lock::Timeout=600"))
+    }
+    @Test fun containerUpdateIsOptionalAndRunsComposePerProject() {
+        val dir = java.nio.file.Files.createTempDirectory("upg2").toFile()
+        java.io.File(dir, "apt-get").apply { writeText("#!/bin/sh\nexit 0\n"); setExecutable(true) }
+        // nagemaakte docker: één Compose-project met twee config-bestanden, en registreer de aanroepen
+        java.io.File(dir, "docker").apply { writeText("#!/bin/sh\nif [ \"\$1\" = ps ]; then echo '/srv/a/compose.yml,/srv/a/override.yml'; echo '/srv/a/compose.yml,/srv/a/override.yml'; echo ''; else echo \"docker \$@\" >> $dir/calls; fi\n"); setExecutable(true) }
+        fun runIt(with: Boolean): String {
+            java.io.File(dir, "calls").delete()
+            val script = nl.serverhub.app.ssh.SshBackend.upgradeScript(java.io.File(dir, "log").path, java.io.File(dir, "st").path, with)
+            ProcessBuilder("sh", "-c", script).also { it.environment()["PATH"] = dir.path + ":" + System.getenv("PATH") }.start().waitFor()
+            return java.io.File(dir, "calls").takeIf { it.exists() }?.readText().orEmpty()
+        }
+        assertEquals("", runIt(false))
+        val calls = runIt(true); assertEquals(2, calls.lines().filter { it.isNotBlank() }.size)
+        assertTrue(calls.contains("compose -f /srv/a/compose.yml -f /srv/a/override.yml pull")); assertTrue(calls.contains("up -d"))
+        assertEquals("ok 0", java.io.File(dir, "st").readText().trim())
+    }
     @Test fun failureIsReportedWithExitCodeAndKeepsTheLog() {
         val (st, log) = run("echo 'E: Could not get lock'; exit 100")
         assertEquals("failed 100", st); assertTrue(log.contains("Could not get lock")); assertFalse(log.contains("== done"))

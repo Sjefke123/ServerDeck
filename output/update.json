@@ -1,1 +1,1 @@
-{"versionCode":19,"versionName":"1.9.1","apk":"output/ServerDeck-1.9.1-release.apk","sha256":"5ee943e99dc1ac2a956c8cacd73cc8e3b7d34f2a2ea56d31ada532f1b91ae608","notes":"Update chip opens Updates tab; update button on Versions tab."}
+{"versionCode":20,"versionName":"1.9.2","apk":"output/ServerDeck-1.9.2-release.apk","sha256":"55bd15ba90b552dec3795e069cae005e35cf6e9565bb1677e0a2b15a52fae80d","notes":"Server update waits for the apt lock, runs in background with notification, optional container update."}

@@ -160,17 +160,16 @@ class SshBackend(
      * Start `apt update` + `apt upgrade` LOS van deze SSH-verbinding (nohup/setsid): een wegvallende verbinding of
      * slapende telefoon breekt de installatie dus niet af. Voortgang staat in /tmp en wordt met [upgradeStatus] gelezen.
      */
-    override suspend fun upgradeServer(): ActionResult {
-        val busy = exec.run("pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null && echo busy || echo free").out.trim()
-        if (busy == "busy") throw ApiException(409, "Another package operation is already running on the server (apt/dpkg lock). Try again in a minute.")
+    override suspend fun upgradeServer(withContainers: Boolean): ActionResult {
+        // Geen eigen lock-controle: apt wacht zelf tot de dpkg/apt-lock vrij is (DPkg::Lock::Timeout) en meldt anders de echte fout in het log.
         val st = upgradeStatus()
         if (st.state == "running") throw ApiException(409, "An update is already running. Open the progress below.")
         val check = sudo("true", 20_000)
         if (check.exit != 0) { audit("server-upgrade", "apt", false, sudoHint(check)); nl.serverhub.app.diagnostics.ErrorSink.log("upgrade", "sudo check failed: ${sudoHint(check)}"); throw ApiException(check.exit, sudoHint(check).ifBlank { "sudo is not available for this user." }) }
-        val r = sudo("nohup setsid sh -c ${shq(upgradeScript(UPGRADE_LOG, UPGRADE_STATUS))} >/dev/null 2>&1 &", 20_000)
-        audit("server-upgrade", "apt", r.exit == 0, if (r.exit == 0) "started" else sudoHint(r))
+        val r = sudo("nohup setsid sh -c ${shq(upgradeScript(UPGRADE_LOG, UPGRADE_STATUS, withContainers))} >/dev/null 2>&1 &", 20_000)
+        audit("server-upgrade", if (withContainers) "apt + containers" else "apt", r.exit == 0, if (r.exit == 0) "started" else sudoHint(r))
         if (r.exit != 0) throw ApiException(r.exit, sudoHint(r))
-        return ActionResult(true, "Update started on the server. It keeps running even if you close the app.")
+        return ActionResult(true, "Update started on the server. It runs in the background, so you can close the app; you will get a notification when it is done.")
     }
 
     override suspend fun upgradeStatus(): UpgradeStatus {
@@ -235,11 +234,15 @@ class SshBackend(
         const val UPGRADE_LOG = "/tmp/serverdeck-upgrade.log"; const val UPGRADE_STATUS = "/tmp/serverdeck-upgrade.status"
 
         /** Het script dat op de server draait (los testbaar). */
-        fun upgradeScript(log: String, status: String) =
-            "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a; echo running > $status; chmod 644 $status; " +
-            "( echo '== apt-get update'; apt-get update -q --allow-releaseinfo-change && echo '== apt-get upgrade' && " +
-            "apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade && echo '== done' ) > $log 2>&1; rc=\$?; chmod 644 $log; " +
-            "if [ \$rc -eq 0 ]; then echo ok 0 > $status; else echo failed \$rc > $status; fi"
+        fun upgradeScript(log: String, status: String, withContainers: Boolean = false): String {
+            val lock = "-o DPkg::Lock::Timeout=600"
+            val containers = if (!withContainers) "" else
+                " && echo '== docker containers' && ( docker ps -a --format '{{.Label \"com.docker.compose.project.config_files\"}}' 2>/dev/null | sort -u | while read -r cf; do [ -z \"\$cf\" ] && continue; args=''; oldifs=\$IFS; IFS=,; for f in \$cf; do args=\"\$args -f \$f\"; done; IFS=\$oldifs; echo \"-- \$cf\"; docker compose \$args pull && docker compose \$args up -d; done; true )"
+            return "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a; echo running > $status; chmod 644 $status; " +
+                "( echo '== apt-get update'; apt-get update -q $lock --allow-releaseinfo-change && echo '== apt-get upgrade' && " +
+                "apt-get -y -q $lock -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade$containers && echo '== done' ) > $log 2>&1; rc=\$?; chmod 644 $log; " +
+                "if [ \$rc -eq 0 ]; then echo ok 0 > $status; else echo failed \$rc > $status; fi"
+        }
     }
 
     private var rootsCache: Pair<Long, List<FileRoot>>? = null
