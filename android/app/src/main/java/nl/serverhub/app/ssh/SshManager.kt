@@ -28,7 +28,7 @@ fun sha256Fingerprint(keyBlob: ByteArray): String =
 
 /** Eén SSH-sessie met eigen terminal-buffer. */
 class SshSession(val id: String, val target: SshTarget, private val known: suspend () -> List<KnownHost>, private val remember: suspend (KnownHost) -> Unit, private val scope: CoroutineScope) {
-    val terminal = AnsiTerminal()
+    val vt: Vt = Vt(80, 24, reply = { r -> send(r) })
     val state = MutableStateFlow<SshState>(SshState.Idle)
     val tick = MutableStateFlow(0L)
     val history = ArrayList<String>()
@@ -84,7 +84,7 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                 session = s; channel = ch
                 state.value = SshState.Connected
                 reader = launch { readLoop(input) }
-                launch { delay(2500); if (terminal.snapshot.isEmpty() && state.value is SshState.Connected) send("\n") } // sommige shells tonen pas een prompt na een Enter
+                launch { delay(2500); if (vt.isBlank() && state.value is SshState.Connected) send("\r") } // sommige shells tonen pas een prompt na een Enter
             } catch (e: JSchException) {
                 val m = e.message.orEmpty()
                 state.value = when {
@@ -104,14 +104,15 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
 
     private suspend fun readLoop(input: InputStream) = withContext(Dispatchers.IO) {
         val buf = ByteArray(4096)
-        val dec = Charsets.UTF_8.newDecoder()
+        val dec = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
+        val bb = java.nio.ByteBuffer.allocate(16384); val cb = java.nio.CharBuffer.allocate(16384)
         try {
             while (isActive) {
                 val n = input.read(buf); if (n < 0) break
-                terminal.feed(String(buf, 0, n, Charsets.UTF_8)); tick.value = terminal.version
+                bb.put(buf, 0, n); bb.flip(); dec.decode(bb, cb, false); cb.flip(); vt.feed(cb.toString()); cb.clear(); bb.compact(); tick.value = vt.version
             }
-        } catch (e: Exception) { terminal.feed("\r\n[read error: ${e.message}]\r\n"); tick.value = terminal.version }
-        if (state.value is SshState.Connected) { state.value = SshState.Failed("Connection lost."); terminal.feed("\r\n[connection lost]\r\n"); tick.value = terminal.version }
+        } catch (e: Exception) { vt.feed("\r\n[read error: ${e.message}]\r\n"); tick.value = vt.version }
+        if (state.value is SshState.Connected) { state.value = SshState.Failed("Connection lost."); vt.feed("\r\n[connection lost]\r\n"); tick.value = vt.version }
         close()
     }
 
@@ -119,7 +120,7 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
     fun sendLine(line: String) { if (line.isNotBlank()) { if (history.lastOrNull() != line) history.add(line); if (history.size > 200) history.removeAt(0) }; send(line + "\n") }
     fun resize(c: Int, r: Int) {
         if (c == cols && r == rows) return
-        cols = c; rows = r
+        cols = c; rows = r; vt.resize(c, r)
         // Moet op een achtergrondthread: netwerk-I/O op de hoofdthread gooit een exception en verpest het SSH-pakketvolgnummer.
         scope.launch(Dispatchers.IO) { runCatching { channel?.setPtySize(c, r, 0, 0) } }
     }

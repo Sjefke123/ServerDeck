@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +43,7 @@ fun AppsScreen(nav: NavHostController) {
     var menuFor by remember { mutableStateOf<AppEntry?>(null) }
     var removeFor by remember { mutableStateOf<AppEntry?>(null) }
     var topMenu by remember { mutableStateOf(false) }
+    var grid by rememberSaveable { mutableStateOf(true) }
     var msg by remember { mutableStateOf<String?>(null) }
     val mine = all.filter { it.profileId == profile?.id }
     val list = AppCatalog.sort(AppCatalog.filter(mine, query, cat, onlyFav, showHidden), sort)
@@ -67,6 +69,7 @@ fun AppsScreen(nav: NavHostController) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Apps", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.ViewList else Icons.Rounded.GridView, if (grid) "List view" else "Grid view") }
             IconButton({ nav.navigate(Routes.DISCOVER) }) { Icon(Icons.Rounded.Radar, "Discover") }
             IconButton({ nav.navigate(Routes.appEdit("new")) }) { Icon(Icons.Rounded.Add, "Add") }
             Box {
@@ -95,8 +98,7 @@ fun AppsScreen(nav: NavHostController) {
             Column(Modifier.weight(1f)) {
         msg?.let { Box(Modifier.padding(horizontal = 16.dp)) { InfoBanner(it) } }
         if (list.isEmpty()) EmptyState(Icons.Rounded.Apps, if (mine.isEmpty()) "No apps yet" else "No results", if (mine.isEmpty()) "Discover apps via Docker or add them manually." else "Adjust your search or filters.", "Discover apps") { nav.navigate(Routes.DISCOVER) }
-    val cardFor: @Composable (AppEntry) -> Unit = { a ->
-                AppCard(a, appStatus(snap, a), { openApp(hub, nav, a) }, { scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) it.copy(favorite = !it.favorite) else it } } } }, onMenu = {
+    val appMenu: @Composable (AppEntry) -> Unit = { a ->
                     Box {
                         IconButton({ menuFor = a }) { Icon(Icons.Rounded.MoreVert, "Options") }
                         DropdownMenu(menuFor?.id == a.id, { menuFor = null }) {
@@ -109,23 +111,14 @@ fun AppsScreen(nav: NavHostController) {
                             DropdownMenuItem({ Text("Remove from catalog") }, { menuFor = null; removeFor = a }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
                         }
                     }
-                })
     }
+    val toggleFav: (AppEntry) -> Unit = { a -> scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) it.copy(favorite = !it.favorite) else it } } } }
+    val cardFor: @Composable (AppEntry) -> Unit = { a -> AppCard(a, appStatus(snap, a), { openApp(hub, nav, a) }, { toggleFav(a) }, onMenu = { appMenu(a) }) }
     var collapsed by remember { mutableStateOf(setOf<String>()) }
     val folders = list.filter { it.group.isNotBlank() }.groupBy { it.group }.filter { it.value.size >= 2 }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
     val loose = list.filter { it.group.isBlank() || it.group !in folders.keys }
-        LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (list.isNotEmpty()) item(key = "logo-strip") {
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    items(list.sortedWith(compareByDescending<AppEntry> { it.favorite }.thenBy { it.name.lowercase() }), key = { "logo-" + it.id }) { a ->
-                        Column(Modifier.width(68.dp).clickable { openApp(hub, nav, a) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box { AppIcon(a, 60.dp); StatusDot(appStatus(snap, a), Modifier.align(Alignment.TopEnd), size = 10) }
-                            Spacer(Modifier.height(4.dp))
-                            Text(a.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
+        if (grid) AppGrid(list, favFirst = cat == null && !onlyFav && query.isBlank(), snap = snap, onOpen = { openApp(hub, nav, it) }, onFav = toggleFav, menu = appMenu)
+        else LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             folders.forEach { (g, members) ->
                 item(key = "folder:$g") {
                     val open = g !in collapsed
@@ -184,10 +177,10 @@ object Shortcuts {
 @Composable
 private fun CategoryRail(apps: List<AppEntry>, selected: AppCategory?, onlyFav: Boolean, onAll: () -> Unit, onFav: () -> Unit, onCat: (AppCategory) -> Unit) {
     val counts = apps.groupingBy { it.category }.eachCount()
-    Column(Modifier.width(76.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(66.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         RailItem(Icons.Rounded.Apps, "All", apps.size, selected == null && !onlyFav, onAll)
         RailItem(Icons.Rounded.Star, "Favorites", apps.count { it.favorite }, onlyFav, onFav)
-        AppCategory.values().filter { (counts[it] ?: 0) > 0 || it == selected }.forEach { c -> RailItem(IconCatalog.get(AppCatalog.iconFor(c)), c.label, counts[c] ?: 0, selected == c, { onCat(c) }) }
+        AppCategory.values().filter { (counts[it] ?: 0) > 0 || it == selected }.forEach { c -> RailItem(IconCatalog.get(AppCatalog.iconFor(c)), shortLabel(c), counts[c] ?: 0, selected == c, { onCat(c) }) }
     }
 }
 
@@ -199,5 +192,33 @@ private fun RailItem(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
         }
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         Text("$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun shortLabel(c: AppCategory) = when (c) {
+    AppCategory.SERVER -> "Server"; AppCategory.MONITORING -> "Monitor"; AppCategory.AUTOMATION -> "Automate"; AppCategory.DEVELOPMENT -> "Dev"
+    AppCategory.PRODUCTIVITY -> "Docs"; else -> c.label
+}
+
+/** Rasterweergave: tegels, per categorie gegroepeerd (favorieten eerst) als er geen filter actief is. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AppGrid(
+    list: List<AppEntry>, favFirst: Boolean, snap: nl.serverhub.app.monitoring.Snapshot,
+    onOpen: (AppEntry) -> Unit, onFav: (AppEntry) -> Unit, menu: @Composable (AppEntry) -> Unit,
+) {
+    val favs = if (favFirst) list.filter { it.favorite } else emptyList()
+    val rest = list.filter { it !in favs }
+    val sections: List<Pair<String?, List<AppEntry>>> =
+        (if (favs.isNotEmpty()) listOf("Favorites" to favs) else emptyList()) +
+        (if (favFirst) rest.groupBy { it.category }.toSortedMap().map { (c, l) -> c.label to l } else listOf(null to rest))
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        androidx.compose.foundation.lazy.grid.GridCells.Fixed(2), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        sections.forEach { (title, apps) ->
+            if (title != null) item(key = "h:$title", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SectionHeader(title, Modifier.padding(start = 4.dp)) }
+            items(apps.size, key = { i -> (title ?: "") + apps[i].id }) { i -> val a = apps[i]; AppTile(a, appStatus(snap, a), { onOpen(a) }, { onFav(a) }) { menu(a) } }
+        }
     }
 }

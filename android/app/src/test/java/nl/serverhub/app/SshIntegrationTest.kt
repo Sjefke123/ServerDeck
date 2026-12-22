@@ -72,7 +72,36 @@ class SshIntegrationTest {
         if (st is SshState.UnknownHost) { s.connect(st.fingerprint); w = 0; while (s.state.value !is SshState.Connected && w++ < 100) Thread.sleep(100) }
         assertEquals(SshState.Connected, s.state.value)
         s.sendLine("printf '\\033[31mrood\\033[0m %s\\n' \$((6*7))"); Thread.sleep(1500)
-        val text = s.terminal.plainText(); println("TERMINAL:\n$text"); assertTrue(text.contains("rood 42"))
+        val text = s.vt.plainText(); println("TERMINAL:\n$text"); assertTrue(text.contains("rood 42"))
         s.sendLine("exit"); Thread.sleep(1000); s.disconnect(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
+    @Test fun fullScreenProgramsRenderCorrectly() = runBlocking<Unit> {
+        assumeTrue(port != null)
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        val s = SshSession("t2", SshTarget("127.0.0.1", port!!, user, pass, null, null, "t"), { known.toList() }, { known.add(it) }, scope)
+        s.resize(100, 30)
+        s.connect(); var w = 0; while (s.state.value is SshState.Connecting && w++ < 100) Thread.sleep(100)
+        val st = s.state.value
+        if (st is SshState.UnknownHost) { s.connect(st.fingerprint); w = 0; while (s.state.value !is SshState.Connected && w++ < 100) Thread.sleep(100) }
+        assertEquals(SshState.Connected, s.state.value)
+        Thread.sleep(800)
+        // 1) less: alternatief scherm, tekst op de juiste plek
+        s.sendLine("less /etc/os-release"); Thread.sleep(1500)
+        val lessScreen = s.vt.snapshot().screen.map { it.text() }; println("LESS first rows: " + lessScreen.take(3))
+        assertTrue("less moet het alternatieve scherm gebruiken", s.vt.altActive)
+        assertTrue(lessScreen.any { it.contains("NAME=") || it.contains("PRETTY_NAME") })
+        s.send("q"); Thread.sleep(800); assertFalse("na q terug op het hoofdscherm", s.vt.altActive)
+        // 2) top: cursorpositionering + kleuren + herschilderen
+        s.sendLine("top"); Thread.sleep(2500)
+        val top = s.vt.snapshot().screen.map { it.text() }; println("TOP rows: " + top.take(8).map { it.take(70) })
+        assertTrue("top-header moet leesbaar zijn", top.any { it.contains("load average") || it.contains("Tasks") })
+        assertTrue("geen losse tekensetcode-resten: " + top.filter { it.contains("B(") || it.startsWith("B ") || it.contains("(B") }, top.none { it.contains("B(") || it.startsWith("B ") || it.contains("(B") })
+        s.send("q"); Thread.sleep(2000)
+        println("AFTER q: alt=${s.vt.altActive} title=${s.vt.title} last=" + s.vt.snapshot().screen.map { it.text() }.filter { it.isNotBlank() }.takeLast(3))
+        // 3) shell werkt nog en het scherm bevat geen rommel
+        s.sendLine("echo klaar-$((20+22))"); Thread.sleep(800)
+        assertTrue(s.vt.plainText().contains("klaar-42")); println("MAIN:\n" + s.vt.plainText().takeLast(300))
+        s.disconnect(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 }

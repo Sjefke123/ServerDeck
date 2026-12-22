@@ -116,7 +116,7 @@ class SshBackend(
                 dockerPorts += p
                 val k = knownApp(c.image + " " + c.name)
                 val scheme = if (p == 443 || p == 8443) "https" else "http"
-                out += DiscoveredApp(k?.first ?: c.name, "$scheme://$host:$p", p, "docker", c.image, k?.second ?: "", k?.third ?: "", k?.fourth ?: "", c.project)
+                out += DiscoveredApp(k?.first ?: c.name, "$scheme://$host:$p", p, "docker", c.image, k?.second ?: "", k?.fourth ?: "", k?.third ?: "", c.project)
             }
         }
         val ss = exec.run("ss -tlnpH 2>/dev/null")

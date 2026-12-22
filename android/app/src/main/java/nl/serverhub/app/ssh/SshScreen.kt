@@ -35,19 +35,6 @@ import nl.serverhub.app.model.SshKey
 import nl.serverhub.app.security.SecretStore
 import nl.serverhub.app.ui.*
 
-private fun colorOf(i: Int, default: Color): Color = when { i < 0 -> default; i >= 0x1000000 -> Color(0xFF000000.toInt() or (i and 0xFFFFFF)); else -> Color(0xFF000000.toInt() or AnsiTerminal.PALETTE[i.coerceIn(0, 15)]) }
-
-private fun render(cells: List<AnsiTerminal.Cell>, default: Color): AnnotatedString = buildAnnotatedString {
-    var i = 0
-    while (i < cells.size) {
-        val c = cells[i]; var j = i
-        while (j < cells.size && cells[j].fg == c.fg && cells[j].bold == c.bold) j++
-        val txt = buildString { for (k in i until j) append(cells[k].ch) }
-        pushStyle(SpanStyle(color = colorOf(c.fg, default), fontWeight = if (c.bold) FontWeight.Bold else null)); append(txt); pop()
-        i = j
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SshScreen(nav: NavHostController) {
@@ -84,13 +71,6 @@ private fun Modifier.clickableIcon(onClick: () -> Unit): Modifier = this.then(Mo
 private fun ColumnScope.Terminal(s: SshSession, ctx: Context) {
     val hub = rememberHub(); val scope = rememberCoroutineScope()
     val state by s.state.collectAsState(); val tick by s.tick.collectAsState()
-    var input by remember(s.id) { mutableStateOf("") }
-    var histIdx by remember(s.id) { mutableIntStateOf(-1) }
-    val listState = rememberLazyListState()
-    val fg = Color(0xFFE6EDE9)
-    val snap = remember(tick) { s.terminal.snapshot }
-    val lineCount = snap.size
-    LaunchedEffect(lineCount, tick) { if (lineCount > 0) listState.scrollToItem(lineCount - 1) }
 
     when (val st = state) {
         is SshState.UnknownHost -> AlertDialog(onDismissRequest = {}, title = { Text("Unknown server") }, text = {
@@ -109,32 +89,7 @@ private fun ColumnScope.Terminal(s: SshSession, ctx: Context) {
         Text(when (val x = state) { is SshState.Connected -> "Connected to ${s.target.user}@${s.target.host}"; is SshState.Connecting -> "Connecting…"; is SshState.Failed -> x.message; is SshState.Idle -> "Not connected"; else -> "Waiting for confirmation…" }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 2)
         if (state is SshState.Connected) TextButton({ s.disconnect() }) { Text("Disconnect") } else TextButton({ s.connect() }) { Text("Reconnect") }
     }
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(8.dp).background(Color(0xFF050807), RoundedCornerShape(12.dp)).padding(8.dp)) {
-        val cols = (maxWidth.value / 7.3f).toInt().coerceIn(20, 300)
-        LaunchedEffect(cols) { s.resize(cols, 40) }
-        if (snap.isEmpty()) Text(if (state is SshState.Connected) "Connected — waiting for the server…" else "No output", style = MonoStyle, color = Color(0xFF7C8A83))
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            items(snap.size) { i -> Text(render(snap[i], fg), style = MonoStyle.copy(color = fg), softWrap = true) }
-        }
-    }
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        AssistChip({ s.send(input + "\t"); input = "" }, { Text("Tab") })
-        AssistChip({ s.send("\u001B") }, { Text("Esc") })
-        AssistChip({ s.send("\u0003") }, { Text("Ctrl+C") })
-        AssistChip({ s.send("\u0004") }, { Text("Ctrl+D") })
-        AssistChip({ s.send("\u000C") }, { Text("Ctrl+L") })
-        AssistChip({ if (s.history.isNotEmpty()) { histIdx = if (histIdx < 0) s.history.size - 1 else (histIdx - 1).coerceAtLeast(0); input = s.history[histIdx] } }, { Text("↑ historie") })
-        AssistChip({ if (histIdx >= 0) { histIdx++; input = if (histIdx >= s.history.size) { histIdx = -1; "" } else s.history[histIdx] } }, { Text("↓") })
-        AssistChip({ val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.primaryClip?.getItemAt(0)?.text?.let { input += it } }, { Text("Paste") })
-        AssistChip({ val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager; cm.setPrimaryClip(ClipData.newPlainText("terminal", s.terminal.plainText().lines().takeLast(200).joinToString("\n"))); android.widget.Toast.makeText(ctx, "Last 200 lines copied", android.widget.Toast.LENGTH_SHORT).show() }, { Text("Copy") })
-    }
-    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Command…") }, textStyle = MonoStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.None),
-            keyboardActions = KeyboardActions(onSend = { s.sendLine(input); input = ""; histIdx = -1 }), enabled = state is SshState.Connected)
-        Spacer(Modifier.width(6.dp))
-        FilledIconButton({ s.sendLine(input); input = ""; histIdx = -1 }, enabled = state is SshState.Connected) { Icon(Icons.Rounded.Send, "Send") }
-    }
+    TerminalPane(s, ctx, state is SshState.Connected)
 }
 
 @Composable

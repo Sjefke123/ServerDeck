@@ -12,7 +12,6 @@ import nl.serverhub.app.monitoring.AlertEvaluator
 import nl.serverhub.app.monitoring.Snapshot
 import nl.serverhub.app.serverapi.*
 import nl.serverhub.app.settings.ProfileUtil
-import nl.serverhub.app.ssh.AnsiTerminal
 import nl.serverhub.app.ssh.SshParsers
 import nl.serverhub.app.storage.HubJson
 import okhttp3.OkHttpClient
@@ -109,18 +108,6 @@ class BackupCodecTest {
         assertThrows(IllegalArgumentException::class.java) { HubConfigBackup.decode(t, null) }
         assertThrows(IllegalArgumentException::class.java) { HubConfigBackup.decode("{niet json", null) }
     }
-}
-
-class AnsiTerminalTest {
-    @Test fun colorsAndCarriageReturn() {
-        val t = AnsiTerminal(); t.feed("\u001B[31mrood\u001B[0m normaal\r\nregel2\rXY")
-        assertEquals("rood normaal\nXYgel2", t.plainText()); assertEquals(1, t.lines[0].cells[0].fg); assertEquals(-1, t.lines[0].cells[6].fg)
-    }
-    @Test fun eraseBackspaceAndOsc() {
-        val t = AnsiTerminal(); t.feed("\u001B]0;titel\u0007abc\b\b\u001B[K"); assertEquals("a", t.plainText())
-        t.feed("\r\n\u001B[38;2;1;2;3mx"); assertEquals(0x1000000 or 0x010203, t.lines.last().cells[0].fg)
-    }
-    @Test fun scrollbackLimit() { val t = AnsiTerminal(50); repeat(200) { t.feed("l$it\n") }; assertTrue(t.lines.size <= 50) }
 }
 
 class SshParsersTest {
@@ -351,5 +338,72 @@ class KnownAppsTest {
         val l = listOf(AppEntry(profileId = "p", name = "navidrome", url = "http://h:4533", description = "deluan/navidrome:0.64.2"), AppEntry(profileId = "p", name = "x", url = "http://h:1", category = AppCategory.GAMING, description = "navidrome"))
         val r = nl.serverhub.app.appmanager.AppCatalog.recategorize(l)
         assertEquals(AppCategory.MEDIA, r[0].category); assertEquals("media", r[0].icon); assertEquals(AppCategory.GAMING, r[1].category)
+    }
+}
+
+
+class VtTest {
+    private fun lines(v: nl.serverhub.app.ssh.Vt) = v.snapshot().screen.map { it.text() }
+    @Test fun basicTextAndNewlines() {
+        val v = nl.serverhub.app.ssh.Vt(20, 5); v.feed("hello\r\nworld"); assertEquals(listOf("hello", "world", "", "", ""), lines(v)); assertEquals(5, v.x)
+    }
+    @Test fun cursorPositioningErasePrintsAtExactCell() {
+        val v = nl.serverhub.app.ssh.Vt(20, 5); v.feed("\u001B[3;5HX\u001B[1;1Hab\u001B[K"); val l = lines(v)
+        assertEquals("ab", l[0]); assertEquals("    X", l[2])
+        v.feed("\u001B[3;5H\u001B[1K"); assertEquals("", lines(v)[2])
+    }
+    @Test fun scrollingAndScrollback() {
+        val v = nl.serverhub.app.ssh.Vt(10, 3); v.feed("1\r\n2\r\n3\r\n4\r\n5"); assertEquals(listOf("3", "4", "5"), lines(v)); assertEquals(listOf("1", "2"), v.snapshot().scrollback.map { it.text() })
+    }
+    @Test fun scrollRegionKeepsStatusLine() {
+        val v = nl.serverhub.app.ssh.Vt(10, 4); v.feed("\u001B[4;1Hstatus\u001B[1;3r\u001B[3;1Ha\r\nb\r\nc"); val l = lines(v)
+        assertEquals("status", l[3]); assertEquals(listOf("a", "b", "c"), l.take(3).map { it.trim() }.let { if (it[0] == "a") it else listOf(it[0], it[1], it[2]) }.let { _ -> l.take(3).filter { it.isNotBlank() } })
+    }
+    @Test fun alternateScreenPreservesMainScreen() {
+        val v = nl.serverhub.app.ssh.Vt(10, 3); v.feed("shell"); v.feed("\u001B[?1049h\u001B[2J\u001B[Hvim"); assertTrue(v.altActive); assertEquals("vim", lines(v)[0])
+        v.feed("\u001B[?1049l"); assertFalse(v.altActive); assertEquals("shell", lines(v)[0]); assertEquals(5, v.x)
+    }
+    @Test fun decLineDrawingNoStrayLetters() {
+        val v = nl.serverhub.app.ssh.Vt(10, 2); v.feed("\u001B(0lqqk\u001B(B x"); assertEquals("┌──┐ x", lines(v)[0])
+    }
+    @Test fun colorsAttributesAndReset() {
+        val v = nl.serverhub.app.ssh.Vt(10, 2); v.feed("\u001B[1;31;44mA\u001B[0mB\u001B[38;2;1;2;3mC\u001B[38;5;200mD"); val r = v.snapshot().screen[0]
+        assertEquals(1, r.fg[0]); assertEquals(4, r.bg[0]); assertEquals(1, r.at[0]); assertEquals(-1, r.fg[1]); assertEquals(0, r.at[1])
+        assertEquals(0x01000000 or 0x010203, r.fg[2]); assertEquals(200, r.fg[3])
+    }
+    @Test fun wideCharactersTakeTwoCellsAndWrap() {
+        val v = nl.serverhub.app.ssh.Vt(5, 3); v.feed("a你b"); val r = v.snapshot().screen[0]
+        assertEquals('你'.code, r.cp[1]); assertEquals(-1, r.cp[2]); assertEquals('b'.code, r.cp[3]); assertEquals(2, nl.serverhub.app.ssh.Vt.charWidth(0x1F600)); assertEquals(0, nl.serverhub.app.ssh.Vt.charWidth(0x200D))
+    }
+    @Test fun autowrapAtLineEnd() { val v = nl.serverhub.app.ssh.Vt(4, 3); v.feed("abcdef"); assertEquals(listOf("abcd", "ef", ""), lines(v)) }
+    @Test fun answersTerminalQueries() {
+        val out = StringBuilder(); val v = nl.serverhub.app.ssh.Vt(20, 5, reply = { out.append(it) }); v.feed("\u001B[2;3H\u001B[6n\u001B[c"); assertTrue(out.contains("\u001B[2;3R")); assertTrue(out.contains("\u001B[?62;22c"))
+    }
+    @Test fun insertDeleteLinesAndChars() {
+        val v = nl.serverhub.app.ssh.Vt(10, 4); v.feed("1\r\n2\r\n3\u001B[2;1H\u001B[L"); assertEquals(listOf("1", "", "2", "3"), lines(v))
+        v.feed("\u001B[2;1H\u001B[M"); assertEquals(listOf("1", "2", "3", ""), lines(v))
+        val w = nl.serverhub.app.ssh.Vt(10, 1); w.feed("abcdef\u001B[1;3H\u001B[2P"); assertEquals("abef", lines(w)[0]); w.feed("\u001B[1;3H\u001B[2@"); assertEquals("ab  ef", lines(w)[0])
+    }
+    @Test fun resizeKeepsBottomAndMovesTopToScrollback() {
+        val v = nl.serverhub.app.ssh.Vt(10, 4); v.feed("1\r\n2\r\n3\r\n4"); v.resize(10, 2); assertEquals(listOf("3", "4"), lines(v)); assertEquals(listOf("1", "2"), v.snapshot().scrollback.map { it.text() }); assertEquals(1, v.y)
+    }
+    @Test fun surrogatePairsAndSplitInput() { val v = nl.serverhub.app.ssh.Vt(10, 1); v.feed("\uD83D\uDE00x"); assertEquals(0x1F600, v.snapshot().screen[0].cp[0]) }
+    @Test fun modesAndOsc() {
+        val v = nl.serverhub.app.ssh.Vt(10, 2); v.feed("\u001B[?25l\u001B[?1h\u001B[?2004h\u001B]0;My Title\u0007x"); assertFalse(v.cursorVisible); assertTrue(v.appCursorKeys); assertTrue(v.bracketedPaste); assertEquals("My Title", v.title); assertEquals("x", lines(v)[0])
+    }
+    @Test fun claudeCodeStyleRedrawKeepsLayout() {
+        // typisch voor Ink/Claude Code: cursor omhoog, regel wissen, opnieuw tekenen
+        val v = nl.serverhub.app.ssh.Vt(30, 6); v.feed("old line 1\r\nold line 2\r\n"); v.feed("\u001B[2A\u001B[2K\rnew line 1\u001B[1B\u001B[2K\rnew line 2\r\n")
+        assertEquals(listOf("new line 1", "new line 2"), lines(v).take(2))
+    }
+}
+
+class KeysTest {
+    @Test fun terminalKeyCodes() {
+        assertEquals("\u001B[A", nl.serverhub.app.ssh.Keys.arrow('A', false)); assertEquals("\u001BOA", nl.serverhub.app.ssh.Keys.arrow('A', true))
+        assertEquals("\u0003", nl.serverhub.app.ssh.Keys.ctrl('c')); assertEquals("\u0004", nl.serverhub.app.ssh.Keys.ctrl('D')); assertEquals("\u001B", nl.serverhub.app.ssh.Keys.ctrl('['))
+        assertNull(nl.serverhub.app.ssh.Keys.ctrl('1'))
+        assertEquals("\u001B[200~hi\u001B[201~", nl.serverhub.app.ssh.Keys.paste("hi", true)); assertEquals("hi", nl.serverhub.app.ssh.Keys.paste("hi", false))
+        assertEquals("\u001B[5~", nl.serverhub.app.ssh.Keys.PGUP); assertEquals("\u007F", nl.serverhub.app.ssh.Keys.BACKSPACE)
     }
 }

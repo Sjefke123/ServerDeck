@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.8.0 | 16 | `ServerDeck-1.8.0-release.apk` | SSH terminal rebuilt as a real xterm-style emulator (cursor addressing, alternate screen, scroll regions, 256/true color, DEC line drawing, wide chars, terminal replies): vim, htop, less, top and Claude Code render correctly; live keyboard input (every key goes to the server), key row with arrows/Ctrl/Esc/Tab/PgUp, scrollback. Apps: new tile grid grouped by category (list view toggle), compact rows, no duplicate text |
 | 1.7.0 | 15 | `ServerDeck-1.7.0-release.apk` | Apps: categories as a left-hand rail (icon + count, only categories that have apps), automatic categorization of popular self-hosted apps (media, gaming, AI, files, security, network, productivity…), 4 new categories, existing "Other" apps re-sorted on scan |
 | 1.6.1 | 14 | `ServerDeck-1.6.1-release.apk` | Apps: a logo strip at the top with every app (tap to open, status dot); folders only for groups of 2+ apps (single apps stay loose); "Favorites" label fixed |
 | 1.6.0 | 13 | `ServerDeck-1.6.0-release.apk` | Groups/folders: apps and containers that belong together (same Docker Compose project) are shown in one folder; auto-assigned on scan, editable per app ("Group / folder"); collapsible folders in Apps and Docker |

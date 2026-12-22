@@ -41,8 +41,17 @@ object AppCatalog {
     }
 
     /** Apps in "Other" opnieuw indelen op basis van naam/image (ook handmatig toegevoegde). */
-    fun recategorize(apps: List<AppEntry>): List<AppEntry> = apps.map { a ->
+    fun recategorize(apps: List<AppEntry>): List<AppEntry> = apps.map { a0 ->
+        // oude scans zetten de categorienaam ("FILES") als omschrijving: opruimen
+        val a = if (AppCategory.values().any { it.name == a0.description || it.label == a0.description }) a0.copy(description = KnownApps.match(a0.name)?.description.orEmpty()) else a0
         if (a.category != AppCategory.OTHER) a else KnownApps.match(a.name + " " + a.description)?.let { m -> a.copy(category = m.category, icon = if (a.icon == "apps") iconFor(m.category) else a.icon) } ?: a
+    }
+
+    /** Korte regel onder de naam: omschrijving (zonder registry-pad), anders host:poort. */
+    fun subtitle(a: AppEntry): String {
+        val d = a.description.substringAfterLast('/').trim()
+        if (d.isNotBlank() && !d.equals(a.name, true) && !d.substringBefore(':').equals(a.name, true)) return d
+        return a.url.substringAfter("://").trimEnd('/')
     }
 
     fun sameApp(a: AppEntry, b: AppEntry) = a.profileId == b.profileId && a.url.trimEnd('/').equals(b.url.trimEnd('/'), true)
