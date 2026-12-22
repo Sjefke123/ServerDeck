@@ -64,9 +64,12 @@ jobs:
         run: |
           cp "$(find desktop/build/compose/binaries -name '*.${{ matrix.ext }}' | head -1)" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}"
           gh release upload "${{ needs.android.outputs.tag }}" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}" --clobber
-      - name: Jar voor alle systemen
+      - name: Jar voor alle systemen en los Linux-pakket
         if: matrix.label == 'linux-x64'
         run: |
+          (cd desktop && ./gradlew createDistributable --no-daemon)
+          tar -czf ServerDeck-linux-x64.tar.gz -C desktop/build/compose/binaries/main/app ServerDeck
+          gh release upload "${{ needs.android.outputs.tag }}" ServerDeck-linux-x64.tar.gz --clobber
           (cd desktop && ./gradlew packageUberJarForCurrentOS --no-daemon)
           cp desktop/build/compose/jars/*.jar ServerDeck-any-os-java17.jar
           gh release upload "${{ needs.android.outputs.tag }}" ServerDeck-any-os-java17.jar --clobber
@@ -91,3 +94,11 @@ jobs:
           cat install.sh | bash
           sudo apt-get install -y -q xvfb >/dev/null
           Xvfb :9 & sleep 2; DISPLAY=:9 /opt/serverdeck/bin/ServerDeck & P=$!; sleep 15; kill -0 $P && kill $P && echo OK
+      - name: Proefinstallatie Fedora (zoals Nobara, zonder Java)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD/install.sh:/install.sh:ro" fedora:latest bash -c '
+            set -e
+            dnf install -y -q tar gzip xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst libXrandr mesa-libGL fontconfig dejavu-sans-fonts >/dev/null
+            useradd -m jan; su jan -c "bash < /install.sh"
+            su jan -c "Xvfb :9 & sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck & P=\$!; sleep 15; kill -0 \$P && echo OK"'

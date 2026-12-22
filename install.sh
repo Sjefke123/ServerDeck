@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # ServerDeck installeren of bijwerken op Mac en Linux:
 #   curl -fsSL https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.sh | bash
-set -euo pipefail
+set -Eeuo pipefail
+# nooit stil stoppen
+trap 'echo "ServerDeck: installation stopped at line $LINENO (code $?). Please report this message." >&2' ERR
 
 main() {
-  local base="https://github.com/Sjefke123/ServerDeck/releases/latest/download" tmp
+  local base="${SERVERDECK_BASE:-https://github.com/Sjefke123/ServerDeck/releases/latest/download}" tmp
   tmp=$(mktemp -d); chmod 755 "$tmp"; trap "rm -rf '$tmp'" EXIT
   get() { echo "Downloading $1 ..."; curl -fL --progress-bar --retry 3 -o "$tmp/$1" "$base/$1" || { echo "Download failed. A new version may still be building: try again in 15 minutes, or see https://github.com/Sjefke123/ServerDeck/releases" >&2; exit 1; }; }
 
@@ -30,12 +32,17 @@ main() {
         $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall --allow-downgrades "$tmp/ServerDeck-linux-x64.deb" </dev/null
         echo "Done. Open ServerDeck from your app menu."
       else
-        local v; v=$(java -version 2>&1 | sed -nE 's/.*version "([0-9]+).*/\1/p' | head -1)
-        [ "${v:-0}" -ge 17 ] || { echo "Install Java 17 or newer first (for example: sudo dnf install java-21-openjdk, or sudo pacman -S jre-openjdk)." >&2; exit 1; }
-        get ServerDeck-any-os-java17.jar
-        mkdir -p ~/.local/share/serverdeck ~/.local/bin; mv "$tmp/ServerDeck-any-os-java17.jar" ~/.local/share/serverdeck/ServerDeck.jar
-        printf '#!/bin/sh\nexec java -jar "$HOME/.local/share/serverdeck/ServerDeck.jar" "$@"\n' > ~/.local/bin/serverdeck; chmod +x ~/.local/bin/serverdeck
-        echo "Done. Start it with: ~/.local/bin/serverdeck"
+        # Fedora, Nobara, Arch, openSUSE ...: compleet pakket met eigen Java, in je eigen map (geen sudo nodig)
+        local dir="$HOME/.local/share/serverdeck" bin="$HOME/.local/bin" apps="$HOME/.local/share/applications"
+        get ServerDeck-linux-x64.tar.gz
+        mkdir -p "$dir" "$bin" "$apps"
+        # eerst uitpakken, dan pas de oude versie vervangen
+        rm -rf "$dir/new"; mkdir "$dir/new"; tar -xzf "$tmp/ServerDeck-linux-x64.tar.gz" -C "$dir/new"
+        rm -rf "$dir/ServerDeck"; mv "$dir/new/ServerDeck" "$dir/ServerDeck"; rmdir "$dir/new"
+        ln -sf "$dir/ServerDeck/bin/ServerDeck" "$bin/serverdeck"
+        printf '[Desktop Entry]\nType=Application\nName=ServerDeck\nComment=Manage your server over SSH\nExec="%s"\nIcon=%s\nCategories=Utility;\nTerminal=false\nStartupWMClass=nl-serverhub-desktop-MainKt\n' "$dir/ServerDeck/bin/ServerDeck" "$dir/ServerDeck/lib/ServerDeck.png" > "$apps/serverdeck.desktop"
+        update-desktop-database "$apps" 2>/dev/null || true
+        echo "Done. Open ServerDeck from your app menu, or run: ~/.local/bin/serverdeck"
       fi ;;
     *) echo "On Windows, open PowerShell and run: irm https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.ps1 | iex" >&2; exit 1 ;;
   esac

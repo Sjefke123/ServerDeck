@@ -22,6 +22,7 @@ Downloads: <https://github.com/Sjefke123/ServerDeck/releases>
 | Mac met Apple-chip (M1 en nieuwer) | `ServerDeck-macos-arm64.dmg` |
 | Mac met Intel-chip | `ServerDeck-macos-intel.dmg` |
 | Debian/Ubuntu | `ServerDeck-linux-x64.deb` (`sudo apt install ./ServerDeck-linux-x64.deb`) |
+| Fedora, Nobara, Arch en andere | `ServerDeck-linux-x64.tar.gz` (uitpakken, start `ServerDeck/bin/ServerDeck`) |
 | Alles met Java 17+ | `ServerDeck-any-os-java17.jar` (`java -jar ServerDeck-any-os-java17.jar`) |
 
 De installers zijn niet ondertekend met een betaald certificaat, dus Windows en macOS waarschuwen bij de eerste start als je ze zelf downloadt.
