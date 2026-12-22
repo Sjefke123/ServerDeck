@@ -35,7 +35,7 @@ fun UpdateSection(settings: AppSettings, onSettings: ((AppSettings) -> AppSettin
             busy = true; error = null; status = null; info = null
             try { val i = Updater.check(http, settings.updateRepo, settings.updateBranch, tok()); info = i
                 status = if (Updater.isNewer(i, BuildConfig.VERSION_CODE)) "New version available: ${i.versionName} (build ${i.versionCode})${if (i.notes.isNotBlank()) "\n${i.notes}" else ""}" else "You have the latest version."
-            } catch (e: Exception) { error = e.message }
+            } catch (e: Exception) { error = e.message; nl.serverhub.app.diagnostics.ErrorSink.log("app-update", e.message) }
             busy = false
         } }, Modifier.fillMaxWidth(), enabled = !busy) { Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(8.dp)); Text("Check for update") }
         if (busy && progress > 0f) LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().padding(top = 8.dp))

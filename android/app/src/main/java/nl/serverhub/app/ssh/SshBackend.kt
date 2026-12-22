@@ -34,6 +34,7 @@ class SshBackend(
     private suspend fun actionResult(label: String, target: String, r: ExecResult): ActionResult {
         val ok = r.exit == 0
         audit(label, target, ok, if (ok) "" else sudoHint(r))
+        if (!ok) nl.serverhub.app.diagnostics.ErrorSink.log("action", "$label $target failed (exit ${r.exit}): ${sudoHint(r)}")
         return ActionResult(ok, if (ok) "OK" else sudoHint(r).ifBlank { "Failed (exit ${r.exit})" }).also { if (!ok) throw ApiException(r.exit, it.message) }
     }
 
@@ -155,12 +156,29 @@ class SshBackend(
         return VersionsInfo(s["os"].orEmpty(), s["k"].orEmpty(), dv, cv, cont, SshParsers.aptDetailed(s["apt"].orEmpty()))
     }
 
+    /**
+     * Start `apt update` + `apt upgrade` LOS van deze SSH-verbinding (nohup/setsid): een wegvallende verbinding of
+     * slapende telefoon breekt de installatie dus niet af. Voortgang staat in /tmp en wordt met [upgradeStatus] gelezen.
+     */
     override suspend fun upgradeServer(): ActionResult {
-        val r = sudo("DEBIAN_FRONTEND=noninteractive apt-get update -q 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get -y -q -o Dpkg::Options::=--force-confold upgrade 2>&1 | tail -n 40", timeoutMs = 25 * 60_000L)
-        val ok = r.exit == 0
-        audit("server-upgrade", "apt", ok, if (ok) "" else sudoHint(r))
-        if (!ok) throw ApiException(r.exit, sudoHint(r).ifBlank { r.out.takeLast(300) })
-        return ActionResult(true, r.out.lines().takeLast(12).joinToString("\n").ifBlank { "Done." })
+        val busy = exec.run("pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null && echo busy || echo free").out.trim()
+        if (busy == "busy") throw ApiException(409, "Another package operation is already running on the server (apt/dpkg lock). Try again in a minute.")
+        val st = upgradeStatus()
+        if (st.state == "running") throw ApiException(409, "An update is already running. Open the progress below.")
+        val check = sudo("true", 20_000)
+        if (check.exit != 0) { audit("server-upgrade", "apt", false, sudoHint(check)); nl.serverhub.app.diagnostics.ErrorSink.log("upgrade", "sudo check failed: ${sudoHint(check)}"); throw ApiException(check.exit, sudoHint(check).ifBlank { "sudo is not available for this user." }) }
+        val r = sudo("nohup setsid sh -c ${shq(upgradeScript(UPGRADE_LOG, UPGRADE_STATUS))} >/dev/null 2>&1 &", 20_000)
+        audit("server-upgrade", "apt", r.exit == 0, if (r.exit == 0) "started" else sudoHint(r))
+        if (r.exit != 0) throw ApiException(r.exit, sudoHint(r))
+        return ActionResult(true, "Update started on the server. It keeps running even if you close the app.")
+    }
+
+    override suspend fun upgradeStatus(): UpgradeStatus {
+        val r = exec.run("cat $UPGRADE_STATUS 2>/dev/null; echo '###log'; tail -n 40 $UPGRADE_LOG 2>/dev/null; echo '###reboot'; test -f /var/run/reboot-required && echo yes || echo no")
+        val sec = SshParsers.sections(r.out.replace("\n###log", "\n###log"))
+        val head = r.out.substringBefore("###log").trim().split(' ')
+        val state = head.firstOrNull()?.takeIf { it in setOf("running", "ok", "failed") } ?: "none"
+        return UpgradeStatus(state, head.getOrNull(1)?.toIntOrNull() ?: 0, (sec["log"] ?: "").lines().filter { it.isNotBlank() }, sec["reboot"]?.trim() == "yes")
     }
 
     override suspend fun updateContainer(name: String): ActionResult {
@@ -212,6 +230,17 @@ class SshBackend(
 
     private suspend fun rootPath(name: String): String = fileRoots().firstOrNull { it.name == name }?.path ?: throw ApiException(403, "Folder '$name' is not allowed")
     private suspend fun resolve(root: String, rel: String): String = SshParsers.safeJoin(rootPath(root), rel) ?: throw ApiException(403, "Path outside the allowed folder")
+
+    companion object {
+        const val UPGRADE_LOG = "/tmp/serverdeck-upgrade.log"; const val UPGRADE_STATUS = "/tmp/serverdeck-upgrade.status"
+
+        /** Het script dat op de server draait (los testbaar). */
+        fun upgradeScript(log: String, status: String) =
+            "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a; echo running > $status; chmod 644 $status; " +
+            "( echo '== apt-get update'; apt-get update -q --allow-releaseinfo-change && echo '== apt-get upgrade' && " +
+            "apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade && echo '== done' ) > $log 2>&1; rc=\$?; chmod 644 $log; " +
+            "if [ \$rc -eq 0 ]; then echo ok 0 > $status; else echo failed \$rc > $status; fi"
+    }
 
     private var rootsCache: Pair<Long, List<FileRoot>>? = null
 

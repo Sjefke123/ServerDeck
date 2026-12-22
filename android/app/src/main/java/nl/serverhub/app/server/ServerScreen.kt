@@ -177,6 +177,17 @@ private fun SystemTab() {
     var typed by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var upgrading by remember { mutableStateOf(false) }
+    var up by remember { mutableStateOf(UpgradeStatus()) }
+    LaunchedEffect(profile?.id, upgrading) {
+        // status ophalen en, zolang er een update draait, elke 2 s verversen (ook na terugkeer in de app)
+        while (true) {
+            val st = runCatching { hub.clients.backend(profile!!)!!.upgradeStatus() }.getOrNull() ?: break
+            if (up.state == "running" && st.state != "running") updates.reload(true)
+            up = st
+            if (st.state != "running") break
+            kotlinx.coroutines.delay(2000)
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         msg?.let { InfoBanner(it) }
         HubCard {
@@ -195,7 +206,17 @@ private fun SystemTab() {
             Text("Update everything", style = MaterialTheme.typography.titleMedium)
             Text("Runs `apt update` and `apt upgrade` on the server (may take a few minutes). Confirmation required; recorded in the audit log.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            Button({ confirm = "upgrade"; typed = "" }, enabled = !upgrading) { if (upgrading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading) "Updating…" else "Update server") }
+            Button({ confirm = "upgrade"; typed = "" }, enabled = !upgrading && up.state != "running") { if (upgrading || up.state == "running") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.SystemUpdate, null); Spacer(Modifier.width(6.dp)); Text(if (upgrading || up.state == "running") "Updating…" else "Update server") }
+        }
+        if (up.state != "none") HubCard(accentBorder = up.state == "running") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDot(when (up.state) { "ok" -> Status.OK; "failed" -> Status.BAD; else -> Status.WARN }); Spacer(Modifier.width(8.dp))
+                Text(when (up.state) { "running" -> "Update in progress…"; "ok" -> "Update finished"; else -> "Update failed (exit code ${up.code})" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            }
+            if (up.state == "running") LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            if (up.state == "ok" && up.rebootRequired) InfoBanner("A reboot is recommended to finish the update (kernel or core libraries changed).")
+            if (up.state == "failed") Text("Common causes: another package manager is running, a held package, or no space left. See the log below.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SelectionContainer { Column(Modifier.padding(top = 6.dp)) { up.log.takeLast(14).forEach { Text(it, style = MonoStyle, maxLines = 2, overflow = TextOverflow.Ellipsis) } } }
         }
         HubCard(accentBorder = false) {
             Text("Server actions", style = MaterialTheme.typography.titleMedium)
@@ -207,8 +228,8 @@ private fun SystemTab() {
             }
         }
     }
-    if (confirm == "upgrade") ConfirmDialog("Update server?", "All available package updates will be installed (apt upgrade). Services may restart briefly. Continue?", "Update", false, {
-        scope.launch { upgrading = true; msg = try { "Done:\n" + hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Update failed: ${e.message}" }; upgrading = false; updates.reload(true) }
+    if (confirm == "upgrade") ConfirmDialog("Update server?", "All available package updates will be installed (apt update + upgrade). It runs on the server itself, so it keeps going if the app closes. Services may restart briefly. Continue?", "Update", false, {
+        scope.launch { upgrading = true; msg = try { hub.clients.backend(profile!!)!!.upgradeServer().message } catch (e: Exception) { "Could not start the update: ${e.message}" }; upgrading = false }
     }, { confirm = null })
     confirm?.takeIf { it != "upgrade" }?.let { action ->
         val word = if (action == "reboot") "REBOOT" else "SHUTDOWN"

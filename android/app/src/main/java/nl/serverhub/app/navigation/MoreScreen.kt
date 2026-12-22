@@ -20,6 +20,7 @@ private data class Entry(val route: String, val title: String, val sub: String, 
 fun MoreScreen(nav: NavHostController) {
     val hub = rememberHub()
     val notifs by hub.store.notifHistory.flow.collectAsState(initial = emptyList())
+    val errors by hub.store.errorLog.flow.collectAsState(initial = emptyList())
     val entries = listOf(
         Entry(Routes.FILES, "Files", "File management on the server", Icons.Rounded.Folder),
         Entry(Routes.SSH, "SSH terminal", "Multiple sessions, host key verification", Icons.Rounded.Terminal),
@@ -27,7 +28,7 @@ fun MoreScreen(nav: NavHostController) {
         Entry(Routes.NOTIFICATIONS, "Notifications", "${notifs.count { !it.read }} unread · thresholds & categories", Icons.Rounded.Notifications),
         Entry(Routes.AUDIT, "Audit log", "Important server actions", Icons.Rounded.History),
         Entry(Routes.SETTINGS, "Settings", "Theme, security, profiles, widgets", Icons.Rounded.Settings),
-        Entry(Routes.DIAGNOSTICS, "Diagnostics", "Tests, error log, export", Icons.Rounded.BugReport),
+        Entry(Routes.DIAGNOSTICS, "Diagnostics", if (errors.isEmpty()) "Tests, error log, report a problem" else "${errors.size} logged errors · report a problem", Icons.Rounded.BugReport),
     )
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text("More", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 8.dp))

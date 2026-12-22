@@ -31,7 +31,7 @@ class Loader<T>(private val scope: kotlinx.coroutines.CoroutineScope, private va
     fun reload(silent: Boolean = false) {
         if (!silent) state = Load.Loading
         scope.launch {
-            state = try { Load.Ok(block()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Load.Err(e.message ?: e.javaClass.simpleName) }
+            state = try { Load.Ok(block()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { nl.serverhub.app.diagnostics.ErrorSink.log("load", e.message ?: e.javaClass.simpleName); Load.Err(e.message ?: e.javaClass.simpleName) }
         }
     }
 }

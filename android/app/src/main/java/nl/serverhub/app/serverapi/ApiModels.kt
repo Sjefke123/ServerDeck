@@ -90,4 +90,7 @@ data class BackupStatus(
 /** Eén meetpunt voor de tijdlijn (up/down + belasting). */
 @Serializable data class MetricSample(val t: Long, val up: Boolean, val cpu: Double = 0.0, val ram: Double = 0.0, val disk: Double = 0.0, val rx: Double = 0.0, val tx: Double = 0.0)
 
+/** Voortgang van een server-update die los van de telefoon op de server draait. state: none | running | ok | failed */
+@Serializable data class UpgradeStatus(val state: String = "none", val code: Int = 0, val log: List<String> = emptyList(), val rebootRequired: Boolean = false)
+
 class ApiException(val code: Int, message: String) : Exception(message)

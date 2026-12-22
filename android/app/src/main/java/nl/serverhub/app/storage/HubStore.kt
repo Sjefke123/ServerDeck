@@ -34,7 +34,8 @@ class HubStore(context: Context) {
     val settingsFlow: Flow<AppSettings> get() = settings.flow
 
     suspend fun log(level: String, tag: String, message: String) {
-        errorLog.update { (it + LogEntry(System.currentTimeMillis(), level, tag, message.take(500))).takeLast(300) }
+        val now = System.currentTimeMillis()
+        errorLog.update { l -> if (l.lastOrNull()?.let { it.tag == tag && it.message == message.take(500) && now - it.time < 60_000 } == true) l else (l + LogEntry(now, level, tag, message.take(500))).takeLast(300) }
     }
 
     suspend fun activeProfile(): ServerProfile? {

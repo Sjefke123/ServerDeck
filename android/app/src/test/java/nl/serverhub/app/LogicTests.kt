@@ -407,3 +407,31 @@ class KeysTest {
         assertEquals("\u001B[5~", nl.serverhub.app.ssh.Keys.PGUP); assertEquals("\u007F", nl.serverhub.app.ssh.Keys.BACKSPACE)
     }
 }
+
+class UpgradeScriptTest {
+    private fun run(aptBody: String): Pair<String, String> {
+        val dir = java.nio.file.Files.createTempDirectory("upg").toFile()
+        val fake = java.io.File(dir, "apt-get").apply { writeText("#!/bin/sh\n$aptBody\n"); setExecutable(true) }
+        val log = java.io.File(dir, "log").path; val st = java.io.File(dir, "status").path
+        val script = nl.serverhub.app.ssh.SshBackend.upgradeScript(log, st)
+        val pb = ProcessBuilder("sh", "-c", script).also { it.environment()["PATH"] = dir.path + ":" + System.getenv("PATH") }
+        pb.start().waitFor()
+        return java.io.File(st).readText().trim() to java.io.File(log).readText()
+    }
+    @Test fun successWritesOkAndLog() {
+        val (st, log) = run("echo \"apt-get \$@\"; exit 0")
+        assertEquals("ok 0", st); assertTrue(log.contains("== apt-get update")); assertTrue(log.contains("--allow-releaseinfo-change")); assertTrue(log.contains("force-confold")); assertTrue(log.contains("== done"))
+    }
+    @Test fun failureIsReportedWithExitCodeAndKeepsTheLog() {
+        val (st, log) = run("echo 'E: Could not get lock'; exit 100")
+        assertEquals("failed 100", st); assertTrue(log.contains("Could not get lock")); assertFalse(log.contains("== done"))
+    }
+}
+
+class RedactTest {
+    @Test fun reportsHideIpsAndUsernames() {
+        val r = nl.serverhub.app.diagnostics.Diagnostics.redact("SSH connect 100.97.54.19:22 as sjefke failed; host myserver", listOf("sjefke", "myserver", "ab"))
+        assertFalse(r.contains("100.97")); assertFalse(r.contains("sjefke")); assertFalse(r.contains("myserver")); assertTrue(r.contains("x.x.x.x:22"))
+        assertEquals("ab stays", nl.serverhub.app.diagnostics.Diagnostics.redact("ab stays", listOf("ab")))   // te korte geheimen worden genegeerd
+    }
+}

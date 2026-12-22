@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.9.0 | 18 | `ServerDeck-1.9.0-release.apk` | Server update fixed: runs detached on the server (survives lost connection/sleeping phone), live progress card with log, `--allow-releaseinfo-change`, lock/sudo pre-checks with clear messages, reboot-required hint. Errors are now logged automatically and persist; "Report a problem" copies a redacted report (no passwords/IPs/usernames) to paste to Claude |
 | 1.8.1 | 17 | `ServerDeck-1.8.1-release.apk` | Apps: categories as a compact bar at the top (icon + name + count) instead of the left column; compact tiles, 3 per row using the full width |
 | 1.8.0 | 16 | `ServerDeck-1.8.0-release.apk` | SSH terminal rebuilt as a real xterm-style emulator (cursor addressing, alternate screen, scroll regions, 256/true color, DEC line drawing, wide chars, terminal replies): vim, htop, less, top and Claude Code render correctly; live keyboard input (every key goes to the server), key row with arrows/Ctrl/Esc/Tab/PgUp, scrollback. Apps: new tile grid grouped by category (list view toggle), compact rows, no duplicate text |
 | 1.7.0 | 15 | `ServerDeck-1.7.0-release.apk` | Apps: categories as a left-hand rail (icon + count, only categories that have apps), automatic categorization of popular self-hosted apps (media, gaming, AI, files, security, network, productivity…), 4 new categories, existing "Other" apps re-sorted on scan |

@@ -36,6 +36,7 @@ class HubApp : Application() {
         tabs = TabManager(this, store, appScope)
         monitor = MonitorRepository(this, store, clients, notifier, appScope)
         ssh = nl.serverhub.app.ssh.SshManager(store, secrets, appScope)
+        nl.serverhub.app.diagnostics.ErrorSink.sink = { tag, msg -> appScope.launch { store.log("ERROR", tag, msg) } }
         notifier.createChannels()
         appScope.launch { MonitorWorker.schedule(this@HubApp, store.settings.get().backgroundCheckMinutes) }
         Thread.setDefaultUncaughtExceptionHandler(CrashLogger(this, Thread.getDefaultUncaughtExceptionHandler()))

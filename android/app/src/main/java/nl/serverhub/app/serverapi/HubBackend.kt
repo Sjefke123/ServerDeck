@@ -40,6 +40,7 @@ interface HubBackend {
     /** apt update + upgrade (niet-interactief). Geeft het einde van het log terug. */
     suspend fun upgradeServer(): ActionResult = throw ApiException(501, "Not supported in this mode")
     /** Haalt de nieuwste image op en maakt de container opnieuw aan (via Docker Compose als die het beheert). */
+    suspend fun upgradeStatus(): UpgradeStatus = throw ApiException(501, "Not supported in this mode")
     suspend fun updateContainer(name: String): ActionResult = throw ApiException(501, "Not supported in this mode")
     suspend fun upload(root: String, dir: String, fileName: String, file: File): ActionResult
 }

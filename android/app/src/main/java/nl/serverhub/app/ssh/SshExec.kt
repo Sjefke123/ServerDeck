@@ -18,6 +18,7 @@ class SshExec(
     private val target: () -> SshTarget?,
     private val known: suspend () -> List<KnownHost>,
     private val remember: suspend (KnownHost) -> Unit,
+    private val onError: (String) -> Unit = {},
 ) {
     private var session: Session? = null
     private val mutex = Mutex()
@@ -79,7 +80,7 @@ class SshExec(
         val st = mutex.withLock {
             val f = lastFail
             if (f != null && System.currentTimeMillis() - f.first < cooldownMs) f.second
-            else open(null).also { r -> lastFail = if (r is SshState.Connected) null else System.currentTimeMillis() to r }
+            else open(null).also { r -> lastFail = if (r is SshState.Connected) null else System.currentTimeMillis() to r; if (r is SshState.Failed) onError("SSH connect: ${r.message}") else if (r is SshState.HostKeyChanged) onError("SSH host key changed for ${r.hostPort}") }
         }
         if (st !is SshState.Connected) throw SshFailure(st, when (st) {
             is SshState.Failed -> st.message

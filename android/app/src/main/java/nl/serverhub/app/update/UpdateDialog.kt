@@ -42,7 +42,7 @@ fun UpdateDialog() {
                     try {
                         val f = Updater.download(ctx, hub.clients.plainHttp(), settings.updateRepo, settings.updateBranch, hub.secrets.get("github_token"), info) { progress = it }
                         hint = if (Updater.install(ctx, f)) "Download verified. Confirm the installation in the system dialog." else "Allow ServerDeck to install apps, then tap Update again."
-                    } catch (e: Exception) { error = e.message }
+                    } catch (e: Exception) { error = e.message; nl.serverhub.app.diagnostics.ErrorSink.log("app-update", e.message) }
                     busy = false
                 }
             }, enabled = !busy) { Text(if (busy) "Downloading…" else "Update now") }
