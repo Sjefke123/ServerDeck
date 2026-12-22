@@ -49,7 +49,7 @@ jobs:
           # 22.04: het pakket werkt dan ook op Debian 12
           - { os: ubuntu-22.04,   label: linux-x64,   ext: deb }
           - { os: windows-latest, label: windows-x64, ext: msi }
-          - { os: macos-15,       label: macos-arm64, ext: dmg }
+          - { os: macos-26,       label: macos-arm64, ext: dmg }
           - { os: macos-15-intel, label: macos-intel, ext: dmg }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
@@ -83,11 +83,22 @@ jobs:
           $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'
           $p = Start-Process $exe -PassThru; Start-Sleep 15
           if ($p.HasExited) { throw "ServerDeck stopte meteen (code $($p.ExitCode))" }; "start OK"
-          # update-knop: zelfde weg, met een draaiende app erbij gesloten
           Stop-Process -Id $p.Id; Start-Sleep 2
+      - name: Proef update-knop Windows (vorige versie naar deze)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Een echte upgrade: dezelfde versie opnieuw installeren weigert msiexec, en dat komt in het echt niet voor.
+          $new = "${{ needs.android.outputs.tag }}"
+          $prev = gh release list --limit 20 --json tagName --jq '.[].tagName' | Where-Object { $_ -match '^v\d' -and $_ -ne $new -and [version]$_.Substring(1) -ge [version]'1.10.1' } | Select-Object -First 1
+          if (-not $prev) { "nog geen vorige versie met update-knop"; exit 0 }
+          $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'
+          $u = Start-Process msiexec.exe -ArgumentList "/x `"$((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck').PSChildName)`" /passive /norestart" -Wait -PassThru
+          gh release download $prev --pattern ServerDeck-windows-x64.msi --output prev.msi
+          $i = Start-Process msiexec.exe -ArgumentList "/i `"$PWD\prev.msi`" /passive /norestart" -Wait -PassThru; "$prev -> $($i.ExitCode)"
           $env:SERVERDECK_GH_TOKEN = $env:GH_TOKEN; Start-Process $exe -ArgumentList '--reinstall'
           $log = Join-Path $HOME '.serverdeck/update.log'
-          for ($i = 0; $i -lt 60; $i++) { Start-Sleep 5; if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^update-(ok|failed)' -Quiet)) { break } }
+          for ($n = 0; $n -lt 60; $n++) { Start-Sleep 5; if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^update-(ok|failed)' -Quiet)) { break } }
           Start-Sleep 12; Get-Content $log
           if (-not (Select-String -Path $log -Pattern '^update-ok' -Quiet)) { throw 'update mislukt' }
           if (-not (Get-Process ServerDeck -ErrorAction SilentlyContinue)) { throw 'app draait niet na de update' }; 'update OK'
