@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.9.3 | 21 | `ServerDeck-1.9.3-release.apk` | Storage total fixed for ZFS: datasets no longer counted separately (each reported the whole pool's free space, giving 52.7 TB instead of the real size); real pool size/used/health from `zpool list`, ZFS pools shown on the Storage tab and in the Home disk widget; datasets show "used" without a misleading percentage |
 | 1.9.2 | 20 | `ServerDeck-1.9.2-release.apk` | Server update: removed the too-strict "another package operation is running" block (apt now waits up to 10 min for the dpkg lock itself); runs in the background with a notification when finished (WorkManager); optional "Also update Docker containers" (Compose pull + up -d per project) |
 | 1.9.1 | 19 | `ServerDeck-1.9.1-release.apk` | The "N updates on the server" chip on Home now opens Server → Updates directly; "Update server" button also at the top of the Versions tab; tab "System" renamed "Updates" and moved next to Monitoring; no empty space above charts without data; leftover Dutch ("Totaal", "3u") fixed |
 | 1.9.0 | 18 | `ServerDeck-1.9.0-release.apk` | Server update fixed: runs detached on the server (survives lost connection/sleeping phone), live progress card with log, `--allow-releaseinfo-change`, lock/sudo pre-checks with clear messages, reboot-required hint. Errors are now logged automatically and persist; "Report a problem" copies a redacted report (no passwords/IPs/usernames) to paste to Claude |

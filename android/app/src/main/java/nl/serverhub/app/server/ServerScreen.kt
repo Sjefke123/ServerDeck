@@ -225,17 +225,33 @@ private fun StorageTab() {
             is Load.Err -> item { ErrorBanner(s.message, onRetry = { loader.reload() }) }
             is Load.Ok -> {
                 val st = s.value
-                item { val total = st.filesystems.sumOf { it.total }; val used = st.filesystems.sumOf { it.used }
+                item { val (total, used) = StorageMath.totals(st.filesystems, st.pools)
                     HubCard(accentBorder = true) { Text("Total", style = MaterialTheme.typography.titleMedium); Text("${Fmt.bytes(used)} of ${Fmt.bytes(total)} used", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("Free: ${Fmt.bytes(total - used)} · ${st.filesystems.size} filesystems", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                        Text("Free: ${Fmt.bytes((total - used).coerceAtLeast(0))} · ${st.filesystems.count { it.type != "zfs" }} filesystems${if (st.pools.isNotEmpty()) " · ${st.pools.size} ZFS pool${if (st.pools.size > 1) "s" else ""}" else ""}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                if (st.pools.isNotEmpty()) {
+                    item { SectionHeader("ZFS pools") }
+                    items(st.pools, key = { "pool:" + it.name }) { p ->
+                        HubCard(contentPadding = PaddingValues(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); if (p.health.isNotBlank()) Text(p.health, style = MaterialTheme.typography.labelSmall, color = if (p.health == "ONLINE") Palette.ok else Palette.bad) }
+                            LinearProgressIndicator(progress = { (p.percent / 100).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp),
+                                color = if (p.percent >= 90) Palette.bad else if (p.percent >= 75) Palette.warn else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                            Text("${Fmt.bytes(p.alloc)} / ${Fmt.bytes(p.size)} (${p.percent.toInt()}%) · free ${Fmt.bytes(p.size - p.alloc)}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 item { SectionHeader("Filesystems & mounts") }
                 items(st.filesystems, key = { it.device + it.mount }) { f ->
                     HubCard(contentPadding = PaddingValues(12.dp)) {
                         Text(f.mount, style = MaterialTheme.typography.titleMedium)
                         Text("${f.device} · ${f.type}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        LinearProgressIndicator(progress = { (f.percent / 100).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp),
-                            color = if (f.percent >= 90) Palette.bad else if (f.percent >= 75) Palette.warn else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
-                        Text("${Fmt.bytes(f.used)} / ${Fmt.bytes(f.total)} (${f.percent.toInt()}%) · free ${Fmt.bytes(f.total - f.used)}", style = MaterialTheme.typography.bodyMedium)
+                        if (f.type == "zfs") {
+                            // ZFS-datasets delen de ruimte van hun pool: een percentage per dataset zou misleiden
+                            Text("${Fmt.bytes(f.used)} used · shares the free space of pool ${f.device.substringBefore('/')}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                        } else {
+                            LinearProgressIndicator(progress = { (f.percent / 100).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(vertical = 6.dp).height(8.dp),
+                                color = if (f.percent >= 90) Palette.bad else if (f.percent >= 75) Palette.warn else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                            Text("${Fmt.bytes(f.used)} / ${Fmt.bytes(f.total)} (${f.percent.toInt()}%) · free ${Fmt.bytes(f.total - f.used)}", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
                 if (st.devices.isNotEmpty()) {

@@ -137,7 +137,8 @@ class SshBackend(
         val devs = SshParsers.lsblk(exec.run("lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINTS,ROTA 2>/dev/null || lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINT,ROTA 2>/dev/null").out)
         val fs = SshParsers.dfAll(exec.run("df -P -B1 -T 2>/dev/null").out)
         val dk = docker("system df --format '{{json .}}'").takeIf { it.exit == 0 }?.let { SshParsers.dockerDf(it.out) } ?: emptyList()
-        return StorageInfo(devs, fs, dk)
+        val pools = SshParsers.zpools(exec.run("zpool list -Hp -o name,size,alloc,health 2>/dev/null").out)
+        return StorageInfo(devs, fs, dk, pools)
     }
 
     override suspend fun dirUsage(path: String): List<DirUsage> {
@@ -253,7 +254,7 @@ class SshBackend(
         val h = home()
         val skip = listOf("/var/lib/docker", "/var/lib/containers", "/snap", "/run", "/sys", "/proc", "/boot/efi")
         val mounts = SshParsers.dfAll(exec.run("df -P -B1 -T 2>/dev/null").out).filter { f -> skip.none { f.mount.startsWith(it) } }
-            .map { f -> FileRoot(f.mount, f.mount, "${f.type} · ${Fmt0.bytes(f.used)} of ${Fmt0.bytes(f.total)} (${f.percent.toInt()}%)", f.percent) }
+            .map { f -> if (f.type == "zfs") FileRoot(f.mount, f.mount, "zfs · ${Fmt0.bytes(f.used)} used") else FileRoot(f.mount, f.mount, "${f.type} · ${Fmt0.bytes(f.used)} of ${Fmt0.bytes(f.total)} (${f.percent.toInt()}%)", f.percent) }
         val extra = profile.fileRoots.split(',', '\n').map { it.trim() }.filter { it.startsWith("/") && it != "/" }.distinct().map { FileRoot(it, it, "extra folder") }
         val list = (listOf(FileRoot("Home", h, "home folder")) + mounts + extra).distinctBy { it.name }
         return list.also { rootsCache = System.currentTimeMillis() to it }

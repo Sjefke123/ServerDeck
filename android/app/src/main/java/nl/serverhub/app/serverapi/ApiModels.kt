@@ -80,7 +80,21 @@ data class BackupStatus(
 @Serializable data class BlockDevice(val name: String, val depth: Int = 0, val size: Long = 0, val type: String = "", val model: String = "", val fstype: String = "", val mountpoint: String = "", val rotational: Boolean? = null)
 @Serializable data class FsEntry(val device: String, val type: String, val mount: String, val total: Long, val used: Long, val percent: Double)
 @Serializable data class DockerUsage(val type: String, val count: String = "", val size: String = "", val reclaimable: String = "")
-@Serializable data class StorageInfo(val devices: List<BlockDevice> = emptyList(), val filesystems: List<FsEntry> = emptyList(), val docker: List<DockerUsage> = emptyList())
+/** Een ZFS-pool (echte grootte uit `zpool list`; losse datasets rapporteren elk de vrije ruimte van de héle pool). */
+@Serializable data class PoolInfo(val name: String, val size: Long, val alloc: Long, val health: String = "") { val percent: Double get() = if (size > 0) alloc * 100.0 / size else 0.0 }
+@Serializable data class StorageInfo(val devices: List<BlockDevice> = emptyList(), val filesystems: List<FsEntry> = emptyList(), val docker: List<DockerUsage> = emptyList(), val pools: List<PoolInfo> = emptyList())
+
+object StorageMath {
+    /** Totaal over alle schijven. ZFS-datasets tellen NIET mee (hun "grootte" bevat steeds de hele pool); de pools zelf wel. */
+    fun totals(fs: List<FsEntry>, pools: List<PoolInfo>): Pair<Long, Long> {
+        val plain = fs.filter { it.type != "zfs" }
+        val zfsFallback = if (pools.isEmpty()) fs.filter { it.type == "zfs" } else emptyList()   // geen zpool beschikbaar: ruwe schatting per pool
+        val perPool = zfsFallback.groupBy { it.device.substringBefore('/') }.map { (_, ds) -> ds.maxOf { it.total } to ds.sumOf { it.used } }
+        val total = plain.sumOf { it.total } + pools.sumOf { it.size } + perPool.sumOf { it.first }
+        val used = plain.sumOf { it.used } + pools.sumOf { it.alloc } + perPool.sumOf { it.second }
+        return total to used
+    }
+}
 @Serializable data class DirUsage(val path: String, val size: Long)
 
 @Serializable data class PkgUpgrade(val name: String, val from: String = "", val to: String = "", val security: Boolean = false)

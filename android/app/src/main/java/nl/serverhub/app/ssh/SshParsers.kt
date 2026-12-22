@@ -23,6 +23,7 @@ echo '###cpu2'; head -n1 /proc/stat
 echo '###net2'; cat /proc/net/dev
 echo '###mem'; grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo
 echo '###disk'; df -P -B1 2>/dev/null
+echo '###zpool'; zpool list -Hp -o name,size,alloc,health 2>/dev/null
 echo '###temp'; cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n1
 echo '###svc'; systemctl list-units --type=service --state=running --no-legend --no-pager 2>/dev/null | wc -l
 echo '###end'
@@ -91,7 +92,7 @@ echo '###end'
             cpuPercent = cpuPercent(s["cpu1"].orEmpty(), s["cpu2"].orEmpty()),
             cpuCount = s["ncpu"]?.trim()?.toIntOrNull() ?: 0,
             load = s["load"].orEmpty().split(' ').take(3).mapNotNull { it.toDoubleOrNull() },
-            mem = mem, swap = swap, disks = disks(s["disk"].orEmpty()), net = net(s["net1"].orEmpty(), s["net2"].orEmpty(), t2 - t1),
+            mem = mem, swap = swap, disks = disks(s["disk"].orEmpty()) + zpools(s["zpool"].orEmpty()).map { DiskInfo("ZFS pool ${it.name}", it.size, it.alloc, it.percent) }, net = net(s["net1"].orEmpty(), s["net2"].orEmpty(), t2 - t1),
             temperatureC = s["temp"]?.trim()?.toDoubleOrNull()?.let { if (it > 1000) it / 1000.0 else it },
             servicesRunning = s["svc"]?.trim()?.toIntOrNull() ?: 0, dockerRunning = dockerRunning, dockerTotal = dockerTotal,
             timestamp = System.currentTimeMillis() / 1000.0,
@@ -185,6 +186,13 @@ echo '###end'
         if (total <= 0) return@mapNotNull null
         FsEntry(f[0], f[1], f.drop(6).joinToString(" "), total, used, used * 100.0 / total)
     }.groupBy { it.device + it.total }.map { (_, v) -> v.minBy { it.mount.length } }.sortedBy { it.mount }.toList()
+
+    /** `zpool list -Hp -o name,size,alloc,health` (tab-gescheiden). */
+    fun zpools(text: String): List<PoolInfo> = text.lineSequence().mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 3) return@mapNotNull null
+        val size = f[1].toLongOrNull() ?: return@mapNotNull null; val alloc = f[2].toLongOrNull() ?: return@mapNotNull null
+        PoolInfo(f[0], size, alloc, f.getOrElse(3) { "" })
+    }.toList()
 
     /** `docker system df --format '{{json .}}'` */
     fun dockerDf(text: String): List<DockerUsage> = text.lineSequence().mapNotNull { l ->

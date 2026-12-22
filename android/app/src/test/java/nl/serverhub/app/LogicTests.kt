@@ -455,3 +455,48 @@ class RedactTest {
         assertEquals("ab stays", nl.serverhub.app.diagnostics.Diagnostics.redact("ab stays", listOf("ab")))   // te korte geheimen worden genegeerd
     }
 }
+
+class ZfsStorageTest {
+    @Test fun zfsDatasetsAreNotCountedTwiceInTheTotal() {
+        // zoals op de echte server: elke dataset rapporteert de ruimte van de hele pool (~3,2 TB)
+        val tb = 1_000_000_000_000L
+        val fs = listOf(
+            FsEntry("/dev/nvme0n1p2", "ext4", "/", 443_000_000_000, 273_000_000_000, 61.0),
+            FsEntry("Foto", "zfs", "/Foto", 3_200L * tb / 1000, 384_000, 0.0), FsEntry("Foto/immich", "zfs", "/Foto/immich", 3_400L * tb / 1000, 241_000_000_000, 6.0),
+            FsEntry("Foto/immich/db", "zfs", "/Foto/immich/db", 3_200L * tb / 1000, 342_000_000, 0.0), FsEntry("Foto/immich/uploads", "zfs", "/Foto/immich/uploads", 3_300L * tb / 1000, 200_000_000_000, 5.0),
+        )
+        val pool = PoolInfo("Foto", 3_600L * tb / 1000, 450_000_000_000, "ONLINE")
+        val (total, used) = StorageMath.totals(fs, listOf(pool))
+        assertEquals(443_000_000_000 + pool.size, total); assertEquals(273_000_000_000 + 450_000_000_000, used)
+        // zonder zpool-gegevens: één pool-schatting in plaats van elke dataset apart
+        val (t2, _) = StorageMath.totals(fs, emptyList()); assertEquals(443_000_000_000 + 3_400L * tb / 1000, t2)
+    }
+    @Test fun parsesZpoolListAndAddsPoolToDisks() {
+        val p = SshParsers.zpools("Foto\t3959979786240\t450000000000\tONLINE\ntank\t1000\t500\tDEGRADED\n")
+        assertEquals(listOf("Foto", "tank"), p.map { it.name }); assertEquals("DEGRADED", p[1].health); assertEquals(50.0, p[1].percent, 0.01)
+        val text = "###host\nsrv\n###disk\nFilesystem 1-blocks Used Available Capacity Mounted on\n/dev/sda1 1000 500 500 50% /\n###zpool\nFoto\t4000\t1000\tONLINE\n###end\n"
+        val d = SshParsers.system(text).disks; assertEquals(listOf("/", "ZFS pool Foto"), d.map { it.mount }); assertEquals(25.0, d[1].percent, 0.01)
+    }
+}
+
+class ZfsStorageTest {
+    @Test fun zfsDatasetsAreNotCountedTwiceInTheTotal() {
+        // zoals op de echte server: elke dataset rapporteert de ruimte van de hele pool (~3,2 TB)
+        val tb = 1_000_000_000L
+        val fs = listOf(
+            FsEntry("/dev/nvme0n1p2", "ext4", "/", 443_000_000_000, 273_000_000_000, 61.0),
+            FsEntry("Foto", "zfs", "/Foto", 3_200 * tb, 384_000, 0.0), FsEntry("Foto/immich", "zfs", "/Foto/immich", 3_400 * tb, 241_000_000_000, 6.0),
+            FsEntry("Foto/immich/db", "zfs", "/Foto/immich/db", 3_200 * tb, 342_000_000, 0.0), FsEntry("Foto/immich/uploads", "zfs", "/Foto/immich/uploads", 3_300 * tb, 200_000_000_000, 5.0),
+        )
+        val pool = PoolInfo("Foto", 3_600 * tb, 450_000_000_000, "ONLINE")
+        val (total, used) = StorageMath.totals(fs, listOf(pool))
+        assertEquals(443_000_000_000 + pool.size, total); assertEquals(273_000_000_000 + 450_000_000_000, used)
+        val (t2, _) = StorageMath.totals(fs, emptyList()); assertEquals(443_000_000_000 + 3_400 * tb, t2)   // zonder zpool: één pool-schatting
+    }
+    @Test fun parsesZpoolListAndAddsPoolToDisks() {
+        val p = SshParsers.zpools("Foto\t3959979786240\t450000000000\tONLINE\ntank\t1000\t500\tDEGRADED\n")
+        assertEquals(listOf("Foto", "tank"), p.map { it.name }); assertEquals("DEGRADED", p[1].health); assertEquals(50.0, p[1].percent, 0.01)
+        val text = "###host\nsrv\n###disk\nFilesystem 1-blocks Used Available Capacity Mounted on\n/dev/sda1 1000 500 500 50% /\n###zpool\nFoto\t4000\t1000\tONLINE\n###end\n"
+        val d = SshParsers.system(text).disks; assertEquals(listOf("/", "ZFS pool Foto"), d.map { it.mount }); assertEquals(25.0, d[1].percent, 0.01)
+    }
+}
