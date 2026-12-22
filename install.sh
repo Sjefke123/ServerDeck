@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# ServerDeck installeren of bijwerken op Mac en Linux:
+#   curl -fsSL https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.sh | bash
+set -euo pipefail
+
+main() {
+  local base="https://github.com/Sjefke123/ServerDeck/releases/latest/download" tmp
+  tmp=$(mktemp -d); chmod 755 "$tmp"; trap "rm -rf '$tmp'" EXIT
+  get() { echo "Downloading $1 ..."; curl -fL --progress-bar --retry 3 -o "$tmp/$1" "$base/$1" || { echo "Download failed. A new version may still be building: try again in 15 minutes, or see https://github.com/Sjefke123/ServerDeck/releases" >&2; exit 1; }; }
+
+  case "$(uname -s)" in
+    Darwin)
+      local arch=arm64; [ "$(uname -m)" = x86_64 ] && arch=intel
+      # Terminal onder Rosetta meldt x86_64 op een Apple-chip
+      [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ] && arch=arm64
+      get "ServerDeck-macos-$arch.dmg"
+      mkdir "$tmp/mnt"; hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/mnt" "$tmp/ServerDeck-macos-$arch.dmg"
+      # eerst kopiëren, dan pas de oude versie vervangen
+      cp -R "$tmp/mnt/ServerDeck.app" "$tmp/ServerDeck.app"; hdiutil detach -quiet "$tmp/mnt"
+      rm -rf /Applications/ServerDeck.app; mv "$tmp/ServerDeck.app" /Applications/
+      echo "Done. Open ServerDeck from Applications." ;;
+    Linux)
+      [ "$(uname -m)" = x86_64 ] || { echo "Sorry, ServerDeck for Linux needs a 64-bit Intel/AMD computer (this is $(uname -m))." >&2; exit 1; }
+      if command -v apt-get >/dev/null; then
+        local sudo=""; [ "$(id -u)" = 0 ] || sudo=sudo
+        get ServerDeck-linux-x64.deb
+        $sudo apt-get update -q || true
+        $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall --allow-downgrades "$tmp/ServerDeck-linux-x64.deb" </dev/null
+        echo "Done. Open ServerDeck from your app menu."
+      else
+        local v; v=$(java -version 2>&1 | sed -nE 's/.*version "([0-9]+).*/\1/p' | head -1)
+        [ "${v:-0}" -ge 17 ] || { echo "Install Java 17 or newer first (for example: sudo dnf install java-21-openjdk, or sudo pacman -S jre-openjdk)." >&2; exit 1; }
+        get ServerDeck-any-os-java17.jar
+        mkdir -p ~/.local/share/serverdeck ~/.local/bin; mv "$tmp/ServerDeck-any-os-java17.jar" ~/.local/share/serverdeck/ServerDeck.jar
+        printf '#!/bin/sh\nexec java -jar "$HOME/.local/share/serverdeck/ServerDeck.jar" "$@"\n' > ~/.local/bin/serverdeck; chmod +x ~/.local/bin/serverdeck
+        echo "Done. Start it with: ~/.local/bin/serverdeck"
+      fi ;;
+    *) echo "On Windows, open PowerShell and run: irm https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.ps1 | iex" >&2; exit 1 ;;
+  esac
+}
+main

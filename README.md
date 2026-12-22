@@ -1,7 +1,27 @@
 # ServerDeck
 
-Eén Android-app voor je eigen Debian-server: inloggen met je (Tailscale-)adres + SSH-login en ServerDeck scant zelf wat er draait.
+Eén app voor je eigen Debian-server, op Android, Windows, Mac en Linux: inloggen met je (Tailscale-)adres + SSH-login en ServerDeck scant zelf wat er draait.
 **Niets installeren op de server.**
+
+## Downloaden
+
+### 📱 Android
+**[Download ServerDeck voor Android (APK)](https://github.com/Sjefke123/ServerDeck/releases/latest/download/ServerDeck-android.apk)** · [hulp bij installeren](docs/INSTALLATIE.md)
+
+### 💻 Computer
+**Windows** (open PowerShell):
+```powershell
+irm https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.ps1 | iex
+```
+
+**Mac en Linux** (open Terminal):
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.sh | bash
+```
+
+Hetzelfde commando werkt ook om bij te werken. Liever zelf downloaden? Alles staat op de [Releases-pagina](https://github.com/Sjefke123/ServerDeck/releases/latest).
+
+## Wat kan het
 
 - **Home** met live status (CPU, RAM, opslag, netwerk, uptime, Docker), widgets per app/container, snelknoppen
 - **Apps** automatisch ontdekt (containers + websites), in de ingebouwde browser met tabs, sessies, autofill (Proton Pass e.d.)
@@ -10,15 +30,9 @@ Eén Android-app voor je eigen Debian-server: inloggen met je (Tailscale-)adres 
 - **Updaten**: server (`apt`), containers, en de app zelf (knop in Instellingen)
 - 9 thema's, biometrische vergrendeling, geheimen in de Android Keystore
 
-
-**Computer:** [Windows, macOS en Linux](docs/DESKTOP.md) · **Google-login:** [instellen](docs/GOOGLE.md)
-
-## Aan de slag
-Download de nieuwste APK uit [`output/`](https://github.com/Sjefke123/ServerDeck/tree/main/output) (`ServerDeck-<versie>-release.apk`) → zie **[docs/INSTALLATIE.md](docs/INSTALLATIE.md)**.
-
 ## Documentatie
-- [Installeren en bouwen](docs/INSTALLATIE.md) · [Architectuur](docs/ARCHITECTUUR.md) · [Testrapport](docs/TESTRAPPORT.md) · [Versies](output/VERSIES.md)
+- [Installeren en bouwen](docs/INSTALLATIE.md) · [Computer-app](docs/DESKTOP.md) · [Google-login instellen](docs/GOOGLE.md) · [Architectuur](docs/ARCHITECTUUR.md) · [Testrapport](docs/TESTRAPPORT.md) · [Versies](output/VERSIES.md)
 
 ## Status & eerlijkheid
-Getest: 42 JVM-tests (parsers, alerts, catalogus, back-upcodec, SSH tegen een echte lokale sshd). Niet automatisch getest: de Android-UI op een echt toestel.
+Getest: 73 Android-tests en de tests van de computer-app (parsers, alerts, catalogus, back-upcodec, SSH tegen een echte lokale sshd). Niet automatisch getest: de Android-UI op een echt toestel.
 Bugs? Meer → Diagnostiek → Exporteren.

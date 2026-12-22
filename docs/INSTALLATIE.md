@@ -1,7 +1,7 @@
 # Installeren en bouwen
 
 ## Op je telefoon
-1. Download de nieuwste `output/ServerDeck-<versie>-release.apk` (zie `output/update.json` voor de actuele versie).
+1. Download de APK: <https://github.com/Sjefke123/ServerDeck/releases/latest/download/ServerDeck-android.apk>
 2. Open het bestand en sta "installeren uit onbekende bronnen" toe.
 3. Volgende versies: Meer → Instellingen → **App-update** (leest `output/update.json` uit deze repo, controleert SHA-256).
 

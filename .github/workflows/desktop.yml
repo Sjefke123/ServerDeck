@@ -1,67 +1,93 @@
-# Bouwt de ServerDeck-computerapp voor Windows, macOS en Linux en zet de installers op een GitHub Release.
-# Starten: GitHub -> Actions -> "Desktop apps" -> Run workflow (of automatisch bij een wijziging in desktop/).
-name: Desktop apps
+# Zet elke versie op één GitHub Release: de Android-APK meteen, daarna de installers voor Windows, macOS en Linux.
+# Start vanzelf bij een nieuwe versie, of met de hand: Actions -> "Release" -> Run workflow.
+name: Release
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "output/update.json", "install.sh", "install.ps1", ".github/workflows/desktop.yml"]
+
+concurrency: { group: release, cancel-in-progress: true }
 
 permissions:
   contents: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
-  build:
+  android:
+    runs-on: ubuntu-latest
+    outputs: { tag: "${{ steps.v.outputs.tag }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          VER=$(jq -r .versionName output/update.json); echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+          APK=$(jq -r .apk output/update.json); echo "$(jq -r .sha256 output/update.json)  $APK" | sha256sum -c
+          cp "$APK" ServerDeck-android.apk
+          cat > notes.md <<NOTES
+          **Android:** download \`ServerDeck-android.apk\` hieronder.
+
+          **Windows** (PowerShell): \`irm https://raw.githubusercontent.com/$GH_REPO/main/install.ps1 | iex\`
+
+          **Mac en Linux** (Terminal): \`curl -fsSL https://raw.githubusercontent.com/$GH_REPO/main/install.sh | bash\`
+
+          $(grep -F "| $VER |" output/VERSIES.md | awk -F'|' '{print $5}')
+          NOTES
+          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --target "$GITHUB_SHA" --title "ServerDeck $VER" --notes-file notes.md --latest
+          gh release upload "v$VER" ServerDeck-android.apk --clobber
+
+  desktop:
+    needs: android
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest,    label: linux-x64,  ext: deb }
-          - { os: windows-latest,   label: windows-x64, ext: msi }
-          - { os: macos-latest,     label: macos-arm64, ext: dmg }
-          - { os: macos-15-intel,   label: macos-intel, ext: dmg }
+          # 22.04: het pakket werkt dan ook op Debian 12
+          - { os: ubuntu-22.04,   label: linux-x64,   ext: deb }
+          - { os: windows-latest, label: windows-x64, ext: msi }
+          - { os: macos-latest,   label: macos-arm64, ext: dmg }
+          - { os: macos-15-intel, label: macos-intel, ext: dmg }
     runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
-      - name: Tests
+      - name: Tests en installer
         working-directory: desktop
-        run: ./gradlew test --no-daemon
-        shell: bash
-      - name: Installer bouwen
-        working-directory: desktop
-        run: ./gradlew packageDistributionForCurrentOS --no-daemon
-        shell: bash
-      - name: Bestand hernoemen
-        shell: bash
+        run: ./gradlew test packageDistributionForCurrentOS --no-daemon
+      - name: Op de Release zetten
         run: |
-          VER=$(grep -E '^val appVersion' desktop/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          mkdir -p dist
-          F=$(find desktop/build/compose/binaries -name "*.${{ matrix.ext }}" | head -1)
-          cp "$F" "dist/ServerDeck-${VER}-${{ matrix.label }}.${{ matrix.ext }}"
-          ls -la dist
-      - uses: actions/upload-artifact@v4
-        with: { name: "ServerDeck-${{ matrix.label }}", path: dist/*, if-no-files-found: error }
+          cp "$(find desktop/build/compose/binaries -name '*.${{ matrix.ext }}' | head -1)" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}"
+          gh release upload "${{ needs.android.outputs.tag }}" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}" --clobber
+      - name: Jar voor alle systemen
+        if: matrix.label == 'linux-x64'
+        run: |
+          (cd desktop && ./gradlew packageUberJarForCurrentOS --no-daemon)
+          cp desktop/build/compose/jars/*.jar ServerDeck-any-os-java17.jar
+          gh release upload "${{ needs.android.outputs.tag }}" ServerDeck-any-os-java17.jar --clobber
 
-  release:
-    needs: build
-    if: always() && needs.build.result != 'cancelled'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: dist, merge-multiple: true }
-      - name: Universele jar (alle besturingssystemen, vereist Java 17+)
-        uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "21" }
-      - name: Release publiceren
-        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      # Proef: precies het commando dat gebruikers draaien, en daarna de app starten
+      - name: Proefinstallatie Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          VER=$(grep -E '^val appVersion' desktop/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          (cd desktop && ./gradlew packageUberJarForCurrentOS --no-daemon) && cp desktop/build/compose/jars/*.jar "dist/ServerDeck-${VER}-any-os-java17.jar" || true
-          TAG="desktop-v${VER}"
-          NOTES="ServerDeck ${VER} voor computers. Windows: .msi · macOS: .dmg (Apple Silicon of Intel) · Linux: .deb · .jar werkt overal met Java 17+. Windows/macOS tonen een waarschuwing omdat de app niet ondertekend is; zie docs/DESKTOP.md."
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "ServerDeck ${VER} (Windows, macOS, Linux)" --notes "$NOTES"
-          gh release upload "$TAG" dist/* --clobber
+          Get-Content -Raw ./install.ps1 | Invoke-Expression
+          $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'
+          $p = Start-Process $exe -PassThru; Start-Sleep 15
+          if ($p.HasExited) { throw "ServerDeck stopte meteen (code $($p.ExitCode))" }; Stop-Process -Id $p.Id; "OK"
+      - name: Proefinstallatie macOS
+        if: runner.os == 'macOS'
+        run: |
+          cat install.sh | bash
+          /Applications/ServerDeck.app/Contents/MacOS/ServerDeck & P=$!; sleep 15; kill -0 $P && kill $P && echo OK
+      - name: Proefinstallatie Linux
+        if: runner.os == 'Linux'
+        run: |
+          cat install.sh | bash
+          sudo apt-get install -y -q xvfb >/dev/null
+          Xvfb :9 & sleep 2; DISPLAY=:9 /opt/serverdeck/bin/ServerDeck & P=$!; sleep 15; kill -0 $P && kill $P && echo OK

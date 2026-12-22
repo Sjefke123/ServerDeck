@@ -9,7 +9,8 @@ plugins {
     id("org.jetbrains.compose") version "1.7.3"
 }
 
-val appVersion = "1.0.0"
+// Zelfde versienummer als de Android-app
+val appVersion = Regex("versionName = \"([^\"]+)\"").find(file("../android/app/build.gradle.kts").readText())!!.groupValues[1]
 group = "nl.serverhub"
 version = appVersion
 
@@ -54,8 +55,8 @@ compose.desktop {
             description = "ServerDeck: manage your Debian server over SSH"
             vendor = "ServerDeck"
             modules("java.sql", "jdk.unsupported", "java.net.http", "jdk.httpserver", "java.naming", "jdk.crypto.ec")
-            linux { iconFile.set(project.file("icons/icon.png")) }
-            windows { menuGroup = "ServerDeck"; upgradeUuid = "6b3f8a52-9c1e-4c0a-9b6e-2d4f7a1c5e10" }
+            linux { shortcut = true; menuGroup = "Utility"; iconFile.set(project.file("icons/icon.png")) }
+            windows { perUserInstall = true; menu = true; shortcut = true; menuGroup = "ServerDeck"; upgradeUuid = "6b3f8a52-9c1e-4c0a-9b6e-2d4f7a1c5e10" }
             macOS { bundleID = "nl.serverhub.desktop" }
         }
     }
