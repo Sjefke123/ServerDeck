@@ -36,20 +36,20 @@ fun AppCard(
     }
 }
 
-/** Tegel voor de rasterweergave: groot logo, naam, korte regel; tik = openen. */
+/** Compacte tegel voor de rasterweergave: logo, naam, korte regel; tik = openen. */
 @Composable
 fun AppTile(app: AppEntry, status: Status, onOpen: () -> Unit, onFavorite: () -> Unit, modifier: Modifier = Modifier, menu: @Composable () -> Unit) {
-    HubCard(modifier, onClick = onOpen, accentBorder = app.favorite, contentPadding = PaddingValues(start = 12.dp, top = 4.dp, bottom = 14.dp, end = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(status, Modifier.padding(top = 2.dp), size = 10)
+    HubCard(modifier, onClick = onOpen, accentBorder = app.favorite, contentPadding = PaddingValues(start = 10.dp, top = 0.dp, bottom = 10.dp, end = 0.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(30.dp)) {
+            StatusDot(status, Modifier.padding(top = 4.dp), size = 8)
             Spacer(Modifier.weight(1f))
-            IconButton(onFavorite, Modifier.size(36.dp)) { Icon(if (app.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorite", Modifier.size(20.dp), tint = if (app.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
-            menu()
+            IconButton(onFavorite, Modifier.size(30.dp)) { Icon(if (app.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, "Favorite", Modifier.size(17.dp), tint = if (app.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { menu() }
         }
         Column(Modifier.fillMaxWidth().padding(end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AppIcon(app, 60.dp, pickable = true)
-            Spacer(Modifier.height(10.dp))
-            Text(app.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AppIcon(app, 44.dp, pickable = true)
+            Spacer(Modifier.height(6.dp))
+            Text(app.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(AppCatalog.subtitle(app), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

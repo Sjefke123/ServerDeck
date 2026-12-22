@@ -85,6 +85,7 @@ fun AppsScreen(nav: NavHostController) {
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search apps…") }, singleLine = true,
             leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") } }, shape = MaterialTheme.shapes.large)
+        CategoryBar(mine.filter { !it.hidden }, cat, onlyFav, { cat = null; onlyFav = false }, { cat = null; onlyFav = !onlyFav }, { c -> onlyFav = false; cat = if (cat == c) null else c })
         var sortMenu by remember { mutableStateOf(false) }
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${list.size} apps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -93,14 +94,12 @@ fun AppsScreen(nav: NavHostController) {
                 DropdownMenu(sortMenu, { sortMenu = false }) { AppCatalog.Sort.values().forEach { s -> DropdownMenuItem({ Text(s.label) }, { sort = s; sortMenu = false }) } }
             }
         }
-        Row(Modifier.weight(1f)) {
-            CategoryRail(mine.filter { !it.hidden }, cat, onlyFav, { cat = null; onlyFav = false }, { cat = null; onlyFav = !onlyFav }, { c -> onlyFav = false; cat = if (cat == c) null else c })
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f)) {
         msg?.let { Box(Modifier.padding(horizontal = 16.dp)) { InfoBanner(it) } }
         if (list.isEmpty()) EmptyState(Icons.Rounded.Apps, if (mine.isEmpty()) "No apps yet" else "No results", if (mine.isEmpty()) "Discover apps via Docker or add them manually." else "Adjust your search or filters.", "Discover apps") { nav.navigate(Routes.DISCOVER) }
     val appMenu: @Composable (AppEntry) -> Unit = { a ->
                     Box {
-                        IconButton({ menuFor = a }) { Icon(Icons.Rounded.MoreVert, "Options") }
+                        IconButton({ menuFor = a }, Modifier.size(34.dp)) { Icon(Icons.Rounded.MoreVert, "Options", Modifier.size(20.dp)) }
                         DropdownMenu(menuFor?.id == a.id, { menuFor = null }) {
                             DropdownMenuItem({ Text("Edit") }, { menuFor = null; nav.navigate(Routes.appEdit(a.id)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
                             DropdownMenuItem({ Text("Check status") }, { menuFor = null; scope.launch { hub.monitor.refreshNow() } }, leadingIcon = { Icon(Icons.Rounded.MonitorHeart, null) })
@@ -136,7 +135,6 @@ fun AppsScreen(nav: NavHostController) {
             items(loose, key = { it.id }) { a -> cardFor(a) }
         }
             }
-        }
     }
     removeFor?.let { a ->
         ConfirmDialog("Remove from catalog?", "\"${a.name}\" is only removed from ServerDeck. The real application on your server is left untouched.", "Delete", danger = true,
@@ -173,25 +171,25 @@ object Shortcuts {
     }
 }
 
-/** Linker kolom: Alles, Favorieten en alleen de categorieën waar apps in zitten (met icoon en aantal). */
+/** Compacte categoriebalk bovenaan: Alles, Favorieten en alleen categorieën met apps (icoon + naam + aantal). */
 @Composable
-private fun CategoryRail(apps: List<AppEntry>, selected: AppCategory?, onlyFav: Boolean, onAll: () -> Unit, onFav: () -> Unit, onCat: (AppCategory) -> Unit) {
+private fun CategoryBar(apps: List<AppEntry>, selected: AppCategory?, onlyFav: Boolean, onAll: () -> Unit, onFav: () -> Unit, onCat: (AppCategory) -> Unit) {
     val counts = apps.groupingBy { it.category }.eachCount()
-    Column(Modifier.width(66.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 6.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        RailItem(Icons.Rounded.Apps, "All", apps.size, selected == null && !onlyFav, onAll)
-        RailItem(Icons.Rounded.Star, "Favorites", apps.count { it.favorite }, onlyFav, onFav)
-        AppCategory.values().filter { (counts[it] ?: 0) > 0 || it == selected }.forEach { c -> RailItem(IconCatalog.get(AppCatalog.iconFor(c)), shortLabel(c), counts[c] ?: 0, selected == c, { onCat(c) }) }
+    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        item { BarPill(Icons.Rounded.Apps, "All", apps.size, selected == null && !onlyFav, onAll) }
+        item { BarPill(Icons.Rounded.Star, "Favorites", apps.count { it.favorite }, onlyFav, onFav) }
+        items(AppCategory.values().filter { (counts[it] ?: 0) > 0 || it == selected }) { c -> BarPill(IconCatalog.get(AppCatalog.iconFor(c)), shortLabel(c), counts[c] ?: 0, selected == c) { onCat(c) } }
     }
 }
 
 @Composable
-private fun RailItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(width = 52.dp, height = 32.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
-            Icon(icon, label, Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("$count", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun BarPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.clip(RoundedCornerShape(50)).background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+        .clickable(onClick = onClick).padding(start = 10.dp, end = 11.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(16.dp), tint = fg); Spacer(Modifier.width(5.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+        Spacer(Modifier.width(5.dp)); Text("$count", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.75f))
     }
 }
 
@@ -213,11 +211,11 @@ private fun AppGrid(
         (if (favs.isNotEmpty()) listOf("Favorites" to favs) else emptyList()) +
         (if (favFirst) rest.groupBy { it.category }.toSortedMap().map { (c, l) -> c.label to l } else listOf(null to rest))
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-        androidx.compose.foundation.lazy.grid.GridCells.Fixed(2), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+        androidx.compose.foundation.lazy.grid.GridCells.Adaptive(108.dp), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         sections.forEach { (title, apps) ->
-            if (title != null) item(key = "h:$title", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { SectionHeader(title, Modifier.padding(start = 4.dp)) }
+            if (title != null) item(key = "h:$title", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 0.dp)) }
             items(apps.size, key = { i -> (title ?: "") + apps[i].id }) { i -> val a = apps[i]; AppTile(a, appStatus(snap, a), { onOpen(a) }, { onFav(a) }) { menu(a) } }
         }
     }

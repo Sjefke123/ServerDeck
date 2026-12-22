@@ -1,1 +1,1 @@
-{"versionCode":16,"versionName":"1.8.0","apk":"output/ServerDeck-1.8.0-release.apk","sha256":"76abc9cc66f50da6f3bf0e12003879ab73b142117033c85511db922e513bc00b","notes":"Real terminal emulator (vim/htop/Claude Code work) and new Apps grid."}
+{"versionCode":17,"versionName":"1.8.1","apk":"output/ServerDeck-1.8.1-release.apk","sha256":"cbf2237b3d19ead62bb1e69b9559e3263d182b233dc1301f5f811f3347afabe1","notes":"Compact category bar on top, 3-column tiles."}
