@@ -2,6 +2,7 @@
 
 | Versie | Build | Bestand | Wat is nieuw |
 |---|---|---|---|
+| 1.10.1 | 23 | `ServerDeck-1.10.1-release.apk` | Computer app: Apps tab loads quickly and no longer hangs, apps appear while scanning, opening apps works on KDE/Nobara, and an update button. Android: same as 1.10.0 |
 | 1.10.0 | 22 | `ServerDeck-1.10.0-release.apk` | Sign in with Google (encrypted sync, one-time setup in docs/GOOGLE.md). Fixes: ZFS pool size for non-root users and RAIDZ; fast typing in the terminal could swap letters; trusted host key type was not enforced; update stuck on "running" after a reboot; failed container updates were reported as successful; stopped apps were started by the container update; duplicate containers with custom project names; rename/move reported success when the name already existed |
 | 1.9.3 | 21 | `ServerDeck-1.9.3-release.apk` | Storage total fixed for ZFS: datasets no longer counted separately (each reported the whole pool's free space, giving 52.7 TB instead of the real size); real pool size/used/health from `zpool list`, ZFS pools shown on the Storage tab and in the Home disk widget; datasets show "used" without a misleading percentage |
 | 1.9.2 | 20 | `ServerDeck-1.9.2-release.apk` | Server update: removed the too-strict "another package operation is running" block (apt now waits up to 10 min for the dpkg lock itself); runs in the background with a notification when finished (WorkManager); optional "Also update Docker containers" (Compose pull + up -d per project) |

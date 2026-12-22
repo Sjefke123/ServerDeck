@@ -27,6 +27,7 @@ class Conn(val profile: ServerProfile, private val password: String?, val store:
     private var n = 0
     /** Open terminals: blijven lopen als je naar een ander tabblad gaat. */
     val terminals = mutableStateListOf<SshSession>()
+    val apps by lazy { AppsModel(this, scope) }
     fun newTerminal() { val t = target() ?: return; terminals.add(SshSession("t${++n}", t, { store.knownHosts() }, { store.addKnownHost(it) }, scope).also { it.connect() }) }
     fun close() { terminals.forEach { it.disconnect() }; terminals.clear(); scope.cancel(); exec.close() }
 }

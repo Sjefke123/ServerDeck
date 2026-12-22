@@ -11,23 +11,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.serverhub.app.appmanager.AppCatalog
 import nl.serverhub.app.model.AppEntry
 import nl.serverhub.app.serverapi.*
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
 
 @Composable
-fun UpdatesScreen(conn: Conn) {
+fun UpdatesScreen(conn: Conn, updater: AppUpdater) {
     val scope = rememberCoroutineScope()
     val upd = rememberLoader(conn) { conn.backend.updates() }
     var up by remember { mutableStateOf(UpgradeStatus()) }; var starting by remember { mutableStateOf(false) }; var withContainers by remember { mutableStateOf(false) }
@@ -40,6 +32,7 @@ fun UpdatesScreen(conn: Conn) {
         }
     }
     Page("Updates", { IconButton({ upd.reload() }) { Icon(Icons.Rounded.Refresh, "Refresh") } }) {
+        AppUpdatePanel(updater)
         msg?.let { InfoBox(it) }
         Panel(Modifier.fillMaxWidth()) {
             Text("Update everything", style = MaterialTheme.typography.titleMedium)
@@ -78,51 +71,22 @@ fun UpdatesScreen(conn: Conn) {
     }
 }
 
-private val http: HttpClient by lazy { HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NORMAL).build() }
-
-/** Probeert http/https op host:poort en geeft (url, titel) terug als er een website antwoordt. */
-private suspend fun probe(host: String, port: Int): Pair<String, String?>? = withContext(Dispatchers.IO) {
-    for (scheme in listOf("http", "https")) {
-        val url = "$scheme://$host:$port"
-        try {
-            val r = http.send(HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(4)).GET().build(), HttpResponse.BodyHandlers.ofInputStream())
-            val ct = r.headers().firstValue("content-type").orElse(""); val body = r.body().use { String(it.readNBytes(65536)) }
-            if (r.statusCode() == 400 && scheme == "http" && body.contains("https", true)) continue   // http op een https-poort
-            if (ct.contains("html", true) || ct.contains("json", true) || body.contains("<html", true) || r.statusCode() in listOf(401, 403)) return@withContext url to Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1)?.trim()?.take(60)
-        } catch (_: javax.net.ssl.SSLException) {
-            // Eigen (zelfondertekend) certificaat, zoals Proxmox: het is wel een https-site. We lezen er niets van; de browser waarschuwt zelf.
-            if (scheme == "https") return@withContext url to null
-        } catch (_: Exception) {}
-    }
-    null
-}
-
 @Composable
 fun AppsScreen(conn: Conn) {
-    val scope = rememberCoroutineScope(); val pid = conn.profile.id
-    var apps by remember { mutableStateOf(AppCatalog.recategorize(conn.store.apps(pid))) }
-    var scanning by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<String?>(null) }; var addDialog by remember { mutableStateOf(false) }; var query by remember { mutableStateOf("") }; var showHidden by remember { mutableStateOf(false) }
-    fun save(l: List<AppEntry>) { apps = l; conn.store.saveApps(pid, l) }
-    suspend fun scan() {
-        scanning = true; msg = null
-        try {
-            val found = conn.backend.discover().apps.filter { it.port != null }
-            val probed = coroutineScope { found.map { d -> async { probe(conn.profile.sshHost, d.port!!)?.let { d to it } } }.awaitAll().filterNotNull() }
-            val entries = probed.map { (d, p) -> AppCatalog.fromDiscovered(d.copy(url = p.first, name = if (d.name.startsWith("Port ") || d.source == "port") (p.second ?: d.name) else d.name), pid) }
-            val (merged, added) = AppCatalog.merge(apps, entries); save(AppCatalog.recategorize(merged)); msg = "${found.size} ports/containers found, ${probed.size} are websites, $added new."
-        } catch (e: Exception) { msg = "Scan failed: ${e.message}" }
-        scanning = false
-    }
-    LaunchedEffect(conn) { if (apps.isEmpty()) scan() }
+    val model = conn.apps; val pid = conn.profile.id; val apps = model.apps; val scanning = model.scanning
+    var addDialog by remember { mutableStateOf(false) }; var query by remember { mutableStateOf("") }; var showHidden by remember { mutableStateOf(false) }
+    fun save(l: List<AppEntry>) = model.save(l)
+    LaunchedEffect(conn) { model.scanOnce() }
     val shown = apps.filter { it.hidden == showHidden && (query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true)) }.sortedWith(compareBy({ it.category.ordinal }, { it.name.lowercase() }))
-    Page("Apps", { OutlinedTextField(query, { query = it }, Modifier.width(240.dp), placeholder = { Text("Search…") }, singleLine = true); Spacer(Modifier.width(8.dp)); if (showHidden || apps.any { it.hidden }) TextButton({ showHidden = !showHidden }) { Text(if (showHidden) "Back" else "Hidden (${apps.count { it.hidden }})") }; IconButton({ addDialog = true }) { Icon(Icons.Rounded.Add, "Add") }; IconButton({ scope.launch { scan() } }, enabled = !scanning) { Icon(Icons.Rounded.Radar, "Scan") } }) {
-        if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth()); msg?.let { InfoBox(it) }
+    Page("Apps", { OutlinedTextField(query, { query = it }, Modifier.width(240.dp), placeholder = { Text("Search…") }, singleLine = true); Spacer(Modifier.width(8.dp)); if (showHidden || apps.any { it.hidden }) TextButton({ showHidden = !showHidden }) { Text(if (showHidden) "Back" else "Hidden (${apps.count { it.hidden }})") }; IconButton({ addDialog = true }) { Icon(Icons.Rounded.Add, "Add") }; IconButton({ model.scan() }, enabled = !scanning) { Icon(Icons.Rounded.Radar, "Scan") } }) {
+        if (scanning) { if (model.progress > 0f) LinearProgressIndicator(progress = { model.progress }, Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        model.msg?.let { InfoBox(it) }
         if (shown.isEmpty() && !scanning) InfoBox("No apps yet. Tap the radar icon to scan your server for websites and containers, or add one with +.")
         shown.groupBy { it.category }.forEach { (cat, list) ->
             Section(cat.label)
             list.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { a -> Panel(Modifier.weight(1f), onClick = { runCatching { java.awt.Desktop.getDesktop().browse(URI(a.url)) }.onFailure { msg = "Could not open a browser. Address: ${a.url}" } }) {
+                    row.forEach { a -> Panel(Modifier.weight(1f), onClick = { if (!openUrl(a.url)) model.msg = "Could not open a browser. Address: ${a.url}" }) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(AppCatalog.subtitle(a), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             IconButton({ save(apps.map { if (it.id == a.id) it.copy(hidden = !a.hidden) else it }) }) { Icon(if (a.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, if (a.hidden) "Show" else "Hide") } }
                     } }

@@ -23,25 +23,35 @@ import nl.serverhub.app.model.ConnectionType
 import nl.serverhub.app.model.ServerProfile
 import nl.serverhub.app.ssh.SshState
 
-fun main() = application {
+fun main(args: Array<String>) {
+    // Voor de automatische proef: download en installeer de nieuwste versie opnieuw via dezelfde weg als de knop
+    if ("--reinstall" in args) kotlinx.coroutines.runBlocking {
+        val s = DesktopStore(); val r = Updates.latest() ?: error("No release for this system"); Updates.installAndRestart(Updates.download(r, java.io.File(s.dir, "update")), s, r.version)
+    }
+    app()
+}
+
+private fun app() = application {
     val store = remember { DesktopStore() }
+    val appScope = rememberCoroutineScope(); val updater = remember { AppUpdater(store, appScope) }
+    LaunchedEffect(Unit) { while (true) { updater.check(silent = true); kotlinx.coroutines.delay(6 * 3600_000L) } }
     var dark by remember { mutableStateOf(store.setting("dark", "true") == "true") }
     Window(onCloseRequest = ::exitApplication, title = "ServerDeck", state = rememberWindowState(width = 1180.dp, height = 780.dp)) {
         ServerDeckTheme(dark) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(store, dark) { dark = it; store.setSetting("dark", it.toString()) } }
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(store, updater, dark) { dark = it; store.setSetting("dark", it.toString()) } }
         }
     }
 }
 
 @Composable
-fun Root(store: DesktopStore, dark: Boolean, setDark: (Boolean) -> Unit) {
+fun Root(store: DesktopStore, updater: AppUpdater, dark: Boolean, setDark: (Boolean) -> Unit) {
     var conn by remember { mutableStateOf<Conn?>(null) }
     val c = conn
-    if (c == null) LoginScreen(store, dark, setDark) { conn = it } else Shell(c, dark, setDark) { c.close(); conn = null }
+    if (c == null) LoginScreen(store, updater, dark, setDark) { conn = it } else Shell(c, updater, dark, setDark) { c.close(); conn = null }
 }
 
 @Composable
-fun LoginScreen(store: DesktopStore, dark: Boolean, setDark: (Boolean) -> Unit, onConnected: (Conn) -> Unit) {
+fun LoginScreen(store: DesktopStore, updater: AppUpdater, dark: Boolean, setDark: (Boolean) -> Unit, onConnected: (Conn) -> Unit) {
     val scope = rememberCoroutineScope()
     var profiles by remember { mutableStateOf(store.profiles()) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
@@ -86,6 +96,7 @@ fun LoginScreen(store: DesktopStore, dark: Boolean, setDark: (Boolean) -> Unit, 
                     }
                 }
             }
+            AppUpdatePanel(updater); Spacer(Modifier.height(8.dp))
             GooglePanel(store) { profiles = store.profiles(); fill(null) }
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Dark theme", Modifier.weight(1f)); Switch(dark, setDark) }
         }
@@ -123,13 +134,13 @@ private enum class Tab(val label: String, val icon: androidx.compose.ui.graphics
 }
 
 @Composable
-fun Shell(conn: Conn, dark: Boolean, setDark: (Boolean) -> Unit, onDisconnect: () -> Unit) {
+fun Shell(conn: Conn, updater: AppUpdater, dark: Boolean, setDark: (Boolean) -> Unit, onDisconnect: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.DASH) }
     Row(Modifier.fillMaxSize()) {
         NavigationRail(containerColor = MaterialTheme.colorScheme.surface, header = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) { Text("ServerDeck", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary); Text(conn.profile.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }) {
-            Tab.values().forEach { t -> NavigationRailItem(tab == t, { tab = t }, { Icon(t.icon, t.label) }, label = { Text(t.label) }, modifier = Modifier.padding(vertical = 2.dp)) }
+            Tab.values().forEach { t -> NavigationRailItem(tab == t, { tab = t }, { if (t == Tab.UPDATES && updater.available != null) BadgedBox({ Badge() }) { Icon(t.icon, t.label) } else Icon(t.icon, t.label) }, label = { Text(t.label) }, modifier = Modifier.padding(vertical = 2.dp)) }
             Spacer(Modifier.weight(1f))
             IconButton({ setDark(!dark) }) { Icon(if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, "Theme") }
             IconButton(onDisconnect) { Icon(Icons.Rounded.Logout, "Disconnect") }
@@ -137,7 +148,7 @@ fun Shell(conn: Conn, dark: Boolean, setDark: (Boolean) -> Unit, onDisconnect: (
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when (tab) {
                 Tab.DASH -> DashboardScreen(conn); Tab.DOCKER -> DockerScreen(conn); Tab.SERVICES -> ServicesScreen(conn); Tab.STORAGE -> StorageScreen(conn)
-                Tab.UPDATES -> UpdatesScreen(conn); Tab.APPS -> AppsScreen(conn); Tab.FILES -> FilesScreen(conn); Tab.TERMINAL -> TerminalScreen(conn)
+                Tab.UPDATES -> UpdatesScreen(conn, updater); Tab.APPS -> AppsScreen(conn); Tab.FILES -> FilesScreen(conn); Tab.TERMINAL -> TerminalScreen(conn)
             }
         }
     }

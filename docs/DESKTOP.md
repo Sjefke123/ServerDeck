@@ -12,6 +12,8 @@ irm https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.ps1 | ie
 curl -fsSL https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.sh | bash
 ```
 
+Of klik in de app op **Check for updates** (inlogscherm of tabblad *Updates*, vanaf versie 1.10.1).
+
 ## Zelf downloaden
 
 Downloads: <https://github.com/Sjefke123/ServerDeck/releases>

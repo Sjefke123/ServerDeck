@@ -82,12 +82,23 @@ jobs:
           Get-Content -Raw ./install.ps1 | Invoke-Expression
           $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'
           $p = Start-Process $exe -PassThru; Start-Sleep 15
-          if ($p.HasExited) { throw "ServerDeck stopte meteen (code $($p.ExitCode))" }; Stop-Process -Id $p.Id; "OK"
+          if ($p.HasExited) { throw "ServerDeck stopte meteen (code $($p.ExitCode))" }; "start OK"
+          # update-knop: zelfde weg, met een draaiende app erbij gesloten
+          Stop-Process -Id $p.Id; Start-Sleep 2
+          $env:SERVERDECK_GH_TOKEN = $env:GH_TOKEN; Start-Process $exe -ArgumentList '--reinstall'
+          $log = Join-Path $HOME '.serverdeck/update.log'
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep 5; if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^update-(ok|failed)' -Quiet)) { break } }
+          Start-Sleep 12; Get-Content $log
+          if (-not (Select-String -Path $log -Pattern '^update-ok' -Quiet)) { throw 'update mislukt' }
+          if (-not (Get-Process ServerDeck -ErrorAction SilentlyContinue)) { throw 'app draait niet na de update' }; 'update OK'
       - name: Proefinstallatie macOS
         if: runner.os == 'macOS'
         run: |
           cat install.sh | bash
-          /Applications/ServerDeck.app/Contents/MacOS/ServerDeck & P=$!; sleep 15; kill -0 $P && kill $P && echo OK
+          /Applications/ServerDeck.app/Contents/MacOS/ServerDeck & P=$!; sleep 15; kill -0 $P && kill $P && echo OK; sleep 2
+          export SERVERDECK_GH_TOKEN="$GH_TOKEN"; /Applications/ServerDeck.app/Contents/MacOS/ServerDeck --reinstall
+          for i in $(seq 60); do grep -qsE "^update-(ok|failed)" ~/.serverdeck/update.log && break; sleep 5; done; sleep 12
+          cat ~/.serverdeck/update.log; grep -q "^update-ok" ~/.serverdeck/update.log; pgrep -f ServerDeck.app/Contents/MacOS/ServerDeck
       - name: Proefinstallatie Linux
         if: runner.os == 'Linux'
         run: |
@@ -97,8 +108,8 @@ jobs:
       - name: Proefinstallatie Fedora (zoals Nobara, zonder Java)
         if: runner.os == 'Linux'
         run: |
-          docker run --rm -v "$PWD/install.sh:/install.sh:ro" fedora:latest bash -c '
+          docker run --rm -e SERVERDECK_GH_TOKEN="$GH_TOKEN" -v "$PWD/install.sh:/install.sh:ro" fedora:latest bash -c '
             set -e
-            dnf install -y -q tar gzip xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst libXrandr mesa-libGL fontconfig dejavu-sans-fonts >/dev/null
+            dnf install -y -q tar gzip procps-ng util-linux xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst libXrandr mesa-libGL fontconfig dejavu-sans-fonts >/dev/null
             useradd -m jan; su jan -c "bash < /install.sh"
-            su jan -c "Xvfb :9 & sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck & P=\$!; sleep 15; kill -0 \$P && echo OK"'
+            su jan -c "Xvfb :9 & sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck & P=\$!; sleep 15; kill -0 \$P && echo OK; kill \$P; sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck --reinstall; sleep 40; cat ~/.serverdeck/update.log; grep -q ^update-ok ~/.serverdeck/update.log && pgrep -f serverdeck/ServerDeck/bin/ServerDeck && echo UPDATE-OK"'

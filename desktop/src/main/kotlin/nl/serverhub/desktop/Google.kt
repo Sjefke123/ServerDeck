@@ -55,7 +55,7 @@ class DesktopSyncDevice(private val store: DesktopStore) : SyncDevice {
 }
 
 /** OAuth voor computer-apps: systeembrowser, terugkeer op 127.0.0.1 en PKCE. */
-class GoogleAuth(private val store: DesktopStore, private val tokenUrl: String = "https://oauth2.googleapis.com/token", private val open: (URI) -> Unit = { java.awt.Desktop.getDesktop().browse(it) }) {
+class GoogleAuth(private val store: DesktopStore, private val tokenUrl: String = "https://oauth2.googleapis.com/token", private val open: (URI) -> Unit = { if (!openUrl(it.toString())) error("Could not open your browser.") }) {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
     private fun random(n: Int) = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(n).also(SecureRandom()::nextBytes))
     private fun post(params: Map<String, String>): JsonObject {

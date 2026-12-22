@@ -15,6 +15,9 @@ main() {
       local arch=arm64; [ "$(uname -m)" = x86_64 ] && arch=intel
       # Terminal onder Rosetta meldt x86_64 op een Apple-chip
       [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ] && arch=arm64
+      if [ "$arch" = arm64 ] && ! curl -fsL -r 0-0 -o /dev/null "$base/ServerDeck-macos-arm64.dmg"; then
+        echo "The Apple chip version is not available yet; installing the Intel version (macOS may ask to install Rosetta)."; arch=intel
+      fi
       get "ServerDeck-macos-$arch.dmg"
       mkdir "$tmp/mnt"; hdiutil attach -quiet -nobrowse -readonly -mountpoint "$tmp/mnt" "$tmp/ServerDeck-macos-$arch.dmg"
       # eerst kopiëren, dan pas de oude versie vervangen

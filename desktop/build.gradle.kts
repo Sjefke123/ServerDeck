@@ -76,3 +76,9 @@ tasks.matching { it.name.startsWith("packageUberJarFor") }.configureEach {
 }
 
 tasks.test { useJUnitPlatform() }
+
+// versienummer meegeven aan de app (voor de update-knop)
+tasks.processResources {
+    val v = appVersion; inputs.property("version", v)
+    doLast { destinationDir.resolve("version.txt").writeText(v) }
+}
