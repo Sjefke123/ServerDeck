@@ -35,7 +35,9 @@ fun WelcomeScreen(nav: NavHostController) {
         Spacer(Modifier.height(24.dp))
         Text("ServerDeck", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
         Text("Your server, safely within reach.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
+        nl.serverhub.app.backup.GoogleSyncCard(onRestored = { nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } } })
+        Spacer(Modifier.height(24.dp))
         Text("Choose your style", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
         listOf(ThemeMode.CLAUDE_DARK to "Warm charcoal with a terracotta accent (default)", ThemeMode.CLAUDE_LIGHT to "Warm cream paper, calm and readable", ThemeMode.AMOLED to "True black: beautiful and battery-friendly on OLED", ThemeMode.DARK to "Dark gray", ThemeMode.LIGHT to "Light", ThemeMode.OCEAN to "Deep blue with ice-blue accent", ThemeMode.SUNSET to "Purple with warm orange", ThemeMode.FOREST to "Dark green with light green", ThemeMode.ROSE to "Dark pink with pink accent", ThemeMode.PAPER to "Warm paper light", ThemeMode.SYSTEM to "Follows your phone").forEach { (m, sub) ->

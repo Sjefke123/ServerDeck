@@ -17,7 +17,7 @@ class UpgradeWatcher(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         when (st?.state) {
             "running" -> schedule(applicationContext, 45)
             "ok" -> app.notifier.post(Alert(NotifCategory.MAINTENANCE, "Server update finished", if (st.rebootRequired) "All packages are updated. A reboot is recommended." else "All packages are updated.", true))
-            "failed" -> app.notifier.post(Alert(NotifCategory.MAINTENANCE, "Server update failed", "apt exited with code ${st.code}. Open ServerDeck → Server → Updates for the log.", true))
+            "failed" -> app.notifier.post(Alert(NotifCategory.MAINTENANCE, "Server update failed", "The update ended with code ${st.code}. Open ServerDeck → Server → Updates for the log.", true))
             else -> if (runAttemptCount < 6) return Result.retry()   // server tijdelijk onbereikbaar
         }
         return Result.success()

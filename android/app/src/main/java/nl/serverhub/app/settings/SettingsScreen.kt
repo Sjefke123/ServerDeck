@@ -117,11 +117,11 @@ fun SettingsScreen(nav: NavHostController) {
                 OutlinedButton({ confirm = "sessions" }, Modifier.fillMaxWidth()) { Text("Clear all sessions (cookies, logins)") }
                 OutlinedButton({ scope.launch { hub.store.browserHistory.set(emptyList()); msg = "Browser history cleared." } }, Modifier.fillMaxWidth()) { Text("Clear browser history") }
                 OutlinedButton({ scope.launch { hub.store.notifHistory.set(emptyList()); hub.store.errorLog.set(emptyList()); hub.store.connHistory.set(emptyList()); msg = "Notification, error and connection history cleared." } }, Modifier.fillMaxWidth()) { Text("Clear logs & notification history") }
-                Text("ServerDeck sends no data to third parties: no analytics, no cloud, only connections to your own server.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("ServerDeck sends no data to third parties: no analytics, only connections to your own server. If you sign in with Google, your encrypted settings are stored in your own Google account.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             SectionHeader("Backup & restore")
-            HubCard(onClick = { nav.navigate(Routes.BACKUP) }) { LinkRow(Icons.Rounded.Backup, "Export/import configuration", "Including optionally encrypted secrets") }
+            HubCard(onClick = { nav.navigate(Routes.BACKUP) }) { LinkRow(Icons.Rounded.Backup, "Google account & backup", "Sign in with Google, export or import") }
 
             SectionHeader("App update")
             nl.serverhub.app.update.UpdateSection(s) { f -> set(f) }
@@ -140,7 +140,7 @@ fun SettingsScreen(nav: NavHostController) {
         "sessions" -> ConfirmDialog("Clear sessions?", "You will be logged out of all web apps in the built-in browser.", "Erase", true, { hub.tabs.clearCacheAndSessions(); msg = "Sessions cleared." }, { confirm = null })
         "reset" -> ConfirmDialog("Erase everything?", "Profiles, apps, settings and saved secrets on this device will be deleted.", "Erase everything", true, {
             scope.launch {
-                hub.tabs.closeAll(); hub.tabs.clearCacheAndSessions(); hub.secrets.clearAll()
+                hub.tabs.closeAll(); hub.tabs.clearCacheAndSessions(); hub.google.signOut(); hub.secrets.clearAll()
                 hub.store.profiles.set(emptyList()); hub.store.apps.set(emptyList())
                 hub.store.settings.set(AppSettings()); hub.store.sshKeys.set(emptyList()); hub.store.knownHosts.set(emptyList()); hub.store.notifHistory.set(emptyList())
                 hub.store.errorLog.set(emptyList()); hub.store.connHistory.set(emptyList()); hub.store.browserHistory.set(emptyList()); hub.store.alertState.set(emptyMap()); hub.store.statusCache.set(emptyMap())

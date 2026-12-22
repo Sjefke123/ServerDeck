@@ -47,6 +47,7 @@ fun BackupScreen(nav: NavHostController) {
             actions = { IconButton({ loader.reload() }) { Icon(Icons.Rounded.Refresh, "Refresh") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             msg?.let { InfoBanner(it) }
+            GoogleSyncCard()
             SectionHeader("Server backups")
             when (val s = loader.state) {
                 is Load.Loading -> LoadingBox()

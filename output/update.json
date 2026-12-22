@@ -1,1 +1,1 @@
-{"versionCode":21,"versionName":"1.9.3","apk":"output/ServerDeck-1.9.3-release.apk","sha256":"179cb3acdd57ffee92382d801fb2096776a82f8fc2e0a1bcd62e506b7b9faf83","notes":"Fixed storage total for ZFS pools."}
+{"versionCode":22,"versionName":"1.10.0","apk":"output/ServerDeck-1.10.0-release.apk","sha256":"9213babc45ad25cbbfcbdc3aac6a6b6dba24f235e9d6b0cf6156d868138cd382","notes":"Sign in with Google, storage fix and many bug fixes."}

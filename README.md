@@ -10,6 +10,9 @@ Eén Android-app voor je eigen Debian-server: inloggen met je (Tailscale-)adres 
 - **Updaten**: server (`apt`), containers, en de app zelf (knop in Instellingen)
 - 9 thema's, biometrische vergrendeling, geheimen in de Android Keystore
 
+
+**Computer:** [Windows, macOS en Linux](docs/DESKTOP.md) · **Google-login:** [instellen](docs/GOOGLE.md)
+
 ## Aan de slag
 Download de nieuwste APK uit [`output/`](https://github.com/Sjefke123/ServerDeck/tree/main/output) (`ServerDeck-<versie>-release.apk`) → zie **[docs/INSTALLATIE.md](docs/INSTALLATIE.md)**.
 

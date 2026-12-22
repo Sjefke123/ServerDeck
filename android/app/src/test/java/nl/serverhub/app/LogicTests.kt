@@ -429,8 +429,14 @@ class UpgradeScriptTest {
     @Test fun containerUpdateIsOptionalAndRunsComposePerProject() {
         val dir = java.nio.file.Files.createTempDirectory("upg2").toFile()
         java.io.File(dir, "apt-get").apply { writeText("#!/bin/sh\nexit 0\n"); setExecutable(true) }
-        // nagemaakte docker: één Compose-project met twee config-bestanden, en registreer de aanroepen
-        java.io.File(dir, "docker").apply { writeText("#!/bin/sh\nif [ \"\$1\" = ps ]; then echo '/srv/a/compose.yml,/srv/a/override.yml'; echo '/srv/a/compose.yml,/srv/a/override.yml'; echo ''; else echo \"docker \$@\" >> $dir/calls; fi\n"); setExecutable(true) }
+        java.io.File(dir, "compose.yml").writeText(""); java.io.File(dir, "over ride.yml").writeText("")
+        // nagemaakte docker: één project met twee bestanden (één met spatie), één project zonder bestanden op deze server
+        java.io.File(dir, "docker").apply { writeText("""#!/bin/sh
+if [ "${'$'}1" = ps ]; then echo 'media|$dir|$dir/compose.yml,$dir/over ride.yml'; echo 'media|$dir|$dir/compose.yml,$dir/over ride.yml'; echo '||'; echo 'port|/data|/data/bestaat-niet.yml'; exit 0; fi
+case "${'$'}*" in *"ps --services"*) echo web; cat >/dev/null; exit 0;; esac
+echo "docker ${'$'}@" >> $dir/calls; cat >/dev/null
+[ ! -f $dir/fail ]
+"""); setExecutable(true) }
         fun runIt(with: Boolean): String {
             java.io.File(dir, "calls").delete()
             val script = nl.serverhub.app.ssh.SshBackend.upgradeScript(java.io.File(dir, "log").path, java.io.File(dir, "st").path, with)
@@ -439,8 +445,20 @@ class UpgradeScriptTest {
         }
         assertEquals("", runIt(false))
         val calls = runIt(true); assertEquals(2, calls.lines().filter { it.isNotBlank() }.size)
-        assertTrue(calls.contains("compose -f /srv/a/compose.yml -f /srv/a/override.yml pull")); assertTrue(calls.contains("up -d"))
+        assertTrue(calls.contains("compose -p media --project-directory $dir -f $dir/compose.yml -f $dir/over ride.yml pull web")); assertTrue(calls.contains("up -d web"))
+        assertTrue(java.io.File(dir, "log").readText().contains("!! skipped"))
         assertEquals("ok 0", java.io.File(dir, "st").readText().trim())
+        java.io.File(dir, "fail").writeText(""); runIt(true)   // mislukte container mag niet als "gelukt" gemeld worden
+        assertEquals("failed 1", java.io.File(dir, "st").readText().trim()); assertTrue(java.io.File(dir, "log").readText().contains("!! update failed: media"))
+    }
+    @Test fun runningWithoutALiveProcessIsReportedAsFailed() {
+        val f = java.io.File.createTempFile("serverdeck", ".status")
+        fun read(): String = ProcessBuilder("sh", "-c", nl.serverhub.app.ssh.SshBackend.statusCommand(f.path)).start().let { p -> p.inputStream.bufferedReader().readText().trim().also { p.waitFor() } }
+        f.writeText("running 999999\n"); assertEquals("failed 143", read())
+        f.writeText("ok 0\n"); assertEquals("ok 0", read())
+        f.writeText(""); assertEquals("", read())
+        val p = ProcessBuilder("sh", "-c", "echo running \$\$ > ${f.path}; sleep 20; : klaar").start(); Thread.sleep(300)
+        assertTrue(read().startsWith("running ")); p.destroy()
     }
     @Test fun failureIsReportedWithExitCodeAndKeepsTheLog() {
         val (st, log) = run("echo 'E: Could not get lock'; exit 100")
@@ -469,12 +487,32 @@ class ZfsStorageTest {
         val (total, used) = StorageMath.totals(fs, listOf(pool))
         assertEquals(443_000_000_000 + pool.size, total); assertEquals(273_000_000_000 + 450_000_000_000, used)
         // zonder zpool-gegevens: één pool-schatting in plaats van elke dataset apart
-        val (t2, _) = StorageMath.totals(fs, emptyList()); assertEquals(443_000_000_000 + 3_400L * tb / 1000, t2)
+        val (t2, _) = StorageMath.totals(fs, emptyList()); assertEquals(443_000_000_000 + 384_000 + 241_000_000_000 + 342_000_000 + 200_000_000_000 + 3_200L * tb / 1000 - 384_000, t2)
     }
     @Test fun parsesZpoolListAndAddsPoolToDisks() {
         val p = SshParsers.zpools("Foto\t3959979786240\t450000000000\tONLINE\ntank\t1000\t500\tDEGRADED\n")
         assertEquals(listOf("Foto", "tank"), p.map { it.name }); assertEquals("DEGRADED", p[1].health); assertEquals(50.0, p[1].percent, 0.01)
         val text = "###host\nsrv\n###disk\nFilesystem 1-blocks Used Available Capacity Mounted on\n/dev/sda1 1000 500 500 50% /\n###zpool\nFoto\t4000\t1000\tONLINE\n###end\n"
         val d = SshParsers.system(text).disks; assertEquals(listOf("/", "ZFS pool Foto"), d.map { it.mount }); assertEquals(25.0, d[1].percent, 0.01)
+    }
+}
+
+class HostKeyAlgorithmTest {
+    @Test fun trustedKeyTypeIsPinnedAndRsaUsesModernSignatures() {
+        assertEquals("ssh-ed25519", nl.serverhub.app.ssh.SshAlgorithms.hostKeyAlgorithms(listOf("ssh-ed25519")))
+        assertEquals("rsa-sha2-512,rsa-sha2-256,ssh-rsa", nl.serverhub.app.ssh.SshAlgorithms.hostKeyAlgorithms(listOf("ssh-rsa")))
+        val s = com.jcraft.jsch.JSch().getSession("u", "h", 22); nl.serverhub.app.ssh.SshAlgorithms.apply(s, listOf("ssh-ed25519"))
+        assertEquals("ssh-ed25519", s.getConfig("server_host_key"))
+    }
+}
+
+class PoolCommandTest {
+    @Test fun usesUsableSpaceOfTheRootDataset() {
+        val dir = java.nio.file.Files.createTempDirectory("zfs").toFile()
+        java.io.File(dir, "zfs").apply { writeText("#!/bin/sh\nprintf 'Foto\\t241000\\t3200000\\ntank\\t10\\t90\\n'\n"); setExecutable(true) }
+        java.io.File(dir, "zpool").apply { writeText("#!/bin/sh\necho ONLINE\n"); setExecutable(true) }
+        val p = ProcessBuilder("sh", "-c", SshParsers.POOL_CMD).also { it.environment()["PATH"] = dir.path + ":" + System.getenv("PATH") }.start()
+        val pools = SshParsers.zpools(p.inputStream.bufferedReader().readText())
+        assertEquals(listOf(PoolInfo("Foto", 3_441_000, 241_000, "ONLINE"), PoolInfo("tank", 100, 10, "ONLINE")), pools)
     }
 }

@@ -65,6 +65,7 @@ class SshExec(
             when {
                 m.contains("HostKey has been changed", true) || m.contains("IDENTIFICATION HAS CHANGED", true) -> SshState.HostKeyChanged(hostPort, kh.firstOrNull { it.hostPort == hostPort }?.fingerprintSha256 ?: "?", seen?.second ?: "?")
                 m.contains("UnknownHostKey", true) || m.contains("reject HostKey", true) -> seen?.let { SshState.UnknownHost(hostPort, it.first, it.second) } ?: SshState.Failed(m)
+                m.contains("server_host_key", true) -> SshState.Failed("The server no longer offers the host key type you trusted earlier. If you reinstalled the server or changed its SSH keys, delete this server in ServerDeck and add it again to trust the new key.")
                 m.contains("Auth fail", true) || m.contains("Auth cancel", true) -> SshState.Failed("Login failed: wrong username or password/key.")
                 m.contains("timeout", true) || m.contains("timed out", true) -> SshState.Failed("Timeout: ${t.host}:${t.port} does not respond (correct IP? firewall? is SSH enabled?).")
                 m.contains("closed by foreign host", true) || m.contains("Connection reset", true) || m.contains("Broken pipe", true) || m.contains("End of IO Stream", true) ->
@@ -88,7 +89,7 @@ class SshExec(
             is SshState.HostKeyChanged -> "WARNING: the server's host key has changed. Connection blocked."
             else -> "Not connected"
         })
-        return session!!
+        return session ?: throw SshFailure(SshState.Failed("Connection lost."), "Connection lost.")
     }
 
     fun close() { runCatching { session?.disconnect() }; session = null }
@@ -125,11 +126,15 @@ class SshExec(
 
 /** Conservatieve voorkeursvolgorde: algoritmes die Android/Java zelf kan, met curve25519/chacha20 als laatste keus. Niets wordt uitgesloten. */
 object SshAlgorithms {
+    /** Een RSA-sleutel heet altijd "ssh-rsa", maar wordt op moderne servers met rsa-sha2-* ondertekend. */
+    fun hostKeyAlgorithms(trustedTypes: List<String>): String =
+        if (trustedTypes.isEmpty()) "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-ed25519,ssh-rsa"
+        else trustedTypes.flatMap { if (it == "ssh-rsa") listOf("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa") else listOf(it) }.distinct().joinToString(",")
+
     /** [trustedTypes]: al vertrouwde hostkey-typen voor deze host. Dan eisen we ook precies dat type: een andere sleutel-soort aanbieden kan geen ongemerkte vervanging zijn. */
     fun apply(s: Session, trustedTypes: List<String> = emptyList()) {
-        if (trustedTypes.isNotEmpty()) s.setConfig("server_host_key", trustedTypes.joinToString(",")) else
         s.setConfig("kex", "ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group14-sha256,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group14-sha1")
-        s.setConfig("server_host_key", "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-ed25519,ssh-rsa")
+        s.setConfig("server_host_key", hostKeyAlgorithms(trustedTypes))
         s.setConfig("cipher.s2c", "aes128-ctr,aes256-ctr,aes192-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com")
         s.setConfig("cipher.c2s", "aes128-ctr,aes256-ctr,aes192-ctr,aes128-gcm@openssh.com,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com")
         s.setConfig("mac.s2c", "hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha2-512,hmac-sha1")

@@ -394,7 +394,7 @@ fun ServerUpdateCard(onFinished: () -> Unit = {}) {
     LaunchedEffect(profile?.id, upgrading) {
         // status ophalen en, zolang er een update draait, elke 2 s verversen (ook na terugkeer in de app)
         while (true) {
-            val st = runCatching { hub.clients.backend(profile!!)!!.upgradeStatus() }.getOrNull() ?: break
+            val st = runCatching { hub.clients.backend(profile!!)!!.upgradeStatus() }.getOrNull() ?: if (up.state == "running") { kotlinx.coroutines.delay(5000); continue } else break
             if (st.state == "running") nl.serverhub.app.notifications.UpgradeWatcher.schedule(ctx, 45)
             if (up.state == "running" && st.state != "running") onFinished()
             up = st

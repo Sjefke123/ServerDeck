@@ -7,6 +7,12 @@ import nl.serverhub.app.storage.HubJson
 /** Pure parsers voor de uitvoer van standaard Linux-commando's (geen installatie op de server nodig). */
 object SshParsers {
     /** Script dat alle systeemgegevens in één SSH-aanroep verzamelt. */
+    /**
+     * Echte poolgrootte: used+available van de hoofd-dataset. `zpool list` telt bij RAIDZ ook de pariteit mee.
+     * Op Debian staan zfs/zpool in /usr/sbin, dat voor gewone gebruikers niet in PATH zit.
+     */
+    const val POOL_CMD = "(PATH=\"\$PATH:/usr/sbin:/sbin:/usr/local/sbin\"; zfs list -Hp -d 0 -o name,used,available 2>/dev/null | while read -r n u a; do printf '%s\\t%s\\t%s\\t%s\\n' \"\$n\" \"\$((u+a))\" \"\$u\" \"\$(zpool list -H -o health \"\$n\" 2>/dev/null </dev/null)\"; done)"
+
     const val SYSTEM_SCRIPT = """
 echo '###host'; hostname
 echo '###os'; (. /etc/os-release 2>/dev/null && echo "${'$'}PRETTY_NAME")
@@ -23,7 +29,7 @@ echo '###cpu2'; head -n1 /proc/stat
 echo '###net2'; cat /proc/net/dev
 echo '###mem'; grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo
 echo '###disk'; df -P -B1 2>/dev/null
-echo '###zpool'; zpool list -Hp -o name,size,alloc,health 2>/dev/null
+echo '###zpool'; $POOL_CMD
 echo '###temp'; cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -n1
 echo '###svc'; systemctl list-units --type=service --state=running --no-legend --no-pager 2>/dev/null | wc -l
 echo '###end'
@@ -187,7 +193,7 @@ echo '###end'
         FsEntry(f[0], f[1], f.drop(6).joinToString(" "), total, used, used * 100.0 / total)
     }.groupBy { it.device + it.total }.map { (_, v) -> v.minBy { it.mount.length } }.sortedBy { it.mount }.toList()
 
-    /** `zpool list -Hp -o name,size,alloc,health` (tab-gescheiden). */
+    /** Uitvoer van [POOL_CMD]: naam, grootte, gebruikt, gezondheid. */
     fun zpools(text: String): List<PoolInfo> = text.lineSequence().mapNotNull { l ->
         val f = l.trim().split(Regex("\\s+")); if (f.size < 3) return@mapNotNull null
         val size = f[1].toLongOrNull() ?: return@mapNotNull null; val alloc = f[2].toLongOrNull() ?: return@mapNotNull null

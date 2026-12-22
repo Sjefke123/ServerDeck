@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 
-val HubJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false; isLenient = true }
 
 private val Context.hubDataStore: DataStore<Preferences> by preferencesDataStore(name = "serverhub")
 

@@ -5,7 +5,6 @@ import com.jcraft.jsch.SftpException
 import nl.serverhub.app.model.ServerProfile
 import nl.serverhub.app.serverapi.*
 import nl.serverhub.app.ssh.SshParsers.shq
-import nl.serverhub.app.storage.HubStore
 import java.io.File
 
 /**
@@ -13,12 +12,12 @@ import java.io.File
  * Er wordt niets op de server geïnstalleerd of gewijzigd, behalve acties die de gebruiker zelf start.
  */
 class SshBackend(
-    private val profile: ServerProfile, val exec: SshExec, private val sudoPassword: String?, private val store: HubStore?,
+    private val profile: ServerProfile, val exec: SshExec, private val sudoPassword: String?, private val store: AuditStore?,
 ) : HubBackend {
     private val isRoot get() = profile.sshUser == "root"
 
     private suspend fun audit(action: String, target: String, ok: Boolean, detail: String = "") {
-        store?.audit?.update { (it + AuditEntry(System.currentTimeMillis() / 1000.0, action, target, ok, detail.take(200), "app")).takeLast(300) }
+        store?.add(AuditEntry(System.currentTimeMillis() / 1000.0, action, target, ok, detail.take(200), "app"))
     }
 
     /** Voert een commando uit met sudo (wachtwoord via stdin, nooit in de commandoregel). */
@@ -40,8 +39,9 @@ class SshBackend(
 
     // ---------- Docker (met automatische sudo-terugval bij 'permission denied') ----------
     private suspend fun docker(args: String, timeoutMs: Long = 30_000): ExecResult {
-        val r = exec.run("docker $args 2>&1", timeoutMs = timeoutMs)
-        return if (r.exit != 0 && r.out.contains("permission denied", true)) sudo("docker $args 2>&1", timeoutMs) else r
+        val cmd = "{ docker $args; } 2>&1"
+        val r = exec.run(cmd, timeoutMs = timeoutMs)
+        return if (r.exit != 0 && r.out.contains("permission denied", true)) sudo(cmd, timeoutMs) else r
     }
 
     override suspend fun system(): SystemInfo {
@@ -137,7 +137,7 @@ class SshBackend(
         val devs = SshParsers.lsblk(exec.run("lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINTS,ROTA 2>/dev/null || lsblk -J -b -o NAME,SIZE,TYPE,MODEL,FSTYPE,MOUNTPOINT,ROTA 2>/dev/null").out)
         val fs = SshParsers.dfAll(exec.run("df -P -B1 -T 2>/dev/null").out)
         val dk = docker("system df --format '{{json .}}'").takeIf { it.exit == 0 }?.let { SshParsers.dockerDf(it.out) } ?: emptyList()
-        val pools = SshParsers.zpools(exec.run("zpool list -Hp -o name,size,alloc,health 2>/dev/null").out)
+        val pools = SshParsers.zpools(exec.run(SshParsers.POOL_CMD).out)
         return StorageInfo(devs, fs, dk, pools)
     }
 
@@ -167,14 +167,15 @@ class SshBackend(
         if (st.state == "running") throw ApiException(409, "An update is already running. Open the progress below.")
         val check = sudo("true", 20_000)
         if (check.exit != 0) { audit("server-upgrade", "apt", false, sudoHint(check)); nl.serverhub.app.diagnostics.ErrorSink.log("upgrade", "sudo check failed: ${sudoHint(check)}"); throw ApiException(check.exit, sudoHint(check).ifBlank { "sudo is not available for this user." }) }
-        val r = sudo("nohup setsid sh -c ${shq(upgradeScript(UPGRADE_LOG, UPGRADE_STATUS, withContainers))} >/dev/null 2>&1 &", 20_000)
+        // Oude status weg en wachten tot de nieuwe er is: anders leest de app direct daarna nog "ok" van de vorige keer.
+        val r = sudo("rm -f $UPGRADE_STATUS; nohup setsid sh -c ${shq(upgradeScript(UPGRADE_LOG, UPGRADE_STATUS, withContainers))} </dev/null >/dev/null 2>&1 & i=0; while [ ! -s $UPGRADE_STATUS ] && [ \$i -lt 25 ]; do sleep 0.2; i=\$((i+1)); done; [ -s $UPGRADE_STATUS ]", 20_000)
         audit("server-upgrade", if (withContainers) "apt + containers" else "apt", r.exit == 0, if (r.exit == 0) "started" else sudoHint(r))
         if (r.exit != 0) throw ApiException(r.exit, sudoHint(r))
         return ActionResult(true, "Update started on the server. It runs in the background, so you can close the app; you will get a notification when it is done.")
     }
 
     override suspend fun upgradeStatus(): UpgradeStatus {
-        val r = exec.run("cat $UPGRADE_STATUS 2>/dev/null; echo '###log'; tail -n 40 $UPGRADE_LOG 2>/dev/null; echo '###reboot'; test -f /var/run/reboot-required && echo yes || echo no")
+        val r = exec.run("${statusCommand(UPGRADE_STATUS)}; echo '###log'; tail -n 40 $UPGRADE_LOG 2>/dev/null; echo '###reboot'; test -f /var/run/reboot-required && echo yes || echo no")
         val sec = SshParsers.sections(r.out.replace("\n###log", "\n###log"))
         val head = r.out.substringBefore("###log").trim().split(' ')
         val state = head.firstOrNull()?.takeIf { it in setOf("running", "ok", "failed") } ?: "none"
@@ -183,12 +184,15 @@ class SshBackend(
 
     override suspend fun updateContainer(name: String): ActionResult {
         require(validId(name)) { "Invalid container name" }
-        val labels = docker("inspect --format '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{.Config.Image}}' $name")
+        val labels = docker("inspect --format '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{.Config.Image}}|{{index .Config.Labels \"com.docker.compose.project\"}}' $name")
         if (labels.exit != 0) throw ApiException(404, labels.out.trim().take(200))
+        val project = labels.out.trim().split('|').getOrElse(4) { "" }
         val (dir, files, service, image) = labels.out.trim().split('|').let { listOf(it.getOrElse(0) { "" }, it.getOrElse(1) { "" }, it.getOrElse(2) { "" }, it.getOrElse(3) { "" }) }
         val out: ExecResult = if (dir.isNotBlank() && service.isNotBlank() && Regex("^[A-Za-z0-9_./ -]+$").matches(dir)) {
             val f = files.split(',').filter { it.isNotBlank() }.joinToString(" ") { "-f ${shq(it)}" }
-            docker("compose --project-directory ${shq(dir)} $f pull ${shq(service)} && docker compose --project-directory ${shq(dir)} $f up -d ${shq(service)}".removePrefix("compose ").let { "compose " + it }, timeoutMs = 20 * 60_000L)
+            // -p: zonder projectnaam maakt Compose bij een afwijkende naam dubbele containers aan
+            val base = "compose ${if (project.isNotBlank()) "-p ${shq(project)} " else ""}--project-directory ${shq(dir)} $f"
+            docker("$base pull ${shq(service)} && docker $base up -d ${shq(service)}", timeoutMs = 20 * 60_000L)
         } else {
             val pulled = docker("pull ${shq(image)}", 20 * 60_000L)
             if (pulled.exit == 0) ExecResult(0, pulled.out + "\nImage pulled. This container is not managed by Docker Compose: recreate it yourself to use the new version.", "") else pulled
@@ -198,7 +202,7 @@ class SshBackend(
         return ActionResult(true, out.out.lines().takeLast(6).joinToString("\n"))
     }
 
-    override suspend fun audit(limit: Int): List<AuditEntry> = (store?.audit?.get() ?: emptyList()).takeLast(limit).reversed()
+    override suspend fun audit(limit: Int): List<AuditEntry> = (store?.all() ?: emptyList()).takeLast(limit).reversed()
 
     // ---------- Back-ups: leest bestaande back-upmap; start jouw eigen opdracht ----------
     private val statusFile = "\$HOME/.serverhub-backup.status"
@@ -232,14 +236,25 @@ class SshBackend(
     private suspend fun resolve(root: String, rel: String): String = SshParsers.safeJoin(rootPath(root), rel) ?: throw ApiException(403, "Path outside the allowed folder")
 
     companion object {
-        const val UPGRADE_LOG = "/tmp/serverdeck-upgrade.log"; const val UPGRADE_STATUS = "/tmp/serverdeck-upgrade.status"
+        // Niet in /tmp: root schrijft hierheen en in /tmp kan iedere gebruiker zo'n naam vooraf claimen.
+        const val UPGRADE_LOG = "/var/log/serverdeck-upgrade.log"; const val UPGRADE_STATUS = "/var/log/serverdeck-upgrade.status"
+
+        /** Leest de status; "running" zonder levend proces (server herstart, proces gestopt) wordt "failed 143". */
+        fun statusCommand(status: String) =
+            "st=\$(cat $status 2>/dev/null); pid=\${st#running }; if [ \"\$pid\" != \"\$st\" ] && [ -r /proc/1/cmdline ] && ! grep -qs $status /proc/\$pid/cmdline; then st=\$(cat $status 2>/dev/null); case \"\$st\" in running*) st='failed 143';; esac; fi; echo \"\$st\""
 
         /** Het script dat op de server draait (los testbaar). */
         fun upgradeScript(log: String, status: String, withContainers: Boolean = false): String {
             val lock = "-o DPkg::Lock::Timeout=600"
             val containers = if (!withContainers) "" else
-                " && echo '== docker containers' && ( docker ps -a --format '{{.Label \"com.docker.compose.project.config_files\"}}' 2>/dev/null | sort -u | while read -r cf; do [ -z \"\$cf\" ] && continue; args=''; oldifs=\$IFS; IFS=,; for f in \$cf; do args=\"\$args -f \$f\"; done; IFS=\$oldifs; echo \"-- \$cf\"; docker compose \$args pull && docker compose \$args up -d; done; true )"
-            return "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a; echo running > $status; chmod 644 $status; " +
+                " && echo '== docker containers' && docker ps --format '{{.Label \"com.docker.compose.project\"}}|{{.Label \"com.docker.compose.project.working_dir\"}}|{{.Label \"com.docker.compose.project.config_files\"}}' 2>/dev/null | sort -u | " +
+                "{ bad=0; while IFS='|' read -r proj wd cf; do [ -z \"\$cf\" ] && continue; echo \"-- \$proj\"; found=1; set --; oldifs=\$IFS; IFS=,; for f in \$cf; do [ -f \"\$f\" ] || found=0; set -- \"\$@\" -f \"\$f\"; done; IFS=\$oldifs; " +
+                "if [ \$found -eq 0 ]; then echo '!! skipped: compose file not found on this server (managed by another tool, e.g. Portainer)'; continue; fi; " +
+                "set -- -p \"\$proj\" --project-directory \"\$wd\" \"\$@\"; " +
+                // alleen services die nu draaien: bewust gestopte apps blijven gestopt
+                "run=\$(docker compose \"\$@\" ps --services --status running </dev/null); [ -z \"\$run\" ] && continue; " +
+                "{ docker compose \"\$@\" pull \$run </dev/null && docker compose \"\$@\" up -d \$run </dev/null; } || { echo \"!! update failed: \$proj\"; bad=1; }; done; [ \$bad -eq 0 ]; }"
+            return "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a; echo running \$\$ > $status; chmod 644 $status; " +
                 "( echo '== apt-get update'; apt-get update -q $lock --allow-releaseinfo-change && echo '== apt-get upgrade' && " +
                 "apt-get -y -q $lock -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade$containers && echo '== done' ) > $log 2>&1; rc=\$?; chmod 644 $log; " +
                 "if [ \$rc -eq 0 ]; then echo ok 0 > $status; else echo failed \$rc > $status; fi"
@@ -281,6 +296,9 @@ class SshBackend(
         }.toList()
     }
 
+    /** Nooit overschrijven, en het ook melden: `mv -n` geeft op oudere systemen "gelukt" terwijl er niets gebeurde. */
+    private fun noClobber(cmd: String, src: String, dst: String) = "if [ -e ${shq(dst)} ]; then echo 'A file or folder with that name already exists.' >&2; exit 1; fi; $cmd -n -- ${shq(src)} ${shq(dst)}"
+
     override suspend fun mkdir(root: String, path: String): ActionResult = actionResult("create folder", "$root/$path", exec.run("mkdir -p -- ${shq(resolve(root, path))}"))
     override suspend fun delete(root: String, path: String): ActionResult {
         if (path.isBlank()) throw ApiException(403, "The root folder itself cannot be deleted")
@@ -289,14 +307,14 @@ class SshBackend(
     override suspend fun rename(root: String, path: String, newName: String): ActionResult {
         if (newName.contains('/') || newName.isBlank() || newName == "." || newName == "..") throw ApiException(400, "Invalid name")
         val src = resolve(root, path)
-        return actionResult("renamed", "$root/$path", exec.run("mv -n -- ${shq(src)} ${shq(src.substringBeforeLast('/') + "/" + newName)}"))
+        return actionResult("renamed", "$root/$path", exec.run(noClobber("mv", src, src.substringBeforeLast('/') + "/" + newName)))
     }
-    override suspend fun copy(root: String, path: String, destDir: String) = actionResult("copied", "$root/$path", exec.run("cp -a -n -- ${shq(resolve(root, path))} ${shq(resolve(root, destDir))}/"))
-    override suspend fun move(root: String, path: String, destDir: String) = actionResult("moved", "$root/$path", exec.run("mv -n -- ${shq(resolve(root, path))} ${shq(resolve(root, destDir))}/"))
+    override suspend fun copy(root: String, path: String, destDir: String) = actionResult("copied", "$root/$path", exec.run(noClobber("cp -a", resolve(root, path), resolve(root, destDir).trimEnd('/') + "/" + path.trimEnd('/').substringAfterLast('/'))))
+    override suspend fun move(root: String, path: String, destDir: String) = actionResult("moved", "$root/$path", exec.run(noClobber("mv", resolve(root, path), resolve(root, destDir).trimEnd('/') + "/" + path.trimEnd('/').substringAfterLast('/'))))
 
     override suspend fun download(root: String, path: String, out: File): Long {
         val abs = resolve(root, path)
-        exec.sftp { ch -> out.outputStream().use { ch.get(abs, it) } }
+        try { exec.sftp { ch -> out.outputStream().use { ch.get(abs, it) } } } catch (e: Exception) { out.delete(); throw e }   // geen half bestand achterlaten
         return out.length()
     }
 

@@ -26,6 +26,8 @@ class HubApp : Application() {
     var pendingServerTab: Int = 0
     lateinit var ssh: nl.serverhub.app.ssh.SshManager; private set
 
+    lateinit var google: nl.serverhub.app.backup.GoogleSync; private set
+
     override fun onCreate() {
         super.onCreate()
         // Android levert een afgeslankte 'BC'-provider; JSch heeft de volledige nodig (Ed25519, curve25519, chacha20 enz.).
@@ -39,6 +41,7 @@ class HubApp : Application() {
         monitor = MonitorRepository(this, store, clients, notifier, appScope)
         ssh = nl.serverhub.app.ssh.SshManager(store, secrets, appScope)
         nl.serverhub.app.diagnostics.ErrorSink.sink = { tag, msg -> appScope.launch { store.log("ERROR", tag, msg) } }
+        google = nl.serverhub.app.backup.GoogleSync(this).also { it.start() }
         notifier.createChannels()
         appScope.launch { MonitorWorker.schedule(this@HubApp, store.settings.get().backgroundCheckMinutes) }
         Thread.setDefaultUncaughtExceptionHandler(CrashLogger(this, Thread.getDefaultUncaughtExceptionHandler()))

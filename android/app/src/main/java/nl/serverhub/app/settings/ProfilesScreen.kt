@@ -60,6 +60,7 @@ fun ProfilesScreen(nav: NavHostController) {
         ConfirmDialog("Delete profile?", "\"${p.name}\", its apps in the catalog and saved secrets are removed from ServerDeck. The server itself is not touched.", "Delete", true, {
             scope.launch {
                 hub.secrets.remove(SecretStore.hubToken(p.id)); hub.secrets.remove(SecretStore.sshPassword(p.id))
+                if (hub.store.profiles.get().none { it.id != p.id && it.sshHost == p.sshHost && it.sshPort == p.sshPort }) hub.ssh.forgetHost("${p.sshHost}:${p.sshPort}")
                 hub.store.profiles.update { l -> l.filter { it.id != p.id } }; hub.store.apps.update { l -> l.filter { it.profileId != p.id } }
                 hub.store.settings.update { s -> if (s.activeProfileId == p.id) s.copy(activeProfileId = "") else s }
                 hub.clients.invalidate()

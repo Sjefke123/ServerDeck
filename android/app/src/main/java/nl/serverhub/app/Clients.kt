@@ -34,7 +34,10 @@ class Clients(private val store: HubStore, private val secrets: SecretStore) {
         val sig = "${t.host}|${t.port}|${t.user}|${t.password?.hashCode()}|${t.privateKey?.hashCode()}|${p.backupDir}|${p.backupCommand}|${p.fileRoots}"
         sshCache[p.id]?.let { if (it.first == sig) return it.second else it.second.exec.close() }
         val exec = SshExec({ sshTarget(p) }, { store.knownHosts.get() }, { kh -> store.knownHosts.update { l -> l.filterNot { it.hostPort == kh.hostPort && it.type == kh.type } + kh } }, { nl.serverhub.app.diagnostics.ErrorSink.log("ssh", it) })
-        return SshBackend(p, exec, secrets.get(SecretStore.sshPassword(p.id)), store).also { sshCache[p.id] = sig to it }
+        return SshBackend(p, exec, secrets.get(SecretStore.sshPassword(p.id)), object : nl.serverhub.app.serverapi.AuditStore {
+            override suspend fun add(e: nl.serverhub.app.serverapi.AuditEntry) { store.audit.update { (it + e).takeLast(300) } }
+            override suspend fun all() = store.audit.get()
+        }).also { sshCache[p.id] = sig to it }
     }
 
     fun api(p: ServerProfile): HubApi? {

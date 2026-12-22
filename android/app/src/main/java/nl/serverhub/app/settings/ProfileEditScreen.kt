@@ -86,7 +86,7 @@ fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
             test = try {
                 when (val st = exec.connect(trust)) {
                     is nl.serverhub.app.ssh.SshState.Connected -> {
-                        val b = nl.serverhub.app.ssh.SshBackend(tmp, exec, pw, hub.store)
+                        val b = nl.serverhub.app.ssh.SshBackend(tmp, exec, pw, null)
                         val sys = b.system(); val d = runCatching { b.docker() }.getOrNull()
                         TestState.Ok("Logged in! ${sys.hostname} · ${sys.os} · ${sys.cpuCount} cores · RAM ${Fmt.bytes(sys.mem.total)} · " + (if (d?.available == true) "Docker: ${d.containers.size} containers (${d.containers.count { it.state == "running" }} running)" else "Docker: ${d?.error ?: "niet beschikbaar"}"))
                     }

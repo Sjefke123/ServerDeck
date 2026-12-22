@@ -89,7 +89,7 @@ object StorageMath {
     fun totals(fs: List<FsEntry>, pools: List<PoolInfo>): Pair<Long, Long> {
         val plain = fs.filter { it.type != "zfs" }
         val zfsFallback = if (pools.isEmpty()) fs.filter { it.type == "zfs" } else emptyList()   // geen zpool beschikbaar: ruwe schatting per pool
-        val perPool = zfsFallback.groupBy { it.device.substringBefore('/') }.map { (_, ds) -> ds.maxOf { it.total } to ds.sumOf { it.used } }
+        val perPool = zfsFallback.groupBy { it.device.substringBefore('/') }.map { (_, ds) -> val used = ds.sumOf { it.used }; (used + ds.maxOf { it.total - it.used }) to used }
         val total = plain.sumOf { it.total } + pools.sumOf { it.size } + perPool.sumOf { it.first }
         val used = plain.sumOf { it.used } + pools.sumOf { it.alloc } + perPool.sumOf { it.second }
         return total to used
