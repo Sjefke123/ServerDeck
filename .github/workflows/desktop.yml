@@ -48,6 +48,7 @@ jobs:
         include:
           # 22.04: het pakket werkt dan ook op Debian 12
           - { os: ubuntu-22.04,   label: linux-x64,   ext: deb }
+          - { os: ubuntu-22.04-arm, label: linux-arm64, ext: deb }
           - { os: windows-latest, label: windows-x64, ext: msi }
           - { os: macos-26,       label: macos-arm64, ext: dmg }
           - { os: macos-15-intel, label: macos-intel, ext: dmg }
@@ -64,12 +65,15 @@ jobs:
         run: |
           cp "$(find desktop/build/compose/binaries -name '*.${{ matrix.ext }}' | head -1)" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}"
           gh release upload "${{ needs.android.outputs.tag }}" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}" --clobber
-      - name: Jar voor alle systemen en los Linux-pakket
-        if: matrix.label == 'linux-x64'
+      - name: Los Linux-pakket (voor Fedora, Nobara, Arch)
+        if: runner.os == 'Linux'
         run: |
           (cd desktop && ./gradlew createDistributable --no-daemon)
-          tar -czf ServerDeck-linux-x64.tar.gz -C desktop/build/compose/binaries/main/app ServerDeck
-          gh release upload "${{ needs.android.outputs.tag }}" ServerDeck-linux-x64.tar.gz --clobber
+          tar -czf "ServerDeck-${{ matrix.label }}.tar.gz" -C desktop/build/compose/binaries/main/app ServerDeck
+          gh release upload "${{ needs.android.outputs.tag }}" "ServerDeck-${{ matrix.label }}.tar.gz" --clobber
+      - name: Jar voor alle systemen
+        if: matrix.label == 'linux-x64'
+        run: |
           (cd desktop && ./gradlew packageUberJarForCurrentOS --no-daemon)
           cp desktop/build/compose/jars/*.jar ServerDeck-any-os-java17.jar
           gh release upload "${{ needs.android.outputs.tag }}" ServerDeck-any-os-java17.jar --clobber
@@ -124,3 +128,16 @@ jobs:
             dnf install -y -q tar gzip procps-ng util-linux xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst libXrandr mesa-libGL fontconfig dejavu-sans-fonts >/dev/null
             useradd -m jan; su jan -c "bash < /install.sh"
             su jan -c "Xvfb :9 & sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck & P=\$!; sleep 15; kill -0 \$P && echo OK; kill \$P; sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck --reinstall; sleep 40; cat ~/.serverdeck/update.log; grep -q ^update-ok ~/.serverdeck/update.log && pgrep -f serverdeck/ServerDeck/bin/ServerDeck && echo UPDATE-OK"'
+      - name: Proef update van vorige versie (Fedora)
+        if: matrix.label == 'linux-x64'
+        run: |
+          new="${{ needs.android.outputs.tag }}"
+          prev=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]' | grep -vx "$new" | head -1)
+          [ -n "$prev" ] || { echo "geen vorige versie"; exit 0; }
+          docker run --rm -e SERVERDECK_GH_TOKEN="$GH_TOKEN" -e PREV="$prev" -e NEW="${new#v}" -v "$PWD/install.sh:/install.sh:ro" fedora:latest bash -c '
+            set -e
+            dnf install -y -q tar gzip procps-ng util-linux xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst libXrandr mesa-libGL fontconfig dejavu-sans-fonts >/dev/null
+            useradd -m jan
+            su jan -c "SERVERDECK_BASE=https://github.com/'"$GH_REPO"'/releases/download/$PREV bash < /install.sh"
+            su jan -c "Xvfb :9 & sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck --reinstall; sleep 40; cat ~/.serverdeck/update.log; grep -q ^update-ok ~/.serverdeck/update.log"
+            su jan -c "~/.local/bin/serverdeck --version" | tee /tmp/v; grep -qx "$NEW" /tmp/v && echo "UPDATE $PREV -> $NEW OK"'

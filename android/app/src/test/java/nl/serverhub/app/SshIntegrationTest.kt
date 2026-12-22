@@ -40,6 +40,13 @@ class SshIntegrationTest {
         b.killProcess(pid, false); Thread.sleep(300); assertTrue("proces draait nog", e.run("ps -o stat= -p $pid").out.trim().let { it.isEmpty() || it.startsWith("Z") })
         assertThrows { b.killProcess(1, true) }
         runCatching { b.journal(50, 7) }.fold({ println("JOURNAL lines=${it.lines.size}") }, { println("JOURNAL unavailable: ${it.message}") })
+        // geplande back-up met een echte crontab: bestaande regels blijven staan
+        e.run("crontab -", "MAILTO=x\n")
+        val bb = SshBackend(ServerProfile(name = "t", sshHost = "127.0.0.1", sshPort = port!!, sshUser = user, backupCommand = "echo 100% > /dev/null"), e, pass, null)
+        if (e.run("command -v crontab").exit == 0) {
+            bb.setBackupSchedule(2); assertEquals(2, bb.backupSchedule()); assertTrue(e.run("crontab -l").out.startsWith("MAILTO=x"))
+            bb.setBackupSchedule(null); assertEquals("MAILTO=x\n", e.run("crontab -l").out); e.run("crontab -r")
+        } else println("CRON: not installed")
         println("DOCKER: " + b.docker().let { it.available to it.error })
         println("SERVICES: " + b.services().size)
         println("UPDATES: " + b.updates().count)

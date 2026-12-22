@@ -34,7 +34,7 @@ java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaV
 // Gedeelde kern (SSH, terminal-emulator, serverdata, parsers) komt uit het Android-project: één bron, geen kopieën.
 val sharedFiles = listOf(
     "model/Models.kt", "storage/HubJson.kt", "serverapi/ApiModels.kt", "serverapi/HubBackend.kt", "serverapi/AuditStore.kt",
-    "ssh/Vt.kt", "ssh/SshParsers.kt", "ssh/SshExec.kt", "ssh/SshBackend.kt", "ssh/SshSession.kt", "ssh/Keys.kt",
+    "ssh/Vt.kt", "ssh/Cron.kt", "ssh/SshParsers.kt", "ssh/SshExec.kt", "ssh/SshBackend.kt", "ssh/SshSession.kt", "ssh/Keys.kt",
     "appmanager/KnownApps.kt", "appmanager/AppCatalog.kt", "monitoring/AlertEvaluator.kt", "monitoring/Snapshot.kt", "monitoring/MetricsHistory.kt",
     "diagnostics/ErrorSink.kt", "security/ConfigBackupCodec.kt", "backup/ConfigSnapshot.kt", "backup/DriveSync.kt",
 )

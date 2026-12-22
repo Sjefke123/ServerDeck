@@ -25,22 +25,26 @@ main() {
       rm -rf /Applications/ServerDeck.app; mv "$tmp/ServerDeck.app" /Applications/
       echo "Done. Open ServerDeck from Applications." ;;
     Linux)
-      [ "$(uname -m)" = x86_64 ] || { echo "Sorry, ServerDeck for Linux needs a 64-bit Intel/AMD computer (this is $(uname -m))." >&2; exit 1; }
+      local cpu; case "$(uname -m)" in
+        x86_64|amd64) cpu=x64 ;;
+        aarch64|arm64) cpu=arm64 ;;
+        *) echo "Sorry, ServerDeck for Linux needs a 64-bit Intel/AMD or ARM computer (this is $(uname -m))." >&2; exit 1 ;;
+      esac
       if command -v apt-get >/dev/null; then
         local sudo=""; [ "$(id -u)" = 0 ] || sudo=sudo
-        get ServerDeck-linux-x64.deb
+        get ServerDeck-linux-$cpu.deb
         $sudo apt-get update -q || true
         # ontbreekt op systemen zonder bureaublad; het pakket kan dan zijn menu-item niet plaatsen en breekt af
         $sudo mkdir -p /usr/share/desktop-directories /usr/share/applications
-        $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall --allow-downgrades "$tmp/ServerDeck-linux-x64.deb" </dev/null
+        $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall --allow-downgrades "$tmp/ServerDeck-linux-$cpu.deb" </dev/null
         echo "Done. Open ServerDeck from your app menu."
       else
         # Fedora, Nobara, Arch, openSUSE ...: compleet pakket met eigen Java, in je eigen map (geen sudo nodig)
         local dir="$HOME/.local/share/serverdeck" bin="$HOME/.local/bin" apps="$HOME/.local/share/applications"
-        get ServerDeck-linux-x64.tar.gz
+        get ServerDeck-linux-$cpu.tar.gz
         mkdir -p "$dir" "$bin" "$apps"
         # eerst uitpakken, dan pas de oude versie vervangen
-        rm -rf "$dir/new"; mkdir "$dir/new"; tar -xzf "$tmp/ServerDeck-linux-x64.tar.gz" -C "$dir/new"
+        rm -rf "$dir/new"; mkdir "$dir/new"; tar -xzf "$tmp/ServerDeck-linux-$cpu.tar.gz" -C "$dir/new"
         rm -rf "$dir/ServerDeck"; mv "$dir/new/ServerDeck" "$dir/ServerDeck"; rmdir "$dir/new"
         ln -sf "$dir/ServerDeck/bin/ServerDeck" "$bin/serverdeck"
         printf '[Desktop Entry]\nType=Application\nName=ServerDeck\nComment=Manage your server over SSH\nExec="%s"\nIcon=%s\nCategories=Utility;\nTerminal=false\nStartupWMClass=nl-serverhub-desktop-MainKt\n' "$dir/ServerDeck/bin/ServerDeck" "$dir/ServerDeck/lib/ServerDeck.png" > "$apps/serverdeck.desktop"

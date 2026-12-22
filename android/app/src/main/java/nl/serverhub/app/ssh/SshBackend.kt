@@ -272,12 +272,28 @@ class SshBackend(
         return BackupOverview(dir, items.map { BackupItem(it.name, it.size, it.mtime) }, status, profile.backupCommand.isNotBlank())
     }
 
+    private fun backupScript(cmd: String) = "echo \"running \$(date +%s)\" > $statusFile; if sh -c ${shq(cmd)}; then echo \"ok \$(date +%s)\" > $statusFile; else echo \"failed \$(date +%s)\" > $statusFile; fi"
+    private fun backupCommandOrFail() = profile.backupCommand.trim().also { require(it.isNotBlank() && '\n' !in it) { "Set a one-line backup command first" } }
+
     override suspend fun runBackup(): ActionResult {
-        val cmd = profile.backupCommand.trim(); require(cmd.isNotBlank()) { "No backup command set in the server profile" }
-        val wrapped = "echo \"running \$(date +%s)\" > $statusFile; if sh -c ${shq(cmd)}; then echo \"ok \$(date +%s)\" > $statusFile; else echo \"failed \$(date +%s)\" > $statusFile; fi"
-        val r = exec.run("nohup sh -c ${shq(wrapped)} >/dev/null 2>&1 &\necho started")
+        val cmd = backupCommandOrFail()
+        val r = exec.run("nohup sh -c ${shq(backupScript(cmd))} >/dev/null 2>&1 &\necho started")
         audit("backup started", "server", r.exit == 0, cmd.take(80))
         return ActionResult(r.exit == 0, "Backup started on the server (running in the background).")
+    }
+
+    /** Huidige crontab van de gebruiker. Liever een fout dan per ongeluk bestaande regels wissen. */
+    private suspend fun crontab(): String {
+        if (exec.run("command -v crontab").exit != 0) throw ApiException(501, "cron is not installed on this server (install the cron or cronie package).")
+        val r = exec.run("LC_ALL=C crontab -l")
+        if (r.exit != 0 && !r.err.contains("no crontab", true)) throw ApiException(r.exit, r.err.trim().take(200).ifBlank { "Could not read the crontab" })
+        return if (r.exit == 0) r.out else ""
+    }
+    override suspend fun backupSchedule(): Int? = Cron.hourOf(crontab())
+    override suspend fun setBackupSchedule(hour: Int?): ActionResult {
+        val line = hour?.let { require(it in 0..23) { "Hour must be 0-23" }; Cron.line(it, "sh -c ${shq(backupScript(backupCommandOrFail()))}") }
+        val r = exec.run("crontab -", Cron.replace(crontab(), line))
+        return actionResult(if (hour == null) "backup schedule off" else "backup schedule $hour:00", "server", r)
     }
 
     // ---------- Bestanden via SFTP ----------

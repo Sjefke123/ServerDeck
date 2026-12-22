@@ -90,7 +90,7 @@ fun DashboardScreen(conn: Conn) {
                 if (s.dockerTotal != null) KV("Docker", "${s.dockerRunning} / ${s.dockerTotal} running")
             }
             if (charts) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Panel(Modifier.weight(1f)) { Text("CPU", style = MaterialTheme.typography.titleMedium); LineChart(hist.map { it.cpuPercent }, max = 100.0) }
+                Panel(Modifier.weight(1f)) { Text("CPU", style = MaterialTheme.typography.titleMedium); if (hist.size < 2) Text("Collecting…", color = MaterialTheme.colorScheme.onSurfaceVariant); LineChart(hist.map { it.cpuPercent }, max = 100.0) }
                 Panel(Modifier.weight(1f)) { Text("RAM", style = MaterialTheme.typography.titleMedium); LineChart(hist.map { it.mem.percent }, max = 100.0) }
                 Panel(Modifier.weight(1f)) { Text("Network", style = MaterialTheme.typography.titleMedium); LineChart(hist.map { it.net.rxRate + it.net.txRate }) }
             }

@@ -30,12 +30,12 @@ fun ServerScreen(nav: NavHostController) {
     val profile by rememberActiveProfile()
     val hub0 = rememberHub()
     var tab by remember { mutableIntStateOf(hub0.pendingServerTab.also { hub0.pendingServerTab = 0 }) }
-    val titles = listOf("Monitoring", "Updates", "History", "Storage", "Versions", "Services", "Docker")
+    val titles = listOf("Monitoring", "Updates", "History", "Storage", "Versions", "Services", "Docker", "System")
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text("Server management", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp, 8.dp))
         if (profile == null) { EmptyState(Icons.Rounded.Dns, "No server", "Add a server first."); return@Column }
         ScrollableTabRow(tab, containerColor = androidx.compose.ui.graphics.Color.Transparent, edgePadding = 8.dp) { titles.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) } }
-        when (tab) { 0 -> MonitoringTab(nav); 1 -> SystemTab(); 2 -> HistoryTab(); 3 -> StorageTab(); 4 -> VersionsTab(); 5 -> ServicesTab(); 6 -> DockerTab() }
+        when (tab) { 0 -> MonitoringTab(nav); 1 -> SystemTab(); 2 -> HistoryTab(); 3 -> StorageTab(); 4 -> VersionsTab(); 5 -> ServicesTab(); 6 -> DockerTab(); 7 -> SystemToolsTab() }
     }
 }
 
@@ -128,7 +128,7 @@ private fun DockerTab() {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirm by remember { mutableStateOf<Pair<ContainerInfo, String>?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Containers", "Images", "Volumes").forEachIndexed { i, t -> PillChip(t, sub == i) { sub = i } } }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("Containers", "Images", "Volumes", "Networks", "Stats").forEachIndexed { i, t -> PillChip(t, sub == i) { sub = i } } }
         msg?.let { Box(Modifier.padding(16.dp, 0.dp)) { InfoBanner(it) } }
         when (sub) {
             0 -> when (val s = loader.state) {
@@ -157,6 +157,7 @@ private fun DockerTab() {
             }
             1 -> when (val s = images.state) { is Load.Loading -> LoadingBox(); is Load.Err -> Column(Modifier.padding(16.dp)) { ErrorBanner(s.message) }
                 is Load.Ok -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(s.value) { i -> HubCard(contentPadding = PaddingValues(12.dp)) { Text("${i.repository}:${i.tag}", style = MaterialTheme.typography.titleMedium); Text("${i.size} · ${i.created}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } } } }
+            3, 4 -> DockerExtras(sub)
             2 -> when (val s = volumes.state) { is Load.Loading -> LoadingBox(); is Load.Err -> Column(Modifier.padding(16.dp)) { ErrorBanner(s.message) }
                 is Load.Ok -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { items(s.value) { v -> HubCard(contentPadding = PaddingValues(12.dp)) { Text(v.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${v.driver} · ${v.mountpoint}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } } } }
         }

@@ -50,5 +50,8 @@ interface HubBackend {
     suspend fun dockerStats(): List<ContainerStats> = throw ApiException(501, "Not supported in this mode")
     suspend fun dockerRemoveImage(id: String): ActionResult = throw ApiException(501, "Not supported in this mode")
     suspend fun journal(lines: Int = 300, errorsOnly: Int = 7): LogsResult = throw ApiException(501, "Not supported in this mode")
+    /** Uur (0-23) van de dagelijkse geplande back-up, of null als er geen is. */
+    suspend fun backupSchedule(): Int? = throw ApiException(501, "Not supported in this mode")
+    suspend fun setBackupSchedule(hour: Int?): ActionResult = throw ApiException(501, "Not supported in this mode")
     suspend fun upload(root: String, dir: String, fileName: String, file: File): ActionResult
 }

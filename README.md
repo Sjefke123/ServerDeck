@@ -26,6 +26,7 @@ Hetzelfde commando werkt ook om bij te werken. Liever zelf downloaden? Alles sta
 - **Home** met live status (CPU, RAM, opslag, netwerk, uptime, Docker), widgets per app/container, snelknoppen
 - **Apps** automatisch ontdekt (containers + websites), in de ingebouwde browser met tabs, sessies, autofill (Proton Pass e.d.)
 - **Server**: monitoring, historie (up/down + afspelen), opslag, versies & updates, services, Docker, herstarten
+- **System**: processen, poorten, verbindingen, firewall (alleen lezen); **Logs** en **herstelpunten** (computer-app)
 - **Bestanden** (SFTP) met fotogalerij, **SSH-terminal**, back-ups, meldingen, auditlog
 - **Updaten**: server (`apt`), containers, en de app zelf (knop in Instellingen)
 - 9 thema's, biometrische vergrendeling, geheimen in de Android Keystore
@@ -34,5 +35,5 @@ Hetzelfde commando werkt ook om bij te werken. Liever zelf downloaden? Alles sta
 - [Installeren en bouwen](docs/INSTALLATIE.md) · [Computer-app](docs/DESKTOP.md) · [Google-login instellen](docs/GOOGLE.md) · [Architectuur](docs/ARCHITECTUUR.md) · [Testrapport](docs/TESTRAPPORT.md) · [Versies](output/VERSIES.md)
 
 ## Status & eerlijkheid
-Getest: 73 Android-tests en de tests van de computer-app (parsers, alerts, catalogus, back-upcodec, SSH tegen een echte lokale sshd). Niet automatisch getest: de Android-UI op een echt toestel.
+Getest: 78 Android-tests en 33 tests van de computer-app (parsers, alerts, catalogus, back-ups, updater, SSH tegen een echte lokale sshd). Niet automatisch getest: de Android-UI op een echt toestel.
 Bugs? Meer → Diagnostiek → Exporteren.

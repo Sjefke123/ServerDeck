@@ -82,6 +82,9 @@ fun BackupScreen(nav: NavHostController) {
                 }
             }
 
+            SectionHeader("Daily schedule (on the server)")
+            BackupScheduleCard()
+
             SectionHeader("ServerDeck configuration")
             HubCard {
                 Text("Export profiles, apps, widgets and settings. Choose a password to also include tokens/passwords/SSH keys, encrypted.", style = MaterialTheme.typography.bodyMedium)
@@ -146,4 +149,26 @@ fun BackupScreen(nav: NavHostController) {
             scope.launch { HubConfigBackup.apply(snap, hub.store, hub.secrets); hub.clients.invalidate(); msg = "Configuration restored." }
         }, { importConfirm = null })
     }
+}
+
+@Composable
+private fun BackupScheduleCard() {
+    val hub = rememberHub(); val scope = rememberCoroutineScope(); val profile by rememberActiveProfile()
+    val current = rememberLoader(profile?.id) { hub.clients.hub(profile!!)!!.backupSchedule() }
+    var hour by remember { mutableStateOf("3") }; var ask by remember { mutableStateOf<Boolean?>(null) }; var msg by remember { mutableStateOf<String?>(null) }
+    HubCard {
+        when (val s = current.state) {
+            is Load.Loading -> LoadingBox()
+            is Load.Err -> Text(s.message, style = MaterialTheme.typography.bodyMedium)
+            is Load.Ok -> {
+                Text(if (s.value == null) "No scheduled backup." else "Runs every day at ${s.value}:00 (server time).")
+                HubTextField(hour, { hour = it.filter(Char::isDigit).take(2) }, "Hour (0-23)")
+                Row { Button({ ask = true }, enabled = !profile?.backupCommand.isNullOrBlank() && hour.toIntOrNull() in 0..23) { Text("Schedule daily") }
+                    if (s.value != null) TextButton({ ask = false }) { Text("Turn off") } }
+            }
+        }
+        msg?.let { Text(it) }
+    }
+    ask?.let { on -> ConfirmDialog(if (on) "Schedule a daily backup?" else "Turn off the scheduled backup?", "One line is added to or removed from your user's crontab on the server. Other lines are not changed.", if (on) "Schedule" else "Turn off", !on,
+        { scope.launch { msg = try { hub.clients.hub(profile!!)!!.setBackupSchedule(if (on) hour.toInt() else null); if (on) "Scheduled" else "Turned off" } catch (e: Exception) { "Failed: ${e.message}" }; current.reload(true) } }, { ask = null }) }
 }

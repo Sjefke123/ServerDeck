@@ -535,3 +535,14 @@ class SystemParsersTest {
     }
     @Test fun newInstallsDefaultToAmoledEmerald() { val s = nl.serverhub.app.model.AppSettings(); assertEquals(nl.serverhub.app.model.ThemeMode.AMOLED, s.themeMode); assertEquals("10B981", s.accentHex) }
 }
+
+class CronTest {
+    private val cron = nl.serverhub.app.ssh.Cron
+    @Test fun onlyOurOwnLineIsChanged() {
+        val old = "# mijn taken\nMAILTO=a\n*/5 * * * * /opt/x.sh\n"
+        val with = cron.replace(old, cron.line(3, "sh -c 'date +%s'"))
+        assertTrue(with.startsWith(old)); assertEquals(3, cron.hourOf(with)); assertTrue(with.contains("date +\\%s")); assertTrue(with.endsWith(cron.MARK + "\n"))
+        assertEquals(4, cron.hourOf(cron.replace(with, cron.line(4, "x")))); assertEquals(1, cron.replace(with, cron.line(4, "x")).lines().count { it.endsWith(cron.MARK) })
+        assertEquals(old, cron.replace(with, null)); assertNull(cron.hourOf(old)); assertEquals("", cron.replace("", null))
+    }
+}
