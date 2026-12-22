@@ -7,15 +7,16 @@ jobs:
   msi:
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@v4
       - shell: pwsh
         run: |
           $base = 'https://github.com/Sjefke123/ServerDeck/releases/download'
           Invoke-WebRequest "$base/v1.10.0/ServerDeck-windows-x64.msi" -OutFile old.msi
           Invoke-WebRequest "$base/v1.10.1/ServerDeck-windows-x64.msi" -OutFile new.msi
-          $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'
-          function inst($f, $log) { $p = Start-Process msiexec.exe -ArgumentList "/i `"$PWD\$f`" /passive /norestart /l*v `"$PWD\$log`"" -Wait -PassThru; "$f -> $($p.ExitCode)"; if ($p.ExitCode) { Select-String -Path $log -Pattern 'return value 3|Error \d\d\d\d|MainEngineThread' -Context 6,1 | Select-Object -First 4 } }
-          function ver { Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck' | ForEach-Object { "installed: $($_.DisplayVersion) $($_.PSChildName)" }; Get-ChildItem (Split-Path $exe) -ErrorAction SilentlyContinue | ForEach-Object Name }
-          '== install 1.10.0'; inst old.msi a.log; ver
-          '== upgrade to 1.10.1 (the real case)'; inst new.msi b.log; ver
-          '== start'; $p = Start-Process $exe -PassThru; Start-Sleep 12; "running: $(-not $p.HasExited)"; Stop-Process -Id $p.Id; Start-Sleep 3
-          '== same version again'; inst new.msi c.log; ver
+          function inst($f) { $p = Start-Process msiexec.exe -ArgumentList "/i `"$PWD\$f`" /passive /norestart" -Wait -PassThru; "$f -> $($p.ExitCode)" }
+          function ver { Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck' | ForEach-Object { "installed: $($_.DisplayVersion)" } }
+          '== update button script: 1.10.0 -> 1.10.1'; inst old.msi; ver
+          Copy-Item new.msi "$env:USERPROFILE\ServerDeck-windows-x64.msi"
+          Start-Process powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File .\update.ps1' -Wait
+          Get-Content "$env:USERPROFILE\up.log" | Select-String 'msiexec|update-'; ver; Start-Sleep 8; "app running: $([bool](Get-Process ServerDeck -ErrorAction SilentlyContinue))"
+          '== same version from another file name'; Get-Process ServerDeck -ErrorAction SilentlyContinue | Stop-Process; Copy-Item new.msi other.msi; inst other.msi
