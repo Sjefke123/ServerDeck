@@ -1,1 +1,1 @@
-{"versionCode":20,"versionName":"1.9.2","apk":"output/ServerDeck-1.9.2-release.apk","sha256":"55bd15ba90b552dec3795e069cae005e35cf6e9565bb1677e0a2b15a52fae80d","notes":"Server update waits for the apt lock, runs in background with notification, optional container update."}
+{"versionCode":21,"versionName":"1.9.3","apk":"output/ServerDeck-1.9.3-release.apk","sha256":"179cb3acdd57ffee92382d801fb2096776a82f8fc2e0a1bcd62e506b7b9faf83","notes":"Fixed storage total for ZFS pools."}
