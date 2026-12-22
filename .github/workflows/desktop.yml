@@ -49,7 +49,7 @@ jobs:
           # 22.04: het pakket werkt dan ook op Debian 12
           - { os: ubuntu-22.04,   label: linux-x64,   ext: deb }
           - { os: windows-latest, label: windows-x64, ext: msi }
-          - { os: macos-latest,   label: macos-arm64, ext: dmg }
+          - { os: macos-15,       label: macos-arm64, ext: dmg }
           - { os: macos-15-intel, label: macos-intel, ext: dmg }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }

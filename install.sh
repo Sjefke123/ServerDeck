@@ -25,6 +25,8 @@ main() {
         local sudo=""; [ "$(id -u)" = 0 ] || sudo=sudo
         get ServerDeck-linux-x64.deb
         $sudo apt-get update -q || true
+        # ontbreekt op systemen zonder bureaublad; het pakket kan dan zijn menu-item niet plaatsen en breekt af
+        $sudo mkdir -p /usr/share/desktop-directories /usr/share/applications
         $sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall --allow-downgrades "$tmp/ServerDeck-linux-x64.deb" </dev/null
         echo "Done. Open ServerDeck from your app menu."
       else
