@@ -107,4 +107,13 @@ object StorageMath {
 /** Voortgang van een server-update die los van de telefoon op de server draait. state: none | running | ok | failed */
 @Serializable data class UpgradeStatus(val state: String = "none", val code: Int = 0, val log: List<String> = emptyList(), val rebootRequired: Boolean = false)
 
+@Serializable data class PortInfo(val port: Int, val proto: String, val address: String, val process: String = "") {
+    /** Alleen op de server zelf bereikbaar. */
+    val localOnly: Boolean get() = address.startsWith("127.") || address == "[::1]" || address == "::1" || address == "[0:0:0:0:0:0:0:1]"
+}
+@Serializable data class ConnectionInfo(val local: String, val peer: String, val process: String = "")
+@Serializable data class FirewallInfo(val tool: String = "", val active: Boolean? = null, val rules: List<String> = emptyList(), val note: String = "")
+@Serializable data class NetworkInfo(val name: String, val driver: String = "", val scope: String = "", val id: String = "")
+@Serializable data class ContainerStats(val name: String, val cpu: String = "", val mem: String = "", val memPercent: String = "", val net: String = "", val block: String = "")
+
 class ApiException(val code: Int, message: String) : Exception(message)

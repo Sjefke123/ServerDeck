@@ -24,7 +24,7 @@ import nl.serverhub.app.model.ThemeMode
 import nl.serverhub.app.navigation.Routes
 import nl.serverhub.app.ui.*
 
-private val ACCENT_CHOICES = listOf("D97757", "00FF88", "00E5FF", "7C4DFF", "FF4081", "FFD600", "FF6D00")
+private val ACCENT_CHOICES = listOf("10B981", "D97757", "00FF88", "00E5FF", "7C4DFF", "FF4081", "FFD600", "FF6D00")
 
 /** Eerste scherm: kies je stijl. Het thema past zich direct aan. */
 @Composable
@@ -40,7 +40,7 @@ fun WelcomeScreen(nav: NavHostController) {
         Spacer(Modifier.height(24.dp))
         Text("Choose your style", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
-        listOf(ThemeMode.CLAUDE_DARK to "Warm charcoal with a terracotta accent (default)", ThemeMode.CLAUDE_LIGHT to "Warm cream paper, calm and readable", ThemeMode.AMOLED to "True black: beautiful and battery-friendly on OLED", ThemeMode.DARK to "Dark gray", ThemeMode.LIGHT to "Light", ThemeMode.OCEAN to "Deep blue with ice-blue accent", ThemeMode.SUNSET to "Purple with warm orange", ThemeMode.FOREST to "Dark green with light green", ThemeMode.ROSE to "Dark pink with pink accent", ThemeMode.PAPER to "Warm paper light", ThemeMode.SYSTEM to "Follows your phone").forEach { (m, sub) ->
+        listOf(ThemeMode.AMOLED to "True black with emerald (default)", ThemeMode.CLAUDE_DARK to "Warm charcoal with a terracotta accent", ThemeMode.CLAUDE_LIGHT to "Warm cream paper, calm and readable", ThemeMode.DARK to "Dark gray", ThemeMode.LIGHT to "Light", ThemeMode.OCEAN to "Deep blue with ice-blue accent", ThemeMode.SUNSET to "Purple with warm orange", ThemeMode.FOREST to "Dark green with light green", ThemeMode.ROSE to "Dark pink with pink accent", ThemeMode.PAPER to "Warm paper light", ThemeMode.SYSTEM to "Follows your phone").forEach { (m, sub) ->
             val sel = s.themeMode == m
             HubCard(Modifier.padding(vertical = 5.dp), onClick = { scope.launch { hub.store.settings.update { it.copy(themeMode = m, accentHex = ThemePresets.all[m]?.accent ?: it.accentHex) } } }, accentBorder = sel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

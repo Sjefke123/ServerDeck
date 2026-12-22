@@ -42,5 +42,13 @@ interface HubBackend {
     /** Haalt de nieuwste image op en maakt de container opnieuw aan (via Docker Compose als die het beheert). */
     suspend fun upgradeStatus(): UpgradeStatus = throw ApiException(501, "Not supported in this mode")
     suspend fun updateContainer(name: String): ActionResult = throw ApiException(501, "Not supported in this mode")
+    suspend fun ports(): List<PortInfo> = throw ApiException(501, "Not supported in this mode")
+    suspend fun connections(): List<ConnectionInfo> = throw ApiException(501, "Not supported in this mode")
+    suspend fun firewall(): FirewallInfo = throw ApiException(501, "Not supported in this mode")
+    suspend fun killProcess(pid: Int, force: Boolean): ActionResult = throw ApiException(501, "Not supported in this mode")
+    suspend fun dockerNetworks(): List<NetworkInfo> = throw ApiException(501, "Not supported in this mode")
+    suspend fun dockerStats(): List<ContainerStats> = throw ApiException(501, "Not supported in this mode")
+    suspend fun dockerRemoveImage(id: String): ActionResult = throw ApiException(501, "Not supported in this mode")
+    suspend fun journal(lines: Int = 300, errorsOnly: Int = 7): LogsResult = throw ApiException(501, "Not supported in this mode")
     suspend fun upload(root: String, dir: String, fileName: String, file: File): ActionResult
 }

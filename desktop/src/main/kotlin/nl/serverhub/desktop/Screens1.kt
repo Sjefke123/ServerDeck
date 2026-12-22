@@ -35,6 +35,15 @@ fun Page(title: String, actions: @Composable RowScope.() -> Unit = {}, content: 
     }
 }
 
+object Warnings {
+    fun of(s: SystemInfo): List<String> = buildList {
+        if (s.cpuPercent >= 90) add("CPU usage is ${s.cpuPercent.toInt()}%")
+        if (s.mem.percent >= 90) add("Memory is ${s.mem.percent.toInt()}% full")
+        s.disks.filter { it.percent >= 90 }.forEach { add("Disk ${it.mount} is ${it.percent.toInt()}% full") }
+        s.temperatureC?.takeIf { it >= 80 }?.let { add("Temperature is ${it.toInt()} °C") }
+    }
+}
+
 @Composable
 fun DashboardScreen(conn: Conn) {
     var sys by remember { mutableStateOf<SystemInfo?>(null) }; var err by remember { mutableStateOf<String?>(null) }
@@ -46,8 +55,27 @@ fun DashboardScreen(conn: Conn) {
         }
     }
     val upd = rememberLoader(conn) { conn.backend.updates() }
-    Page("Dashboard") {
+    var extra by remember { mutableStateOf<List<String>>(emptyList()) }; var customize by remember { mutableStateOf(false) }
+    var charts by remember { mutableStateOf(conn.store.setting("dash.charts", "true") == "true") }; var disks by remember { mutableStateOf(conn.store.setting("dash.disks", "true") == "true") }
+    // diensten, containers en back-up: minder vaak, dat kost meer
+    LaunchedEffect(conn) {
+        while (true) {
+            val w = ArrayList<String>()
+            runCatching { conn.backend.services().filter { it.active == "failed" }.forEach { w += "Service failed: ${it.name}" } }
+            runCatching { conn.backend.docker().containers.filter { it.state == "restarting" || it.state == "dead" }.forEach { w += "Container ${it.state}: ${it.name}" } }
+            runCatching { if (conn.profile.backupDir.isNotBlank() && conn.backend.backups().status.state == "failed") w += "The last server backup failed" }
+            runCatching { if (conn.backend.upgradeStatus().rebootRequired) w += "The server needs a reboot to finish updates" }
+            extra = w; delay(60_000)
+        }
+    }
+    Page("Dashboard", { Box { IconButton({ customize = true }) { Icon(Icons.Rounded.Tune, "Customize") }
+        DropdownMenu(customize, { customize = false }) {
+            DropdownMenuItem({ Text((if (charts) "✓ " else "") + "Charts") }, { charts = !charts; conn.store.setSetting("dash.charts", charts.toString()) })
+            DropdownMenuItem({ Text((if (disks) "✓ " else "") + "Storage") }, { disks = !disks; conn.store.setSetting("dash.disks", disks.toString()) })
+        } } }) {
         err?.let { ErrorBox(it) }
+        val warnings = (sys?.let { Warnings.of(it) } ?: emptyList()) + extra
+        if (warnings.isNotEmpty()) Panel(Modifier.fillMaxWidth(), accent = true) { Text("Warnings", style = MaterialTheme.typography.titleMedium); warnings.forEach { Row(verticalAlignment = Alignment.CenterVertically) { Dot(Warn, 8); Spacer(Modifier.width(8.dp)); Text(it) } } }
         val s = sys
         if (s == null && err == null) Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         if (s != null) {
@@ -61,12 +89,12 @@ fun DashboardScreen(conn: Conn) {
                 KV("Network", "↓ ${Fmt.rate(s.net.rxRate)}   ↑ ${Fmt.rate(s.net.txRate)}"); KV("Active services", "${s.servicesRunning}")
                 if (s.dockerTotal != null) KV("Docker", "${s.dockerRunning} / ${s.dockerTotal} running")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (charts) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Panel(Modifier.weight(1f)) { Text("CPU", style = MaterialTheme.typography.titleMedium); LineChart(hist.map { it.cpuPercent }, max = 100.0) }
                 Panel(Modifier.weight(1f)) { Text("RAM", style = MaterialTheme.typography.titleMedium); LineChart(hist.map { it.mem.percent }, max = 100.0) }
                 Panel(Modifier.weight(1f)) { Text("Network", style = MaterialTheme.typography.titleMedium); LineChart(hist.map { it.net.rxRate + it.net.txRate }) }
             }
-            Panel(Modifier.fillMaxWidth()) { Text("Storage", style = MaterialTheme.typography.titleMedium); s.disks.forEach { d -> Text("${d.mount}  ·  ${Fmt.bytes(d.used)} / ${Fmt.bytes(d.total)}", Modifier.padding(top = 6.dp)); Bar(d.percent) } }
+            if (disks) Panel(Modifier.fillMaxWidth()) { Text("Storage", style = MaterialTheme.typography.titleMedium); s.disks.forEach { d -> Text("${d.mount}  ·  ${Fmt.bytes(d.used)} / ${Fmt.bytes(d.total)}", Modifier.padding(top = 6.dp)); Bar(d.percent) } }
             (upd.state as? Load.Ok)?.value?.takeIf { it.count > 0 }?.let { u -> InfoBox("${u.count} package updates available on the server (${u.security} security) — see the Updates tab.") }
         }
     }
@@ -74,6 +102,40 @@ fun DashboardScreen(conn: Conn) {
 
 @Composable
 fun DockerScreen(conn: Conn) {
+    var tab by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.padding(start = 24.dp, top = 12.dp)) { Tabs(listOf("Containers", "Images", "Volumes", "Networks", "Statistics"), tab) { tab = it } }
+        Box(Modifier.weight(1f)) { if (tab == 0) ContainersScreen(conn) else DockerResources(conn, tab) }
+    }
+}
+
+@Composable
+private fun DockerResources(conn: Conn, tab: Int) {
+    val scope = rememberCoroutineScope(); var msg by remember { mutableStateOf<String?>(null) }; var remove by remember { mutableStateOf<ImageInfo?>(null) }
+    val l = rememberLoader(conn, tab) {
+        when (tab) { 1 -> conn.backend.dockerImages(); 2 -> conn.backend.dockerVolumes(); 3 -> conn.backend.dockerNetworks(); else -> conn.backend.dockerStats() }
+    }
+    LaunchedEffect(l) { if (tab == 4) while (true) { delay(5000); l.reload(true) } }
+    Page("Docker", { IconButton({ l.reload() }) { Icon(Icons.Rounded.Refresh, "Refresh") } }) {
+        msg?.let { InfoBox(it) }
+        l.Show { list ->
+            if (list.isEmpty()) InfoBox("Nothing to show. Docker may not be installed, or there is nothing of this kind.")
+            list.forEach { x -> Panel(Modifier.fillMaxWidth()) {
+                when (x) {
+                    is ImageInfo -> Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("${x.repository}:${x.tag}", style = MaterialTheme.typography.titleMedium); Text("${x.size} · ${x.created}", color = MaterialTheme.colorScheme.onSurfaceVariant) }; TextButton({ remove = x }) { Text("Remove", color = MaterialTheme.colorScheme.error) } }
+                    is VolumeInfo -> { Text(x.name, style = MaterialTheme.typography.titleMedium); Text("${x.driver} · ${x.mountpoint}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    is NetworkInfo -> { Text(x.name, style = MaterialTheme.typography.titleMedium); Text("${x.driver} · ${x.scope}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    is ContainerStats -> { Text(x.name, style = MaterialTheme.typography.titleMedium); KV("CPU", x.cpu); KV("Memory", "${x.mem} (${x.memPercent})"); KV("Network", x.net); KV("Disk", x.block) }
+                }
+            } }
+        }
+    }
+    remove?.let { i -> ConfirmDialog("Remove image ${i.repository}:${i.tag}?", "Docker refuses if a container still uses it. It can be downloaded again later.", "Remove", true,
+        { scope.launch { msg = try { conn.backend.dockerRemoveImage(i.id); "Removed" } catch (e: Exception) { "Not removed: ${e.message}" }; l.reload(true) } }, { remove = null }) }
+}
+
+@Composable
+private fun ContainersScreen(conn: Conn) {
     val scope = rememberCoroutineScope()
     val l = rememberLoader(conn) { conn.backend.docker() }
     var msg by remember { mutableStateOf<String?>(null) }; var logs by remember { mutableStateOf<Pair<String, List<String>>?>(null) }; var confirm by remember { mutableStateOf<Pair<ContainerInfo, String>?>(null) }

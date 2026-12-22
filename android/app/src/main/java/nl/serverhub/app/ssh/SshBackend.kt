@@ -89,6 +89,57 @@ class SshBackend(
     override suspend fun dockerImages() = SshParsers.dockerImages(docker("images --format '{{json .}}'").out)
     override suspend fun dockerVolumes() = SshParsers.dockerVolumes(docker("volume ls --format '{{json .}}'").out)
 
+    // ---------- Systeem: poorten, verbindingen, firewall, processen, logboek ----------
+    override suspend fun ports(): List<PortInfo> {
+        val r = exec.run("PATH=\"\$PATH:/usr/sbin:/sbin\"; ss -tulnpH 2>/dev/null")
+        if (r.exit == 0 && r.out.isNotBlank()) return SshParsers.ports(r.out)
+        // zonder `ss` (iproute2): rechtstreeks uit de kernel, alleen TCP en zonder procesnamen
+        return SshParsers.procSockets(exec.run("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").out).filter { it.state == "0A" }
+            .map { PortInfo(it.localPort, "tcp", it.localAddress) }.distinct().sortedBy { it.port }
+    }
+    override suspend fun connections(): List<ConnectionInfo> {
+        val r = exec.run("PATH=\"\$PATH:/usr/sbin:/sbin\"; ss -tnpH state established 2>/dev/null")
+        if (r.exit == 0) return SshParsers.connections(r.out)
+        return SshParsers.procSockets(exec.run("cat /proc/net/tcp /proc/net/tcp6 2>/dev/null").out).filter { it.state == "01" }
+            .map { ConnectionInfo("${it.localAddress}:${it.localPort}", "${it.peerAddress}:${it.peerPort}") }
+    }
+
+    /** Alleen lezen. Vraagt beheerdersrechten; zonder die rechten zeggen we dat in plaats van te raden. */
+    override suspend fun firewall(): FirewallInfo {
+        val r = sudo("PATH=\"\$PATH:/usr/sbin:/sbin\"; if command -v ufw >/dev/null 2>&1; then echo '#ufw'; ufw status; elif command -v firewall-cmd >/dev/null 2>&1; then echo '#firewalld'; firewall-cmd --state; firewall-cmd --list-all 2>/dev/null; elif command -v nft >/dev/null 2>&1; then echo '#nftables'; nft list ruleset; else echo '#none'; fi", 20_000)
+        val lines = r.out.lines(); val tool = lines.firstOrNull { it.startsWith("#") }?.removePrefix("#")
+        if (tool == null) return FirewallInfo(note = "Administrator (sudo) rights are needed to read the firewall. " + sudoHint(r))
+        val rest = lines.dropWhile { !it.startsWith("#") }.drop(1).filter { it.isNotBlank() }
+        val active = when (tool) { "ufw" -> rest.firstOrNull()?.contains("inactive")?.not(); "firewalld" -> rest.firstOrNull() == "running"; "nftables" -> rest.isNotEmpty(); else -> false }
+        return FirewallInfo(if (tool == "none") "" else tool, active, rest.take(200), if (tool == "none") "No firewall tool (ufw, firewalld, nftables) found on this server." else "")
+    }
+
+    override suspend fun killProcess(pid: Int, force: Boolean): ActionResult {
+        require(pid > 1) { "This process cannot be stopped" }
+        val cmd = "kill ${if (force) "-KILL" else "-TERM"} $pid"
+        var r = exec.run("$cmd 2>&1")
+        if (r.exit != 0 && (r.out.contains("not permitted", true) || r.out.contains("not allowed", true))) r = sudo(cmd)
+        return actionResult(if (force) "kill -9" else "kill", "pid $pid", r.copy(err = r.err.ifBlank { r.out }))
+    }
+
+    override suspend fun dockerNetworks(): List<NetworkInfo> = docker("network ls --format '{{json .}}'").also { if (it.exit != 0) throw ApiException(it.exit, it.out.trim().take(200)) }.let { SshParsers.dockerNetworks(it.out) }
+    override suspend fun dockerStats(): List<ContainerStats> = docker("stats --no-stream --format '{{json .}}'", 45_000).also { if (it.exit != 0) throw ApiException(it.exit, it.out.trim().take(200)) }.let { SshParsers.dockerStats(it.out) }
+    /** Zonder -f: Docker weigert zelf een image dat nog in gebruik is. */
+    override suspend fun dockerRemoveImage(id: String): ActionResult {
+        require(Regex("^(sha256:)?[A-Fa-f0-9]{6,64}$").matches(id)) { "Invalid image" }
+        val r = docker("rmi $id")
+        return actionResult("remove image", id, r.copy(err = r.out))
+    }
+
+    /** [errorsOnly] = hoogste syslog-prioriteit die nog meekomt (7 = alles, 4 = waarschuwingen en erger, 3 = fouten). */
+    override suspend fun journal(lines: Int, errorsOnly: Int): LogsResult {
+        val cmd = "journalctl -n ${lines.coerceIn(10, 2000)} -p ${errorsOnly.coerceIn(0, 7)} -o short-iso --no-pager 2>&1"
+        var r = exec.run(cmd)
+        if (r.out.contains("No journal files were opened") || r.out.contains("not seeing messages", true) || r.out.contains("insufficient permissions", true)) sudo(cmd).let { if (it.exit == 0) r = it }
+        if (r.exit != 0) throw ApiException(r.exit, r.out.trim().take(200).ifBlank { "journalctl is not available on this server." })
+        return LogsResult(r.out.lines().filter { it.isNotBlank() })
+    }
+
     override suspend fun power(action: String, confirm: String): ActionResult {
         require((action == "reboot" && confirm == "REBOOT") || (action == "shutdown" && confirm == "SHUTDOWN")) { "Incorrect confirmation" }
         val r = sudo(if (action == "reboot") "systemctl reboot" else "systemctl poweroff")

@@ -74,18 +74,31 @@ class AppsModel(private val conn: Conn, private val scope: CoroutineScope) {
     var msg by mutableStateOf<String?>(null)
     private var tried = false
 
+    /** app-id -> bereikbaar; ontbreekt = nog niet gemeten. */
+    var online by mutableStateOf<Map<String, Boolean>>(emptyMap()); private set
+    var lastScan by mutableStateOf(conn.store.setting("lastScan:$pid", "0").toLongOrNull() ?: 0L); private set
+    private var job: Job? = null
+
     fun save(l: List<AppEntry>) = synchronized(this) { apps = l; conn.store.saveApps(pid, l) }
-    fun scanOnce() { if (!tried && apps.isEmpty()) scan() }
+    /** Bij openen: zoeken als er nog niets is, of als de vorige keer lang geleden was. Anders de bewaarde lijst gebruiken. */
+    fun scanOnce(now: Long = System.currentTimeMillis()) { if (!tried && (apps.isEmpty() || now - lastScan > STALE_MS)) scan() }
+    fun cancel() { job?.cancel() }
+    suspend fun refreshStatus() {
+        val io = Dispatchers.IO.limitedParallelism(24)
+        val result = coroutineScope { apps.filter { !it.hidden }.map { a -> async(io) { a.id to Net.reachable(a.url) } }.awaitAll() }
+        online = result.toMap()
+    }
     fun scan() {
-        if (scanning) return
+        if (scanning) return   // nooit twee zoekacties tegelijk
         tried = true; scanning = true; progress = 0f; msg = "Looking for apps on your server…"
-        scope.launch {
+        job = scope.launch {
             try {
                 val found = withTimeout(60_000) { conn.backend.discover() }.apps.filter { it.port != null && !WebProbe.skip(it.port!!) }
                 var done = 0; var sites = 0; var added = 0
                 coroutineScope {
                     found.forEach { d -> launch {
-                        val hit = WebProbe.probe(conn.profile.sshHost, d.port!!)
+                        // gepubliceerde containerpoort die niet antwoordt: één herkansing met meer tijd (hij kan aan het opstarten zijn)
+                        val hit = WebProbe.probe(conn.profile.sshHost, d.port!!) ?: if (d.source == "docker") WebProbe.probe(conn.profile.sshHost, d.port!!, 8000) else null
                         synchronized(this@AppsModel) {
                             if (hit != null) {
                                 val name = if (d.name.startsWith("Port ") || d.source == "port") hit.title ?: d.name else d.name
@@ -96,11 +109,13 @@ class AppsModel(private val conn: Conn, private val scope: CoroutineScope) {
                         }
                     } }
                 }
+                lastScan = System.currentTimeMillis(); conn.store.setSetting("lastScan:$pid", lastScan.toString())
                 msg = if (sites == 0) "No websites found on ${conn.profile.sshHost}. If your apps do run, this computer may not be able to reach them (firewall or Tailscale)." else "$sites apps found, $added new."
             } catch (e: TimeoutCancellationException) { msg = "The server took too long to answer. Try again." }
-            catch (e: CancellationException) { throw e }
+            catch (e: CancellationException) { msg = "Scan stopped. Apps found so far are kept."; throw e }
             catch (e: Exception) { msg = "Scan failed: ${e.message}" }
             finally { scanning = false }
         }
     }
+    companion object { const val STALE_MS = 24 * 3600_000L }
 }

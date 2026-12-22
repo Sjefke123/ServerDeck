@@ -78,8 +78,8 @@ enum class ThemeMode(val label: String) {
 
 @Serializable
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.CLAUDE_DARK,
-    val accentHex: String = "D97757",
+    val themeMode: ThemeMode = ThemeMode.AMOLED,
+    val accentHex: String = "10B981",
     val animations: Boolean = true,
     val biometricLock: Boolean = false,
     val offlineCache: Boolean = true,

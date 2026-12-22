@@ -54,7 +54,7 @@ class AppUpdateTest {
     @Test fun portableUpdateReplacesTheAppAndKeepsTheOldOneOnFailure() {
         if (System.getProperty("os.name") != "Linux") return
         val base = File(Files.createTempDirectory("up").toFile(), "it's a map").apply { mkdirs() }
-        fun make(dir: File, text: String) = File(dir, "bin/ServerDeck").apply { parentFile.mkdirs(); writeText("#!/bin/sh\necho $text > '${base.parentFile}/started'\n"); setExecutable(true) }
+        fun make(dir: File, text: String) = File(dir, "bin/ServerDeck").apply { parentFile.mkdirs(); writeText("#!/bin/sh\n[ \"\$1\" = --version ] && exit 0\necho $text > '${base.parentFile}/started'\n"); setExecutable(true) }
         val app = make(File(base, "ServerDeck"), "oud"); make(File(base.parentFile, "src/ServerDeck"), "nieuw")
         val tgz = File(base, "u.tar.gz"); ProcessBuilder("tar", "-czf", tgz.path, "-C", File(base.parentFile, "src").path, "ServerDeck").start().waitFor()
         val log = File(base, "log")

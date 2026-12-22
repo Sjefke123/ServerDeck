@@ -30,6 +30,16 @@ class SshIntegrationTest {
         assertTrue(sys.hostname.isNotBlank()); assertTrue(sys.cpuCount > 0); assertTrue(sys.mem.total > 0); assertTrue(sys.uptimeS > 0); assertTrue(sys.cpuPercent in 0.0..100.0)
         val st = b.storage(); println("STORAGE fs=${st.filesystems.size} dev=${st.devices.size}"); assertTrue(st.filesystems.isNotEmpty())
         println("PROCS: " + b.processes(3)); assertTrue(b.processes(3).isNotEmpty())
+        // systeemschermen tegen de echte server
+        val ports = b.ports(); assertTrue("eigen sshd-poort ontbreekt: $ports", ports.any { it.port == port })
+        assertTrue(b.connections().any { it.local.endsWith(":$port") })
+        val fw = b.firewall(); println("FIREWALL: $fw")   // zonder sudo-rechten: nette uitleg in plaats van een crash
+        assertTrue(fw.note.isNotBlank() || fw.tool.isNotBlank())
+        e.run("nohup sleep 300 >/dev/null 2>&1 & echo $! > ~/sd-sleep.pid")
+        val pid = e.run("cat ~/sd-sleep.pid").out.trim().toInt()
+        b.killProcess(pid, false); Thread.sleep(300); assertTrue("proces draait nog", e.run("ps -o stat= -p $pid").out.trim().let { it.isEmpty() || it.startsWith("Z") })
+        assertThrows { b.killProcess(1, true) }
+        runCatching { b.journal(50, 7) }.fold({ println("JOURNAL lines=${it.lines.size}") }, { println("JOURNAL unavailable: ${it.message}") })
         println("DOCKER: " + b.docker().let { it.available to it.error })
         println("SERVICES: " + b.services().size)
         println("UPDATES: " + b.updates().count)
@@ -107,4 +117,6 @@ class SshIntegrationTest {
         assertTrue(s.vt.plainText().contains("klaar-42")); println("MAIN:\n" + s.vt.plainText().takeLast(300))
         s.disconnect(); scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
+
+    private suspend fun assertThrows(block: suspend () -> Unit) { try { block() } catch (_: IllegalArgumentException) { return }; throw AssertionError("expected to be refused") }
 }

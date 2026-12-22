@@ -10,11 +10,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import nl.serverhub.app.diagnostics.ErrorSink
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.window.Tray
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.key.*
+import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.launch
@@ -24,6 +34,8 @@ import nl.serverhub.app.model.ServerProfile
 import nl.serverhub.app.ssh.SshState
 
 fun main(args: Array<String>) {
+    // gebruikt door de updater om te controleren of een nieuwe versie kan starten
+    if ("--version" in args) { println(Updates.version); return }
     // Voor de automatische proef: download en installeer de nieuwste versie opnieuw via dezelfde weg als de knop
     if ("--reinstall" in args) kotlinx.coroutines.runBlocking {
         val s = DesktopStore(); val r = Updates.latest() ?: error("No release for this system"); Updates.installAndRestart(Updates.download(r, java.io.File(s.dir, "update")), s, r.version)
@@ -33,31 +45,81 @@ fun main(args: Array<String>) {
 
 private fun app() = application {
     val store = remember { DesktopStore() }
-    val appScope = rememberCoroutineScope(); val updater = remember { AppUpdater(store, appScope) }
-    LaunchedEffect(Unit) { while (true) { updater.check(silent = true); kotlinx.coroutines.delay(6 * 3600_000L) } }
-    var dark by remember { mutableStateOf(store.setting("dark", "true") == "true") }
-    Window(onCloseRequest = ::exitApplication, title = "ServerDeck", state = rememberWindowState(width = 1180.dp, height = 780.dp)) {
-        ServerDeckTheme(dark) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(store, updater, dark) { dark = it; store.setSetting("dark", it.toString()) } }
+    val log = remember { AppLog(store.dir).also { l -> l.installCrashHandler(); ErrorSink.sink = { tag, m -> l.add("ERROR", tag, m) } } }
+    val appScope = rememberCoroutineScope(); val updater = remember { AppUpdater(store, appScope, log) }
+    LaunchedEffect(Unit) {
+        updater.check(silent = true, mayAutoInstall = true)
+        withContext(Dispatchers.IO) { runCatching { RestorePoints(store.dir).daily() }.onFailure { log.add("WARN", "backup", "Daily restore point failed: ${it.message}") } }
+        while (true) { delay(6 * 3600_000L); updater.check(silent = true); withContext(Dispatchers.IO) { runCatching { RestorePoints(store.dir).daily() } } }
+    }
+    // nieuwe installaties: AMOLED + emerald; wie al servers had houdt zijn eigen thema
+    var theme by remember { mutableStateOf(initialTheme(store)) }
+    var compact by remember { mutableStateOf(store.setting("compact", "false") == "true") }
+    var toTray by remember { mutableStateOf(store.setting("tray", "false") == "true") }
+    var visible by remember { mutableStateOf(true) }
+    var shortcut by remember { mutableStateOf<Shortcut?>(null) }
+    val icon = painterResource("icon.png")
+    val trayOk = isTraySupported
+    if (trayOk) Tray(icon, tooltip = "ServerDeck", onAction = { visible = true }, menu = { Item("Open ServerDeck") { visible = true }; Item("Quit") { exitApplication() } })
+    Window(onCloseRequest = { if (toTray && trayOk) visible = false else exitApplication() }, visible = visible, title = "ServerDeck", icon = icon,
+        state = rememberWindowState(width = 1180.dp, height = 780.dp),
+        onPreviewKeyEvent = { e -> Shortcut.of(e)?.let { shortcut = it; true } ?: false }) {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density * (if (compact) 0.85f else 1f), d.fontScale)) {
+            ServerDeckTheme(theme) {
+                val prefs = UiPrefs(theme, { theme = it; store.setSetting("theme", it) }, compact, { compact = it; store.setSetting("compact", it.toString()) }, toTray.takeIf { trayOk }, { toTray = it; store.setSetting("tray", it.toString()) })
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Root(store, updater, log, prefs, shortcut) { shortcut = null } }
+            }
         }
     }
 }
 
+fun initialTheme(store: DesktopStore): String = store.setting("theme", "").ifBlank {
+    when { store.setting("dark", "") == "false" -> "light"; store.setting("dark", "") == "true" || store.profiles().isNotEmpty() -> "warm"; else -> "amoled" }
+}
+
+/** Ctrl+1..9/0 = tabblad, Ctrl+F = apps zoeken (Cmd op de Mac). */
+data class Shortcut(val tab: Int?, val search: Boolean, val id: Long = System.nanoTime()) {
+    companion object {
+        private val DIGITS = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine, Key.Zero)
+        fun of(e: androidx.compose.ui.input.key.KeyEvent): Shortcut? {
+            if (e.type != KeyEventType.KeyDown || !(e.isCtrlPressed || e.isMetaPressed) || e.isAltPressed || e.isShiftPressed) return null
+            val d = DIGITS.indexOf(e.key)
+            return if (d >= 0) Shortcut(d, false) else null
+        }
+        fun search(e: androidx.compose.ui.input.key.KeyEvent) = e.type == KeyEventType.KeyDown && (e.isCtrlPressed || e.isMetaPressed) && e.key == Key.F
+    }
+}
+
+class UiPrefs(val theme: String, val setTheme: (String) -> Unit, val compact: Boolean, val setCompact: (Boolean) -> Unit, val toTray: Boolean?, val setToTray: (Boolean) -> Unit)
+
 @Composable
-fun Root(store: DesktopStore, updater: AppUpdater, dark: Boolean, setDark: (Boolean) -> Unit) {
-    var conn by remember { mutableStateOf<Conn?>(null) }
-    val c = conn
-    if (c == null) LoginScreen(store, updater, dark, setDark) { conn = it } else Shell(c, updater, dark, setDark) { c.close(); conn = null }
+fun ViewMenu(p: UiPrefs) {
+    var open by remember { mutableStateOf(false) }
+    Box { IconButton({ open = true }) { Icon(Icons.Rounded.Palette, "Appearance") }
+        DropdownMenu(open, { open = false }) {
+            listOf("amoled" to "AMOLED emerald", "warm" to "Warm dark", "light" to "Light").forEach { (id, label) -> DropdownMenuItem({ Text((if (p.theme == id) "✓ " else "   ") + label) }, { p.setTheme(id); open = false }) }
+            DropdownMenuItem({ Text((if (p.compact) "✓ " else "   ") + "Compact mode") }, { p.setCompact(!p.compact); open = false })
+            p.toTray?.let { t -> DropdownMenuItem({ Text((if (t) "✓ " else "   ") + "Keep in system tray when closed") }, { p.setToTray(!t); open = false }) }
+        } }
 }
 
 @Composable
-fun LoginScreen(store: DesktopStore, updater: AppUpdater, dark: Boolean, setDark: (Boolean) -> Unit, onConnected: (Conn) -> Unit) {
+fun Root(store: DesktopStore, updater: AppUpdater, log: AppLog, prefs: UiPrefs, shortcut: Shortcut?, consumed: () -> Unit) {
+    var conn by remember { mutableStateOf<Conn?>(null) }
+    val c = conn
+    if (c == null) LoginScreen(store, updater, prefs) { conn = it } else Shell(c, updater, log, prefs, shortcut, consumed) { c.close(); conn = null }
+}
+
+@Composable
+fun LoginScreen(store: DesktopStore, updater: AppUpdater, prefs: UiPrefs, onConnected: (Conn) -> Unit) {
     val scope = rememberCoroutineScope()
     var profiles by remember { mutableStateOf(store.profiles()) }
     var editing by remember { mutableStateOf<ServerProfile?>(null) }
     var name by remember { mutableStateOf("") }; var host by remember { mutableStateOf("") }; var port by remember { mutableStateOf("22") }
     var user by remember { mutableStateOf("") }; var pw by remember { mutableStateOf("") }; var keyFile by remember { mutableStateOf("") }; var rememberPw by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    var finding by remember { mutableStateOf(false) }; var found by remember { mutableStateOf<List<Net.Found>?>(null) }
     var trust by remember { mutableStateOf<SshState.UnknownHost?>(null) }
     var pendingConn by remember { mutableStateOf<Conn?>(null) }
 
@@ -98,7 +160,7 @@ fun LoginScreen(store: DesktopStore, updater: AppUpdater, dark: Boolean, setDark
             }
             AppUpdatePanel(updater); Spacer(Modifier.height(8.dp))
             GooglePanel(store) { profiles = store.profiles(); fill(null) }
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Dark theme", Modifier.weight(1f)); Switch(dark, setDark) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Appearance", Modifier.weight(1f)); ViewMenu(prefs) }
         }
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(32.dp).widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (editing == null) "Connect to a server" else "Edit & connect", style = MaterialTheme.typography.headlineMedium)
@@ -108,6 +170,11 @@ fun LoginScreen(store: DesktopStore, updater: AppUpdater, dark: Boolean, setDark
                 OutlinedTextField(host, { host = it }, Modifier.weight(1f), label = { Text("Server address") }, singleLine = true)
                 OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.width(110.dp), label = { Text("SSH port") }, singleLine = true, isError = port.toIntOrNull()?.let { it !in 1..65535 } ?: true, supportingText = { if (port.toIntOrNull()?.let { it !in 1..65535 } != false) Text("1–65535") })
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ finding = true; found = null; scope.launch { found = runCatching { Net.findSsh(Net.localCandidates()) }.getOrDefault(emptyList()); finding = false } }, enabled = !finding) { Icon(Icons.Rounded.Radar, null); Spacer(Modifier.width(6.dp)); Text(if (finding) "Searching your network…" else "Find servers on my network") }
+                found?.let { if (it.isEmpty()) Text("No SSH server found on this network.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            found?.takeIf { it.isNotEmpty() }?.forEach { f -> OutlinedButton({ host = f.address; port = "22"; found = null }, Modifier.fillMaxWidth()) { Text("${f.address}  ·  ${f.banner}") } }
             OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
             OutlinedTextField(pw, { pw = it }, Modifier.fillMaxWidth(), label = { Text(if (keyFile.isBlank()) "Password" else "Key passphrase (if any)") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -129,26 +196,29 @@ fun LoginScreen(store: DesktopStore, updater: AppUpdater, dark: Boolean, setDark
 }
 
 private enum class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    DASH("Dashboard", Icons.Rounded.Dashboard), DOCKER("Docker", Icons.Rounded.ViewInAr), SERVICES("Services", Icons.Rounded.Settings), STORAGE("Storage", Icons.Rounded.Storage),
-    UPDATES("Updates", Icons.Rounded.SystemUpdate), APPS("Apps", Icons.Rounded.Apps), FILES("Files", Icons.Rounded.Folder), TERMINAL("Terminal", Icons.Rounded.Terminal),
+    DASH("Dashboard", Icons.Rounded.Dashboard), APPS("Apps", Icons.Rounded.Apps), DOCKER("Docker", Icons.Rounded.ViewInAr), SYSTEM("System", Icons.Rounded.Memory), SERVICES("Services", Icons.Rounded.Settings),
+    STORAGE("Storage", Icons.Rounded.Storage), FILES("Files", Icons.Rounded.Folder), TERMINAL("Terminal", Icons.Rounded.Terminal), UPDATES("Updates", Icons.Rounded.SystemUpdate), LOGS("Logs", Icons.Rounded.Article),
+    BACKUPS("Backups", Icons.Rounded.Backup),
 }
 
 @Composable
-fun Shell(conn: Conn, updater: AppUpdater, dark: Boolean, setDark: (Boolean) -> Unit, onDisconnect: () -> Unit) {
-    var tab by remember { mutableStateOf(Tab.DASH) }
-    Row(Modifier.fillMaxSize()) {
-        NavigationRail(containerColor = MaterialTheme.colorScheme.surface, header = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) { Text("ServerDeck", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary); Text(conn.profile.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }) {
-            Tab.values().forEach { t -> NavigationRailItem(tab == t, { tab = t }, { if (t == Tab.UPDATES && updater.available != null) BadgedBox({ Badge() }) { Icon(t.icon, t.label) } else Icon(t.icon, t.label) }, label = { Text(t.label) }, modifier = Modifier.padding(vertical = 2.dp)) }
-            Spacer(Modifier.weight(1f))
-            IconButton({ setDark(!dark) }) { Icon(if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, "Theme") }
+fun Shell(conn: Conn, updater: AppUpdater, log: AppLog, prefs: UiPrefs, shortcut: Shortcut?, consumed: () -> Unit, onDisconnect: () -> Unit) {
+    var tab by remember { mutableStateOf(Tab.DASH) }; var focusSearch by remember { mutableIntStateOf(0) }
+    LaunchedEffect(shortcut) { shortcut?.let { s -> s.tab?.let { i -> Tab.values().getOrNull(i)?.let { tab = it } }; consumed() } }
+    Row(Modifier.fillMaxSize().onPreviewKeyEvent { e -> if (tab != Tab.TERMINAL && Shortcut.search(e)) { tab = Tab.APPS; focusSearch++; true } else false }) {
+        Column(Modifier.width(96.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 8.dp)) { Text("ServerDeck", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary); Text(conn.profile.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Tab.values().forEach { t -> NavigationRailItem(tab == t, { tab = t }, { if (t == Tab.UPDATES && updater.available != null) BadgedBox({ Badge() }) { Icon(t.icon, t.label) } else Icon(t.icon, t.label) }, label = { Text(t.label) }) }
+            }
+            ViewMenu(prefs)
             IconButton(onDisconnect) { Icon(Icons.Rounded.Logout, "Disconnect") }
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when (tab) {
-                Tab.DASH -> DashboardScreen(conn); Tab.DOCKER -> DockerScreen(conn); Tab.SERVICES -> ServicesScreen(conn); Tab.STORAGE -> StorageScreen(conn)
-                Tab.UPDATES -> UpdatesScreen(conn, updater); Tab.APPS -> AppsScreen(conn); Tab.FILES -> FilesScreen(conn); Tab.TERMINAL -> TerminalScreen(conn)
+                Tab.DASH -> DashboardScreen(conn); Tab.DOCKER -> DockerScreen(conn); Tab.SYSTEM -> SystemScreen(conn); Tab.SERVICES -> ServicesScreen(conn); Tab.STORAGE -> StorageScreen(conn)
+                Tab.UPDATES -> UpdatesScreen(conn, updater); Tab.APPS -> AppsScreen(conn, focusSearch); Tab.FILES -> FilesScreen(conn); Tab.TERMINAL -> TerminalScreen(conn)
+                Tab.LOGS -> LogsScreen(conn, log); Tab.BACKUPS -> BackupsScreen(conn, onDisconnect)
             }
         }
     }

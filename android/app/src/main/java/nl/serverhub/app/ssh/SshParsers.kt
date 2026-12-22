@@ -136,6 +136,9 @@ echo '###end'
     }.toList()
 
     /** Gepubliceerde HOST-poorten uit docker "Ports", bv. "0.0.0.0:8080->80/tcp, :::8080->80/tcp". Geen raden: alleen wat er staat. */
+    /** Bekende poorten zonder website (databases, mail, bestandsdeling): testen kost alleen wachttijd. */
+    val NOT_WEB_PORTS = setOf(21, 22, 23, 25, 53, 110, 111, 139, 143, 389, 445, 465, 514, 587, 636, 873, 993, 995, 1433, 1521, 1883, 2049, 3260, 3306, 3389, 5432, 5672, 5900, 6379, 11211, 25565, 27017)
+
     fun hostPorts(ports: String): List<Int> =
         Regex("(?:^|, )(?:[0-9.]+|\\[?::\\]?):(\\d+)->\\d+/tcp").findAll(ports).mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().toList()
 
@@ -153,6 +156,37 @@ echo '###end'
         val local = f[1]; val addr = local.substringBefore(':'); val port = local.substringAfter(':').toIntOrNull(16) ?: return@mapNotNull null
         if (addr == "0100007F" || addr == "00000000000000000000000001000000") null else port
     }.distinct().toList()
+
+    private fun procName(l: String) = Regex("users:\\(\\(\"([^\"]+)\"").find(l)?.groupValues?.get(1).orEmpty()
+
+    data class ProcSocket(val localAddress: String, val localPort: Int, val peerAddress: String, val peerPort: Int, val state: String)
+    /** /proc/net/tcp(6): adressen staan als little-endian hex per 32 bits. */
+    fun procSockets(text: String): List<ProcSocket> = text.lineSequence().mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 4 || !f[1].contains(':') || !f[0].endsWith(":")) return@mapNotNull null
+        fun addr(hex: String): String? = runCatching {
+            val b = hex.chunked(8).flatMap { it.chunked(2).reversed() }.map { it.toInt(16).toByte() }.toByteArray()
+            java.net.InetAddress.getByAddress(b).hostAddress.let { if (b.size == 16) "[$it]" else it }
+        }.getOrNull()
+        val (la, lp) = f[1].split(':', limit = 2); val (pa, pp) = f[2].split(':', limit = 2)
+        ProcSocket(addr(la) ?: return@mapNotNull null, lp.toIntOrNull(16) ?: return@mapNotNull null, addr(pa) ?: return@mapNotNull null, pp.toIntOrNull(16) ?: return@mapNotNull null, f[3])
+    }.toList()
+
+    /** `ss -tulnpH`: netid state recv-q send-q local peer [process] */
+    fun ports(ss: String): List<PortInfo> = ss.lineSequence().mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 6 || (f[0] != "tcp" && f[0] != "udp")) return@mapNotNull null
+        val port = f[4].substringAfterLast(':').toIntOrNull() ?: return@mapNotNull null
+        PortInfo(port, f[0], f[4].substringBeforeLast(':'), procName(l))
+    }.distinctBy { Triple(it.port, it.proto, it.address) }.sortedWith(compareBy({ it.port }, { it.proto })).toList()
+
+    /** `ss -tnpH state established`: recv-q send-q local peer [process] */
+    fun connections(ss: String): List<ConnectionInfo> = ss.lineSequence().mapNotNull { l ->
+        val f = l.trim().split(Regex("\\s+")); if (f.size < 4 || !f[2].contains(':') || !f[3].contains(':')) null else ConnectionInfo(f[2], f[3], procName(l))
+    }.toList()
+
+    private fun jsonLines(text: String) = text.lineSequence().mapNotNull { l -> runCatching { HubJson.parseToJsonElement(l.trim()) as? JsonObject }.getOrNull() }
+    private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    fun dockerNetworks(text: String): List<NetworkInfo> = jsonLines(text).map { NetworkInfo(it.s("Name"), it.s("Driver"), it.s("Scope"), it.s("ID")) }.filter { it.name.isNotBlank() }.toList()
+    fun dockerStats(text: String): List<ContainerStats> = jsonLines(text).map { ContainerStats(it.s("Name"), it.s("CPUPerc"), it.s("MemUsage"), it.s("MemPerc"), it.s("NetIO"), it.s("BlockIO")) }.filter { it.name.isNotBlank() }.toList()
 
     data class AptResult(val packages: List<String>, val security: Int)
     fun apt(text: String): AptResult {

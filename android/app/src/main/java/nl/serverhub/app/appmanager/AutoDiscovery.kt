@@ -3,7 +3,9 @@ package nl.serverhub.app.appmanager
 import kotlinx.coroutines.*
 import nl.serverhub.app.HubApp
 import nl.serverhub.app.model.*
-import nl.serverhub.app.serverapi.DiscoveredApp
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import nl.serverhub.app.ssh.SshParsers
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
@@ -36,19 +38,22 @@ object AutoDiscovery {
         val found = backend.discover().apps
         val settings = hub.store.settings.get()
         val host = profile.sshHost.ifBlank { return 0 }
-        val probed: List<Pair<DiscoveredApp, Probe>> = coroutineScope {
-            found.filter { it.port != null }.map { d -> async { probe(hub, profile, host, d.port!!)?.let { d to it } } }.awaitAll().filterNotNull()
+        var added = 0; var sites = 0
+        val newOnes = mutableListOf<AppEntry>()
+        val lock = Mutex()
+        // elke gevonden website meteen opslaan (en dus tonen), niet pas als de traagste poort klaar is
+        coroutineScope {
+            found.filter { it.port != null && it.port !in SshParsers.NOT_WEB_PORTS }.forEach { d -> launch {
+                val p = probe(hub, profile, host, d.port!!) ?: return@launch
+                if (p.url in settings.ignoredUrls) return@launch
+                val generic = d.name.startsWith("Port ") || d.source == "port"
+                val entry = AppCatalog.fromDiscovered(d.copy(url = p.url, name = if (generic) (p.title ?: d.name) else d.name), profile.id)
+                lock.withLock { sites++; hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, listOf(entry)); added += n; newOnes += m.filter { a -> cur.none { it.id == a.id } }; m } }
+            } }
         }
-        val entries = probed.filter { (_, p) -> p.url !in settings.ignoredUrls }.map { (d, p) ->
-            val generic = d.name.startsWith("Port ") || d.source == "port"
-            AppCatalog.fromDiscovered(d.copy(url = p.url, name = if (generic) (p.title ?: d.name) else d.name), profile.id)
-        }
-        var added = 0
-        var newOnes = emptyList<AppEntry>()
-        hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, entries); added = n; newOnes = m.filter { a -> cur.none { it.id == a.id } }; m }
         hub.store.apps.update { AppCatalog.recategorize(it) }
         if (newOnes.isNotEmpty()) hub.store.widgets.update { w -> var o = (w.maxOfOrNull { it.order } ?: 0); w + newOnes.map { WidgetConfig(WidgetType.APP, true, ++o, false, appId = it.id) } }
-        hub.store.log("INFO", "discovery", "${found.size} found, ${probed.size} websites, $added new")
+        hub.store.log("INFO", "discovery", "${found.size} found, $sites websites, $added new")
         return added
     }
 }

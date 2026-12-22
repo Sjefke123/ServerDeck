@@ -516,3 +516,22 @@ class PoolCommandTest {
         assertEquals(listOf(PoolInfo("Foto", 3_441_000, 241_000, "ONLINE"), PoolInfo("tank", 100, 10, "ONLINE")), pools)
     }
 }
+
+class SystemParsersTest {
+    @Test fun parsesPortsIncludingLocalOnly() {
+        val p = SshParsers.ports("tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=1,fd=3))\nudp UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:*\ntcp LISTEN 0 128 [::]:8080 [::]:*\nrommel\n")
+        assertEquals(listOf(22, 53, 8080), p.map { it.port }); assertEquals("sshd", p[0].process); assertTrue(p[1].localOnly); assertFalse(p[2].localOnly)
+    }
+    @Test fun parsesConnectionsAndDockerLists() {
+        val c = SshParsers.connections("0 0 10.0.0.2:22 10.0.0.9:51000 users:((\"sshd\",pid=9,fd=4))\n0 36 [::1]:80 [::1]:5000\n")
+        assertEquals(2, c.size); assertEquals("10.0.0.9:51000", c[0].peer); assertEquals("sshd", c[0].process)
+        assertEquals("bridge", SshParsers.dockerNetworks("{\"Name\":\"bridge\",\"Driver\":\"bridge\",\"Scope\":\"local\",\"ID\":\"ab\"}\nfout\n").single().name)
+        assertEquals("1.5%", SshParsers.dockerStats("{\"Name\":\"web\",\"CPUPerc\":\"1.5%\",\"MemUsage\":\"10MiB / 1GiB\",\"MemPerc\":\"1%\",\"NetIO\":\"0B\",\"BlockIO\":\"0B\"}").single().cpu)
+    }
+    @Test fun readsSocketsFromProcWhenSsIsMissing() {
+        val t = "  sl  local_address rem_address   st\n   0: 0100007F:0035 00000000:0000 0A 0\n   1: 0200000A:0016 0900000A:C738 01 0\n"
+        val s = SshParsers.procSockets(t); assertEquals(2, s.size)
+        assertEquals("127.0.0.1", s[0].localAddress); assertEquals(53, s[0].localPort); assertEquals("10.0.0.2", s[1].localAddress); assertEquals("10.0.0.9", s[1].peerAddress); assertEquals(51000, s[1].peerPort)
+    }
+    @Test fun newInstallsDefaultToAmoledEmerald() { val s = nl.serverhub.app.model.AppSettings(); assertEquals(nl.serverhub.app.model.ThemeMode.AMOLED, s.themeMode); assertEquals("10B981", s.accentHex) }
+}

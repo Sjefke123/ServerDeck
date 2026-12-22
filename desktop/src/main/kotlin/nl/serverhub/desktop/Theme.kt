@@ -13,8 +13,13 @@ import androidx.compose.ui.unit.sp
 val Ok = Color(0xFF00C853); val Warn = Color(0xFFFFB300); val Bad = Color(0xFFFF5252)
 
 @Composable
-fun ServerDeckTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val scheme = if (dark) darkColorScheme(
+fun ServerDeckTheme(theme: String, content: @Composable () -> Unit) {
+    val scheme = if (theme == "amoled") darkColorScheme(
+        primary = Color(0xFF10B981), onPrimary = Color.Black, primaryContainer = Color(0x3310B981), onPrimaryContainer = Color(0xFF34D399), secondaryContainer = Color(0xFF12352A), onSecondaryContainer = Color(0xFF6EE7B7),
+        background = Color.Black, onBackground = Color(0xFFEDEFEE), surface = Color(0xFF0B0D0C), onSurface = Color(0xFFEDEFEE),
+        surfaceVariant = Color(0xFF151917), onSurfaceVariant = Color(0xFF98A29D), surfaceContainer = Color(0xFF0E1110), surfaceContainerHigh = Color(0xFF151917),
+        surfaceContainerHighest = Color(0xFF1E2421), outline = Color(0xFF3A433F), outlineVariant = Color(0xFF222925), error = Bad,
+    ) else if (theme == "warm") darkColorScheme(
         primary = Color(0xFFD97757), onPrimary = Color.Black, primaryContainer = Color(0x33D97757), onPrimaryContainer = Color(0xFFD97757),
         background = Color(0xFF1F1E1D), onBackground = Color(0xFFF0EEE6), surface = Color(0xFF262624), onSurface = Color(0xFFF0EEE6),
         surfaceVariant = Color(0xFF30302E), onSurfaceVariant = Color(0xFFA5A39B), surfaceContainer = Color(0xFF2A2927), surfaceContainerHigh = Color(0xFF30302E),

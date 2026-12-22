@@ -17,7 +17,7 @@ version = appVersion
 dependencies {
     implementation(compose.desktop.currentOs)
     // natives voor alle drie de besturingssystemen in één uber-jar
-    runtimeOnly(compose.desktop.linux_x64); runtimeOnly(compose.desktop.windows_x64)
+    runtimeOnly(compose.desktop.linux_x64); runtimeOnly(compose.desktop.linux_arm64); runtimeOnly(compose.desktop.windows_x64)
     runtimeOnly(compose.desktop.macos_x64); runtimeOnly(compose.desktop.macos_arm64)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
