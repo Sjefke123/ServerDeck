@@ -22,6 +22,9 @@ import java.net.Socket
 fun main(args: Array<String>) {
     // gebruikt door de updater om te controleren of een nieuwe versie kan starten
     if ("--version" in args) { println(Updates.version); return }
+    // sneller opstarten klaarzetten: van buitenaf (Debian-pakket) of als onderdeel daarvan
+    if ("--prepare" in args) kotlin.system.exitProcess(if (!FastStart.needed() || kotlinx.coroutines.runBlocking { FastStart.make() }) 0 else 1)
+    if ("--learn" in args) { FastStart.learn(); kotlin.system.exitProcess(0) }
     // Voor de automatische proef: installeer de nieuwste versie opnieuw via dezelfde weg als de knop
     if ("--reinstall" in args) kotlinx.coroutines.runBlocking {
         val s = DesktopStore(); val r = Updates.latest() ?: error("No release for this system")
@@ -42,6 +45,7 @@ private fun app(show: State<Int>) = application {
         }
         LaunchedEffect(app) {
             app.resume(); launch { app.updater.check(silent = true, mayAutoInstall = true) }
+            launch { delay(20_000); if (FastStart.needed()) { val ok = runCatching { FastStart.make() }; app.log.add(if (ok.getOrNull() == true) "INFO" else "WARN", "start", if (ok.getOrNull() == true) "Prepared a faster start" else "Could not prepare a faster start${ok.exceptionOrNull()?.let { ": ${it.message}" } ?: ""}") } }
             while (true) { withContext(Dispatchers.IO) { runCatching { RestorePoints(app.store.dir).daily() }.onFailure { app.log.add("WARN", "backup", "Daily restore point failed: ${it.message}") } }; delay(6 * 3600_000L); app.updater.check(silent = true) }
         }
         LaunchedEffect(show.value) { if (show.value > 0) app.windowVisible = true }
@@ -102,8 +106,15 @@ object SingleInstance {
     }
 }
 
+/** Een ander programma starten, zonder wat onze eigen starter op Linux aan ons meegaf. Met die resten start ServerDeck zelf niet (na een update). */
+fun program(cmd: List<String>): ProcessBuilder = ProcessBuilder(cmd).apply {
+    val e = environment(); if (e.remove("_JPACKAGE_LAUNCHER") == null) return@apply
+    val own = System.getProperty("skiko.library.path"); val rest = e["LD_LIBRARY_PATH"].orEmpty().split(':').filter { it.isNotBlank() && it != own }
+    if (rest.isEmpty()) e.remove("LD_LIBRARY_PATH") else e["LD_LIBRARY_PATH"] = rest.joinToString(":")
+}
+
 /** Melding van het systeem. Op Linux via notify-send: meldingen vanuit het systeemvak werken daar vaak niet. */
 object SystemNotice {
     private val linux = System.getProperty("os.name").orEmpty().startsWith("Linux")
-    fun show(title: String, text: String, tray: () -> Unit) { if (linux && runCatching { ProcessBuilder("notify-send", "-a", "ServerDeck", "-i", "network-server", "--", title, text).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.isSuccess) return; runCatching(tray) }
+    fun show(title: String, text: String, tray: () -> Unit) { if (linux && runCatching { program(listOf("notify-send", "-a", "ServerDeck", "-i", "network-server", "--", title, text)).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.isSuccess) return; runCatching(tray) }
 }

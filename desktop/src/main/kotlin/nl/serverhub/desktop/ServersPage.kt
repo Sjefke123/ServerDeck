@@ -114,7 +114,7 @@ private fun QrDialog(app: AppState, p: ServerProfile, onClose: () -> Unit) {
     val text = remember(withPw) { ProfileShare(name = p.name, host = p.sshHost, port = p.sshPort, user = p.sshUser, keys = app.store.knownHosts().filter { it.hostPort == "${p.sshHost}:${p.sshPort}" }.map { "${it.type} ${it.fingerprintSha256}" }, password = if (withPw && p.sshKeyId.isBlank()) saved else null).encode() }
     val img = remember(text) { qr(text) }
     DeckDialog("Open ${p.name} on your phone", onClose, 420.dp, buttons = { PrimaryButton("Done", onClick = onClose) }) {
-        Muted("In the Android app choose Add server, then Scan QR code.")
+        Muted("In the Android app choose Add server, tap “Already on your computer?” at the top and scan this code.")
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Image(img, "QR code", Modifier.size(260.dp).background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp), filterQuality = FilterQuality.None) }
         if (saved != null && p.sshKeyId.isBlank()) CheckRow("Include the password", withPw, hint = "Anyone who can see this code can then log in. Only turn this on to scan it yourself right away.") { withPw = it }
     }

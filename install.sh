@@ -18,9 +18,13 @@ sha() { if has sha256sum; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut
 get() {
   echo "Downloading $1 ..."
   curl -fL --progress-bar --retry 3 --connect-timeout 20 -o "$TMP/$1" "$BASE/$1" || stop "download failed. Check your internet connection and try again, or see $PAGE"
-  # uitgaven tot en met 1.11.1 hebben dit bestand nog niet
-  [ -f "$TMP/SHA256SUMS" ] || curl -fsSL --retry 3 --connect-timeout 20 -o "$TMP/SHA256SUMS" "$BASE/SHA256SUMS" 2>/dev/null || return 0
-  local want; want=$(grep -F "  $1" "$TMP/SHA256SUMS" | head -n 1 | cut -d' ' -f1 || true)
+  local want code
+  if [ ! -f "$TMP/SHA256SUMS" ]; then
+    code=$(curl -fsSL --retry 3 --connect-timeout 20 -w '%{http_code}' -o "$TMP/SHA256SUMS" "$BASE/SHA256SUMS" 2>/dev/null) || {
+      [ "$code" = 404 ] && return 0   # alleen uitgaven tot en met 1.11.1 hebben dit bestand niet
+      stop "download failed. Check your internet connection and try again, or see $PAGE"; }
+  fi
+  want=$(grep -F "  $1" "$TMP/SHA256SUMS" | head -n 1 | cut -d' ' -f1 || true)
   [ -n "$want" ] && [ "$want" = "$(sha "$TMP/$1")" ] || stop "the download is damaged, so nothing was installed. Please try again."
 }
 

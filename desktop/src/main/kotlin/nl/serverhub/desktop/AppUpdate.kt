@@ -28,7 +28,7 @@ object Updates {
     val version: String by lazy { Updates::class.java.getResource("/version.txt")?.readText()?.trim() ?: "0" }
     private val os = System.getProperty("os.name").orEmpty()
     /** Pad van het programma zelf; alleen aanwezig als de app geïnstalleerd is. */
-    private val appPath: String? = System.getProperty("jpackage.app-path")
+    private val appPath: String? = System.getProperty("jpackage.app-path")?.removeSuffix("-app")   // op Linux zit de echte starter achter bin/ServerDeck (desktop/build.gradle.kts)
 
     fun kind(path: String? = appPath, os: String = this.os): InstallKind = when {
         path == null -> InstallKind.MANUAL
@@ -143,7 +143,7 @@ object Updates {
             InstallKind.MAC -> listOf("nohup", "/bin/sh", s.path)
             else -> listOf("setsid", "/bin/sh", s.path)
         }
-        ProcessBuilder(cmd).directory(store.dir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        program(cmd).directory(store.dir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
         exitProcess(0)
     }
 }

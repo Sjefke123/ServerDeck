@@ -49,7 +49,7 @@ fun SettingsPage(app: AppState) {
         item { Section("Help") }
         item { Panel(Modifier.fillMaxWidth()) { Muted("If something does not work, copy this report and send it along. It contains no passwords."); Spacer(Modifier.height(12.dp)); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlineButton("Copy report", Icons.Rounded.ContentCopy) { copyText(clip, report(app)); app.toasts.show("Report copied") }; OutlineButton("Project page", Icons.Rounded.OpenInNew) { openUrl("https://github.com/Sjefke123/ServerDeck") }
-            OutlineButton("Open data folder", Icons.Rounded.FolderOpen) { scope.launch(Dispatchers.IO) { runCatching { if (isMac || System.getProperty("os.name").startsWith("Windows")) java.awt.Desktop.getDesktop().open(app.store.dir) else ProcessBuilder("xdg-open", app.store.dir.path).start() } } } }
+            OutlineButton("Open data folder", Icons.Rounded.FolderOpen) { scope.launch(Dispatchers.IO) { runCatching { if (isMac || System.getProperty("os.name").startsWith("Windows")) java.awt.Desktop.getDesktop().open(app.store.dir) else program(listOf("xdg-open", app.store.dir.path)).start() } } } }
             Spacer(Modifier.height(10.dp)); Small("Fonts: Inter, JetBrains Mono and Source Serif 4 (Open Font License). App logos: Simple Icons (CC0); the brands belong to their owners.") } }
     }
 }

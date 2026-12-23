@@ -32,6 +32,8 @@ $here = 'http://127.0.0.1:8123'
 $r = Install $here; if ($r.Code -eq 0 -and (Version) -eq $want) { Good "installeren$(if ($old) { " over $old heen" }): $want" } else { Bad "installeren (code $($r.Code), versie $(Version), verwacht $want)" }
 if ($Vorige) { if ((Get-Content "$own/proef.txt") -eq 'bewaard') { Good 'eigen gegevens zijn bewaard' } else { Bad 'eigen gegevens zijn weg' } }
 if (Starts 'windows') { Good 'starten, venster open' } else { Bad 'het venster gaat niet open' }
+foreach ($i in 1..90) { $fast = @(Get-ChildItem "$env:LOCALAPPDATA\ServerDeck\app\faststart-*.jsa" -ErrorAction SilentlyContinue); if ($fast.Count) { break }; Start-Sleep 2 }
+if ($fast.Count) { Good "sneller opstarten klaargezet: $($fast[0].Name), $([int]($fast[0].Length / 1MB)) MB" } else { Bad 'sneller opstarten is niet klaargezet'; Get-Content "$own/serverdeck.log" -Tail 5 -ErrorAction SilentlyContinue }
 $r = Install $here; if ($r.Code -eq 0 -and $r.Text -match 'Closing ServerDeck' -and (Version) -eq $want) { Good 'nog een keer installeren terwijl hij openstaat' } else { Bad "nog een keer installeren (code $($r.Code), versie $(Version))" }
 if (Starts 'windows-opnieuw') { Good 'daarna weer starten' } else { Bad 'daarna start hij niet meer' }; Quit
 $r = Install $here 'pwsh.exe'; if ($r.Code -eq 0 -and (Version) -eq $want) { Good 'installeren met PowerShell 7' } else { Bad "installeren met PowerShell 7 (code $($r.Code))" }
@@ -39,6 +41,6 @@ $r = Install "$here/kapot"; if ($r.Code -ne 0 -and $r.Text -match 'download is d
 $r = Install 'http://127.0.0.1:9'; if ($r.Code -ne 0 -and $r.Text -match 'Check your internet connection') { Good 'geen verbinding: duidelijke uitleg' } else { Bad "geen verbinding (code $($r.Code))" }
 $links = @(Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter 'ServerDeck*.lnk'); if ($links.Count -ge 1) { Good 'staat in het Startmenu' } else { Bad 'niet in het Startmenu' }
 New-Item -ItemType Directory -Force $own | Out-Null; 'x' | Set-Content "$own/blijft.txt"
-$code = (Start-Process msiexec.exe -ArgumentList "/x $((Entry).PSChildName) /passive /norestart" -Wait -PassThru).ExitCode; if ($code -eq 0 -and -not (Test-Path $exe) -and -not (Version) -and (Test-Path "$own/blijft.txt")) { Good 'verwijderen, instellingen blijven' } else { Bad "verwijderen (code $code)" }
+$code = (Start-Process msiexec.exe -ArgumentList "/x $((Entry).PSChildName) /passive /norestart" -Wait -PassThru).ExitCode; if ($code -eq 0 -and -not (Test-Path (Split-Path $exe)) -and -not (Version) -and (Test-Path "$own/blijft.txt")) { Good 'verwijderen, instellingen blijven' } else { Bad "verwijderen (code $code)" }
 Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
 Write-Host "===== $bad fout ====="; exit $bad

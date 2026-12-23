@@ -53,6 +53,10 @@ In `~/.serverdeck`. Wachtwoorden staan daar altijd versleuteld, en alleen als je
 - **Sneltoetsen** (Mac: ⌘ in plaats van Ctrl): Ctrl+K zoekt overal, Ctrl+1 t/m Ctrl+0 opent een pagina, Ctrl+F zoekt een app. De hele lijst staat onderaan bij *Settings*.
 - **Uiterlijk:** 9 thema's (standaard AMOLED zwart met groen), 7 accentkleuren, compacte modus, smalle zijbalk en in het systeemvak blijven draaien.
 
+## Sneller opstarten
+
+De eerste keer dat een versie draait, zet ServerDeck op Windows en Linux op de achtergrond een bestand klaar waarmee Java veel minder hoeft te doen (ongeveer 100 MB, in de map van de app). Daarna staat het venster er in ongeveer de helft van de tijd. Op de Mac gebeurt dit niet: daar mag een app zijn eigen map niet zomaar veranderen.
+
 ## Updaten
 
 ServerDeck kijkt zelf of er een nieuwe versie is. Je kunt updates ook vanzelf laten installeren (*Settings → Install updates by itself*).

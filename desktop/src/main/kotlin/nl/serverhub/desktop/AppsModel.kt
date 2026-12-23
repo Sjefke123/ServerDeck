@@ -20,7 +20,7 @@ fun openUrl(url: String): Boolean {
     if (!url.startsWith("http://") && !url.startsWith("https://")) return false
     val os = System.getProperty("os.name").orEmpty()
     if (!os.startsWith("Windows") && !os.startsWith("Mac")) runCatching {
-        ProcessBuilder("xdg-open", url).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start(); return true
+        program(listOf("xdg-open", url)).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start(); return true
     }
     return runCatching { java.awt.Desktop.getDesktop().browse(URI(url)) }.isSuccess
 }

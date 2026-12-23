@@ -1,8 +1,9 @@
 """Zet verkleinde schermfoto's in het testlog (base64), zodat ze ook zonder download van het artifact te bekijken zijn. Gebruik: print-shots.py <map>"""
-import base64, glob, gzip, io, os, struct, subprocess, sys, tarfile
+import base64, glob, gzip, io, os, site, struct, subprocess, sys, tarfile
 try: from PIL import Image
 except ImportError:
     if subprocess.run([sys.executable, "-m", "pip", "install", "-q", "pillow"], capture_output=True).returncode: subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+    sys.path.append(site.getusersitepackages())   # die map bestond bij het opstarten misschien nog niet
     from PIL import Image
 
 def load(f):

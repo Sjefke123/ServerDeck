@@ -52,6 +52,8 @@ sourceSets.main { kotlin.srcDirs("../shared/kotlin", "../shared/ui"); resources.
 compose.desktop {
     application {
         mainClass = "nl.serverhub.desktop.MainKt"
+        // Sneller opstarten, zie FastStart.kt. Niet op de Mac: daar mag een app zijn eigen map niet zomaar veranderen.
+        if (!System.getProperty("os.name").startsWith("Mac")) "\$APPDIR/faststart-$appVersion.jsa".let { jvmArgs("-XX:SharedArchiveFile=$it", "-Dserverdeck.faststart=$it", "-Xlog:cds*=off") }
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "ServerDeck"
@@ -62,6 +64,31 @@ compose.desktop {
             linux { shortcut = true; menuGroup = "Utility"; iconFile.set(project.file("icons/icon.png")) }
             windows { perUserInstall = true; menu = true; shortcut = true; menuGroup = "ServerDeck"; upgradeUuid = "6b3f8a52-9c1e-4c0a-9b6e-2d4f7a1c5e10" }
             macOS { bundleID = "nl.serverhub.desktop" }
+        }
+    }
+}
+
+// Linux: de updater van versies tot en met 1.11.1 start de nieuwe versie met resten van het oude proces, en daar kan de echte starter niet mee
+// overweg (de app kwam dan niet terug). bin/ServerDeck ruimt die resten op en start daarna bin/ServerDeck-app.
+fun wrapLauncher(root: File) {
+    val bin = root.resolve("bin/ServerDeck"); val app = root.resolve("bin/ServerDeck-app"); if (app.exists()) return
+    check(bin.renameTo(app) && root.resolve("lib/app/ServerDeck.cfg").renameTo(root.resolve("lib/app/ServerDeck-app.cfg"))) { "Starter niet gevonden in $root" }
+    bin.writeText("#!/bin/sh\nunset _JPACKAGE_LAUNCHER\nexec \"$(dirname \"$(readlink -f \"$0\")\")/ServerDeck-app\" \"$@\"\n"); bin.setExecutable(true, false)
+}
+val onLinux = System.getProperty("os.name").startsWith("Linux")
+tasks.matching { onLinux && it.name == "createDistributable" }.configureEach { doLast { outputs.files.files.map { it.resolve("ServerDeck") }.filter { it.isDirectory }.forEach { wrapLauncher(it) } } }
+
+// Het .deb-pakket staat in /opt, waar ServerDeck zelf niet mag schrijven: het pakket maakt het bestand voor sneller opstarten (FastStart.kt)
+// na het installeren op de achtergrond, en ruimt het op bij verwijderen.
+tasks.matching { it.name == "packageDeb" }.configureEach {
+    doLast {
+        fun sh(vararg c: String) = check(ProcessBuilder(*c).inheritIO().start().waitFor() == 0) { "Mislukt: ${c.joinToString(" ")}" }
+        outputs.files.asFileTree.filter { it.extension == "deb" }.forEach { deb ->
+            val dir = temporaryDir.resolve("deb").apply { deleteRecursively() }; sh("dpkg-deb", "-R", deb.path, dir.path); wrapLauncher(dir.resolve("opt/serverdeck"))
+            fun add(script: String, case: String, line: String) = dir.resolve("DEBIAN/$script").let { f -> val t = f.readText(); check(case in t); f.writeText(t.replaceFirst(case, "$case\n$line\n")) }
+            add("postinst", "configure)", "(setsid nohup /opt/serverdeck/bin/ServerDeck --prepare >/dev/null 2>&1 </dev/null &) || true")
+            add("prerm", "remove|upgrade|deconfigure)", "rm -f /opt/serverdeck/lib/app/faststart-* || true")
+            sh("dpkg-deb", "-Zxz", "--root-owner-group", "-b", dir.path, deb.path); dir.deleteRecursively()
         }
     }
 }

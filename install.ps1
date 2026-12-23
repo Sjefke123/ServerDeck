@@ -14,8 +14,11 @@
         Write-Host 'Downloading ServerDeck ...'
         try { Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $msi }
         catch { throw "Download failed. Check your internet connection and try again, or see $page ($($_.Exception.Message))" }
-        # uitgaven tot en met 1.11.1 hebben dit bestand nog niet
-        $sums = try { (Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS").Content } catch { $null }
+        # Alleen uitgaven tot en met 1.11.1 hebben dit bestand niet (404). De inhoud komt binnen als bytes: die niet uit een try-blok laten
+        # komen, want dan maakt PowerShell er losse getallen van.
+        $sums = $null
+        try { $sums = (Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS").Content }
+        catch { if ([int]$_.Exception.Response.StatusCode -ne 404) { throw "Download failed. Check your internet connection and try again, or see $page ($($_.Exception.Message))" } }
         if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
         if ($sums) {
             $want = @($sums -split "`n" | Where-Object { $_ -like "*$name*" })[0] -replace '\s.*', ''

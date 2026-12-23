@@ -55,6 +55,13 @@ if [ -n "$FIX" ]; then
 fi
 check "starten, venster open" starts "$ID-${VERSION_ID:-nieuw}-$CPU"
 starts "$ID-tweede-keer" laat-open; rm -f "$SHOTS/$ID-tweede-keer.xwd"
+fast() { # het bestand voor sneller opstarten verschijnt vanzelf, en Java start er echt mee (-Xshare:on weigert als het niet past)
+  local d=$LIB; for _ in $(seq 90); do ls "$d"/faststart-*.jsa >/dev/null 2>&1 && break; sleep 2; done
+  ls "$d" | grep faststart; [ "$(jan "_JAVA_OPTIONS=-Xshare:on $(app) --version" 2>&1 | tail -1)" = "$WANT" ] && ls "$d"/faststart-*.jsa >/dev/null; }
+# precies hoe de updater van 1.11.1 de nieuwe versie start: met resten van het oude proces
+LIB=$(jan "readlink -f \"\$(dirname \"\$(readlink -f $(app))\")/../lib/app\"")
+check "start ook met resten van het vorige proces" test "$(jan "_JPACKAGE_LAUNCHER=0 LD_LIBRARY_PATH=:$LIB $(app) --version" 2>&1 | tail -1)" = "$WANT"
+check "sneller opstarten klaargezet en bruikbaar" fast
 inst "file://$DIST" > /tmp/out; R=$?; [ $R = 0 ] && ! grep -q missing /tmp/out && grep -q "still open" /tmp/out && [ "$(version)" = "$WANT" ] && ok "nog een keer installeren terwijl hij openstaat" || { cat /tmp/out; bad "nog een keer installeren (code $R)"; }
 pkill -9 -u jan -f 'bin/[Ss]erver[Dd]eck'; sleep 1; check "daarna weer starten" starts "$ID-${VERSION_ID:-nieuw}-$CPU-opnieuw"
 
@@ -65,7 +72,7 @@ if [ $KIND = home ]; then
   mkdir -p /tmp/stuk/ServerDeck/bin; printf '#!/bin/sh\necho "kan niet starten"; exit 3\n' > /tmp/stuk/ServerDeck/bin/ServerDeck; chmod 755 /tmp/stuk/ServerDeck/bin/ServerDeck; tar -czf "/tmp/stuk/$F" -C /tmp/stuk ServerDeck
   inst file:///tmp/stuk > /tmp/out; R=$?; [ $R != 0 ] && grep -q "nothing was changed" /tmp/out && [ "$(version)" = "$WANT" ] && ok "versie die niet start geweigerd, oude versie werkt nog" || { cat /tmp/out; bad "versie die niet start (code $R)"; }
 fi
-jan 'mkdir -p .serverdeck; touch .serverdeck/blijft'; inst "" --uninstall > /tmp/out; R=$?; [ $R = 0 ] && [ ! -e "$(app)" ] && [ -e /home/jan/.serverdeck/blijft ] && ok "verwijderen, instellingen blijven" || { cat /tmp/out; bad "verwijderen (code $R)"; }
+jan 'mkdir -p .serverdeck; touch .serverdeck/blijft'; inst "" --uninstall > /tmp/out; R=$?; [ $R = 0 ] && [ ! -e "$(app)" ] && [ ! -e /opt/serverdeck ] && [ ! -e /home/jan/.local/share/serverdeck ] && [ -e /home/jan/.serverdeck/blijft ] && ok "verwijderen, instellingen blijven" || { cat /tmp/out; bad "verwijderen (code $R)"; }
 if [ $KIND = deb ]; then   # geen beheerder? dan in de eigen map
   rm /etc/sudoers.d/jan; inst "file://$DIST" > /tmp/out; R=$?; [ $R = 0 ] && [ -x /home/jan/.local/bin/serverdeck ] && [ "$(version)" = "$WANT" ] && ok "installeren zonder beheerdersrechten" || { cat /tmp/out; bad "installeren zonder beheerdersrechten (code $R)"; }
   check "starten zonder beheerdersrechten" starts "$ID-$VERSION_ID-$CPU-eigen-map"

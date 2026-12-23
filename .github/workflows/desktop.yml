@@ -40,10 +40,12 @@ jobs:
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21", architecture: aarch64, check-latest: true }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "21", check-latest: true, cache: gradle }
+        with: { distribution: temurin, java-version: "21", check-latest: true }
+      - uses: actions/cache@v4     # ook na een wijziging in de bouwbestanden hoeft niet alles opnieuw opgehaald te worden
+        with: { path: "~/.gradle/caches/modules-2", key: "onderdelen-${{ matrix.label }}-${{ hashFiles('desktop/**/*.gradle.kts') }}", restore-keys: "onderdelen-${{ matrix.label }}-" }
       - name: Tests en installatiebestand
         working-directory: desktop
-        run: ./gradlew test packageDistributionForCurrentOS createDistributable --no-daemon
+        run: ../scripts/ci-gradle.sh test packageDistributionForCurrentOS createDistributable --no-daemon
       - name: Klaarzetten
         run: |
           mkdir uit; b=desktop/build/compose/binaries/main; grep -oE 'versionName = "[^"]+' android/app/build.gradle.kts | cut -d'"' -f2 > uit/version.txt
@@ -55,7 +57,7 @@ jobs:
       - name: Versie voor Apple-chips, en de losse jar voor alle systemen
         if: runner.os == 'macOS'
         run: |
-          (cd desktop && ./gradlew packageUberJarForCurrentOS -PallSystems --no-daemon -q); cp desktop/build/compose/jars/*.jar uit/ServerDeck-any-os-java17.jar
+          (cd desktop && ../scripts/ci-gradle.sh packageUberJarForCurrentOS -PallSystems --no-daemon -q); cp desktop/build/compose/jars/*.jar uit/ServerDeck-any-os-java17.jar
           scripts/mac-arm64.sh "${{ steps.arm.outputs.path }}" "$PWD/uit/ServerDeck-macos-arm64.dmg"
       - uses: actions/upload-artifact@v4
         with: { name: "bestanden-${{ matrix.label }}", path: uit, retention-days: 3, if-no-files-found: error }
@@ -81,7 +83,7 @@ jobs:
         run: |
           (cd uit && sha256sum ServerDeck-* > SHA256SUMS); mkdir -m 777 foto; s="${{ matrix.systeem }}"; extra=""
           if [ "$s" = nobara ]; then s=fedora:latest; extra="-e NOBARA=1"; fi
-          vorige=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          vorige=$(scripts/latest-tag.sh)
           docker run --rm $extra -e VORIGE="$DOWNLOADS/download/$vorige" -v "$PWD:/src:ro" -v "$PWD/uit:/dist:ro" -v "$PWD/foto:/shots" "$s" bash /src/scripts/test-install.sh /dist /shots
       - if: always()
         run: python3 scripts/print-shots.py foto
@@ -98,7 +100,7 @@ jobs:
         shell: pwsh
         run: |
           "$((Get-FileHash uit/ServerDeck-windows-x64.msi).Hash.ToLower())  ServerDeck-windows-x64.msi`n" | Set-Content -NoNewline uit/SHA256SUMS
-          $vorige = gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name
+          $vorige = bash scripts/latest-tag.sh
           ./scripts/test-install.ps1 uit foto "$env:DOWNLOADS/download/$vorige"
       - if: always()
         run: python scripts/print-shots.py foto
@@ -113,7 +115,7 @@ jobs:
         with: { name: bestanden-macos, path: uit }
       - name: Proef
         run: |
-          (cd uit && shasum -a 256 ServerDeck-* > SHA256SUMS); vorige=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          (cd uit && shasum -a 256 ServerDeck-* > SHA256SUMS); vorige=$(scripts/latest-tag.sh)
           VORIGE="$DOWNLOADS/download/$vorige" scripts/test-mac.sh uit foto
       - if: always()
         run: python3 scripts/print-shots.py foto
@@ -154,7 +156,7 @@ jobs:
           if gh api "repos/$GH_REPO/releases/tags/v$VER" >/dev/null 2>&1; then echo "v$VER is al uitgebracht. Verhoog het versienummer om iets nieuws uit te brengen."; exit 0; fi
           APK=$(jq -r .apk output/update.json); echo "$(jq -r .sha256 output/update.json)  $APK" | sha256sum -c; cp "$APK" uit/ServerDeck-android.apk
           rm uit/version.txt; (cd uit && sha256sum ServerDeck-* > SHA256SUMS && cat SHA256SUMS)
-          echo "tag=v$VER" >> "$GITHUB_OUTPUT"; echo "vorige=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"; echo "vorige=$(scripts/latest-tag.sh)" >> "$GITHUB_OUTPUT"
       - name: Bewijs dat GitHub deze bestanden zelf gebouwd heeft (de app controleert dit bij het bijwerken)
         if: steps.v.outputs.tag
         uses: actions/attest-build-provenance@v2

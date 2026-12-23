@@ -136,7 +136,7 @@ abstract class Keyring(val name: String) {
     open fun remove(ref: String) {}
 
     protected fun run(cmd: List<String>, stdin: String = "", seconds: Long = 60): Pair<Int, String> {
-        val p = ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = program(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start()
         p.outputStream.use { it.write(stdin.toByteArray()) }
         val out = StringBuilder(); val t = Thread { runCatching { out.append(p.inputStream.bufferedReader().readText()) } }.apply { isDaemon = true; start() }
         if (!p.waitFor(seconds, java.util.concurrent.TimeUnit.SECONDS)) { p.destroyForcibly(); return -1 to "" }
