@@ -488,7 +488,7 @@ class UpgradeScriptTest {
     }
     @Test fun successWritesOkAndLog() {
         val (st, log) = run("echo \"apt-get \$@\"; exit 0")
-        assertEquals("ok 0", st); assertTrue(log.contains("== apt-get update")); assertTrue(log.contains("--allow-releaseinfo-change")); assertTrue(log.contains("force-confold")); assertTrue(log.contains("== done"))
+        assertEquals("ok 0", st); assertTrue(log.contains("== apt-get update")); assertTrue(log.contains("--allow-releaseinfo-change")); assertTrue(log.contains("force-confold")); assertTrue("ook nieuwe kernels", log.contains("--with-new-pkgs upgrade")); assertTrue(log.contains("== done"))
     }
     @Test fun waitsForTheAptLockInsteadOfFailing() {
         val (_, log) = run("echo \"apt-get \$@\"; exit 0")

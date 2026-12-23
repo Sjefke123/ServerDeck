@@ -33,8 +33,9 @@ class HubLink(private val hub: HubApp, override val profile: ServerProfile, priv
     override val system get() = snap.value.system
     override val docker get() = snap.value.docker
     override val services get() = snap.value.services
-    override fun refresh(slow: Boolean) { hub.appScope.launch { hub.monitor.refreshNow() } }
+    override fun refresh(slow: Boolean, updates: Boolean) { hub.appScope.launch { hub.monitor.refreshNow(updates) } }
     override fun openTerminal(title: String?, command: String?) { hub.clients.sshTarget(profile)?.let { hub.ssh.open(it, title, command) }; host.nav?.navigate(Routes.SSH) { launchSingleTop = true } }
+    override fun upgradeStarted() = nl.serverhub.app.notifications.UpgradeWatcher.schedule(hub, profile.id)
     override fun updateProfile(p: ServerProfile) { hub.appScope.launch { hub.store.profiles.update { l -> l.map { if (it.id == p.id) p else it } } } }
 }
 

@@ -152,6 +152,8 @@ class ServerTest {
         sh.sudo("touch /srv/sd-back/van-mij.tar.gz"); run(); val three = run(); assertEquals(2, three.items.size, "bewaart er 2"); assertEquals(0, sh.sudo("ls /srv/sd-back/van-mij.tar.gz").exit, "andermans bestand blijft staan")
         sh.sudo("printf x | dd of=/srv/sd-back/${three.items[0].name} bs=1 seek=40 conv=notrunc"); fails("DAMAGED") { b.verifyBackup(three.items[0].name) }; fails("Invalid file") { b.verifyBackup("../../etc/passwd") }
         b.setBackupSchedule(4); assertEquals(4, b.backupSchedule()); assertTrue(sh.sudo("crontab -l").out.startsWith("# van mij")); b.saveBackupPlan(plan.copy(keep = 5)); assertEquals(4, b.backupSchedule(), "planning blijft na wijzigen")
+        // uitgevallen tijdens een back-up: niet voor altijd "bezig"
+        sh.sudo("echo 'running 123 0' > /var/log/serverdeck-backup.status"); b.backups().status.let { assertEquals("failed", it.state); assertTrue("interrupted" in it.message, it.message) }
         // een onmogelijke bestemming moet als mislukt gemeld worden
         sh.sudo("touch /srv/sd-bestand"); b.saveBackupPlan(plan.copy(dest = "/srv/sd-bestand/x")); val bad = run(); assertEquals("failed", bad.status.state); assertTrue(bad.status.message.contains("cannot write"), bad.status.message)
         b.removeBackupPlan(); assertNull(b.backupPlan()); assertEquals("# van mij", sh.sudo("crontab -l").out.trim()); sh.sudo("crontab -r; rm -rf /srv/sd-back /srv/sd-data /srv/sd-bestand /home/sd-terug")

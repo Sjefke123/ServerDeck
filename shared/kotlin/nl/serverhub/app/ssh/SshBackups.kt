@@ -56,7 +56,11 @@ class SshBackups(private val sh: SshShell) {
         if (c != null) {
             val (p, plan) = c
             // eerst de status, dan pas de lijst: is hij "ok", dan staat het bestand er zeker bij
-            val st = exec.run("cat \"${p.state}.status\" 2>/dev/null").out.trim(); val f = st.split(' ', limit = 3); val at = f.getOrNull(1)?.toDoubleOrNull() ?: 0.0
+            suspend fun status() = exec.run("cat \"${p.state}.status\" 2>/dev/null").out.trim()
+            var st = status()
+            // "running" zonder dat iemand het slot vasthoudt: de server ging uit of het programma is gestopt
+            if (st.startsWith("running") && run(p.admin, "command -v flock >/dev/null && [ -f \"${p.state}.lock\" ] && flock -n \"${p.state}.lock\" true", action = false).exit == 0 && status() == st) st = "failed ${st.split(' ').getOrElse(1) { "0" }} The last backup was interrupted, for example because the server switched off. Start it again."
+            val f = st.split(' ', limit = 3); val at = f.getOrNull(1)?.toDoubleOrNull() ?: 0.0
             val items = SshParsers.lsFiles(run(p.admin, "LC_ALL=C ls -lt --time-style=+%s -- ${shq(plan.dest)}/serverdeck-*.tar.gz 2>/dev/null | head -n 200", action = false).out).map { BackupItem(it.name.substringAfterLast('/'), it.size, it.mtime) }
             val lastOk = items.firstOrNull()?.mtime ?: 0.0
             return BackupOverview(plan.dest, items, when (f[0]) {

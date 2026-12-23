@@ -50,7 +50,7 @@ class MonitorRepository(
     fun stop() { scope.launch { flushMetrics() }; job?.cancel(); job = null; ws?.cancel(); ws = null }
 
     /** Forceer onmiddellijk verversen (pull-to-refresh / na een actie). */
-    suspend fun refreshNow() { runOnce(withSlow = true) }
+    suspend fun refreshNow(updates: Boolean = false) { if (updates) lastUpdatesAt = 0; runOnce(withSlow = true) }
 
     private suspend fun loop() {
         var backoff = 2_000L

@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import nl.serverhub.app.diagnostics.ErrorSink
 import nl.serverhub.app.model.ServerProfile
 import nl.serverhub.app.serverapi.HubBackend
@@ -16,7 +17,7 @@ import nl.serverhub.app.ssh.*
 import java.io.File
 
 /** Eén verbonden server: gedeelde SSH-verbinding, bewaking, apps en open terminals. Er kunnen er meerdere tegelijk open zijn. */
-class Conn(profile: ServerProfile, private val password: String?, val store: DesktopStore, speed: () -> ServerMonitor.Speed = { ServerMonitor.Speed.NORMAL }, onAlert: (ServerProfile, nl.serverhub.app.monitoring.Alert) -> Unit = { _, _ -> }, fake: HubBackend? = null) : ServerLink {
+class Conn(profile: ServerProfile, private val password: String?, val store: DesktopStore, speed: () -> ServerMonitor.Speed = { ServerMonitor.Speed.NORMAL }, private val onAlert: (ServerProfile, nl.serverhub.app.monitoring.Alert) -> Unit = { _, _ -> }, fake: HubBackend? = null) : ServerLink {
     override var profile by mutableStateOf(profile); private set
 
     /** Sleutel: bestand op deze computer, of via Google-sync meegekomen van de telefoon. Bij een sleutelbestand is het wachtwoord de passphrase. */
@@ -33,7 +34,21 @@ class Conn(profile: ServerProfile, private val password: String?, val store: Des
 
     /** Wijzigingen die de verbinding zelf niet raken (naam, extra mappen, eigen back-upopdracht). */
     override val system get() = monitor.system; override val docker get() = monitor.docker; override val services get() = monitor.services
-    override fun refresh(slow: Boolean) = monitor.refresh(slow)
+    override fun refresh(slow: Boolean, updates: Boolean) = monitor.refresh(slow, updates)
+    private var upgrade: kotlinx.coroutines.Job? = null
+    /** Meldt het resultaat ook als je intussen iets anders doet of het venster dicht is. */
+    override fun upgradeStarted() {
+        upgrade?.cancel(); upgrade = scope.launch {
+            var gone = 0
+            while (gone < 60) {
+                kotlinx.coroutines.delay(10_000); val s = runCatching { backend.upgradeStatus() }.getOrNull()
+                if (s == null || s.state == "none") { gone++; continue }; gone = 0; if (s.state == "running") continue
+                val ok = s.state == "ok"
+                onAlert(profile, nl.serverhub.app.monitoring.Alert(nl.serverhub.app.model.NotifCategory.MAINTENANCE, if (ok) "Server update finished" else "Server update failed", if (!ok) "Open Updates to see what went wrong." else if (s.rebootRequired) "All packages are updated. A restart is recommended." else "All packages are updated.", !ok))
+                refresh(true, updates = true); return@launch
+            }
+        }
+    }
     override fun updateProfile(p: ServerProfile) { profile = p; store.saveProfile(p); if (backend is SshBackend) backend = SshBackend(p, exec, password, store.audit) }
 
     val monitor = ServerMonitor(this, speed, onAlert)

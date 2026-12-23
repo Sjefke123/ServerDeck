@@ -44,10 +44,12 @@ interface ServerLink {
     val system: SystemInfo?
     val docker: DockerOverview?
     val services: List<ServiceInfo>?
-    /** [slow]: ook containers, diensten, back-up en updates opnieuw ophalen. */
-    fun refresh(slow: Boolean = false)
+    /** [slow]: ook containers, diensten en back-up opnieuw ophalen; [updates]: ook meteen opnieuw tellen welke updates er wachten. */
+    fun refresh(slow: Boolean = false, updates: Boolean = false)
     fun openTerminal(title: String? = null, command: String? = null)
     fun updateProfile(p: ServerProfile)
+    /** De serverupdate loopt nu op de server: meld het als hij klaar is. */
+    fun upgradeStarted() {}
 }
 
 /** Laat de gebruiker een plek kiezen en schrijft het bestand daarheen. */

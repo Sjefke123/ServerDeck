@@ -119,7 +119,9 @@ class SshBackend(
 
     // ---------- Updates ----------
     override suspend fun updates(): UpdatesInfo {
-        val r = exec.run("apt list --upgradable 2>/dev/null; echo '###stamp'; stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/lib/apt/lists 2>/dev/null")
+        val r = exec.run("command -v apt >/dev/null 2>&1 || { echo '###none'; exit 0; }; apt list --upgradable 2>/dev/null; echo '###stamp'; stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/lib/apt/lists 2>/dev/null")
+        // liever eerlijk dan "alles is bijgewerkt" op een systeem waar we niet in kunnen kijken
+        if (r.out.startsWith("###none")) throw ApiException(501, "ServerDeck can only update servers that use apt, such as Debian, Ubuntu and Proxmox. Update this server in the terminal.")
         val (list, stamp) = r.out.substringBefore("###stamp") to r.out.substringAfter("###stamp", "").trim()
         val a = SshParsers.apt(list)
         return UpdatesInfo(a.packages.size, a.packages, stamp.toDoubleOrNull() ?: 0.0, a.security)
@@ -144,7 +146,7 @@ class SshBackend(
         if (check.exit != 0) { val why = sh.hint(check).ifBlank { "sudo is not available for this user." }; sh.audit("server-upgrade", "apt", false, why); ErrorSink.log("upgrade", "sudo check failed: $why"); throw ApiException(check.exit, why) }
         // Oude status weg en wachten tot de nieuwe er is: anders leest de app direct daarna nog "ok" van de vorige keer.
         val r = sh.sudo("rm -f $UPGRADE_STATUS; nohup setsid sh -c ${shq(upgradeScript(UPGRADE_LOG, UPGRADE_STATUS, withContainers))} </dev/null >/dev/null 2>&1 & i=0; while [ ! -s $UPGRADE_STATUS ] && [ \$i -lt 25 ]; do sleep 0.2; i=\$((i+1)); done; [ -s $UPGRADE_STATUS ]", 20_000)
-        return sh.result("server-upgrade", if (withContainers) "apt + containers" else "apt", r, "Update started on the server. It runs in the background, so you can close the app; you will get a notification when it is done.")
+        return sh.result("server-upgrade", if (withContainers) "apt + containers" else "apt", r, "Update started on the server. It runs in the background, so you can close the app.")
     }
     override suspend fun upgradeStatus(): UpgradeStatus {
         val r = exec.run("${statusCommand(UPGRADE_STATUS)}; echo '###log'; tail -n 40 $UPGRADE_LOG 2>/dev/null; echo '###reboot'; test -f /var/run/reboot-required && echo yes || echo no")
@@ -277,9 +279,10 @@ class SshBackend(
                 // alleen services die nu draaien: bewust gestopte apps blijven gestopt
                 "run=\$(docker compose \"\$@\" ps --services --status running </dev/null); [ -z \"\$run\" ] && continue; " +
                 "{ docker compose \"\$@\" pull \$run </dev/null && docker compose \"\$@\" up -d \$run </dev/null; } || { echo \"!! update failed: \$proj\"; bad=1; }; done; [ \$bad -eq 0 ]; }"
+            // --with-new-pkgs: ook updates die een nieuw pakket nodig hebben (zoals een nieuwe kernel op Proxmox); er wordt nooit iets verwijderd
             return "export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a; echo running \$\$ > $status; chmod 644 $status; " +
                 "( echo '== apt-get update'; apt-get update -q $lock --allow-releaseinfo-change && echo '== apt-get upgrade' && " +
-                "apt-get -y -q $lock -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade$containers && echo '== done' ) > $log 2>&1; rc=\$?; chmod 644 $log; " +
+                "apt-get -y -q $lock -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade$containers && echo '== done' ) > $log 2>&1; rc=\$?; chmod 644 $log; " +
                 "if [ \$rc -eq 0 ]; then echo ok 0 > $status; else echo failed \$rc > $status; fi"
         }
     }

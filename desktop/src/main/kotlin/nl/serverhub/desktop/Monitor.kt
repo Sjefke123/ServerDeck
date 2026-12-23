@@ -50,7 +50,7 @@ class ServerMonitor(private val conn: Conn, private val speed: () -> Speed, priv
         job = conn.scope.launch { while (isActive) { val t = System.currentTimeMillis(); round(); val rest = speed().ms - (System.currentTimeMillis() - t); withTimeoutOrNull(rest.coerceAtLeast(700)) { wake.receive() } } }
     }
     /** Nu verversen, bv. na een actie of als het venster weer zichtbaar wordt. */
-    fun refresh(slow: Boolean = false) { if (slow) slowAt = 0; wake.trySend(Unit) }
+    fun refresh(slow: Boolean = false, updates: Boolean = false) { if (slow) slowAt = 0; if (updates) updatesAt = 0; wake.trySend(Unit) }
     fun retry() { conn.scope.launch { conn.exec.connect(); refresh(true) } }
 
     private suspend fun round() {

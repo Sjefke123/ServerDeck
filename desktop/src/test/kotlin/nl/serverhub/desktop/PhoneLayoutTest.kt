@@ -59,7 +59,7 @@ class PhoneLayoutTest {
     private val fake = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(HubBackend::class.java)) { p, m, a -> when (m.name) { "hashCode" -> 1; "equals" -> a[0] === p; "toString" -> "nep"; else -> answer(m.name) } } as HubBackend
     private inner class Link(override val backend: HubBackend) : ServerLink {
         override val profile = ServerProfile(id = "t", name = "Thuisserver", sshHost = "192.168.1.2", sshUser = "sjef"); override val system: SystemInfo? = null; override val docker: DockerOverview? = null; override val services: List<ServiceInfo>? = null
-        override fun refresh(slow: Boolean) {}; override fun openTerminal(title: String?, command: String?) {}; override fun updateProfile(p: ServerProfile) {}
+        override fun refresh(slow: Boolean, updates: Boolean) {}; override fun openTerminal(title: String?, command: String?) {}; override fun updateProfile(p: ServerProfile) {}
     }
     private class Host(scope: CoroutineScope) : DeckHost {
         override val toasts = Toasts(scope); override val visible = false; override var intent: PageIntent? by mutableStateOf(null)
