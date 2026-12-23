@@ -1,0 +1,9 @@
+# Tijdelijk: krijgt dit project wel een Mac met Apple-chip van GitHub?
+name: Probe
+on: { push: { branches: ["claude/**"], paths: [".github/workflows/probe.yml"] } }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { os: [macos-14, macos-15, macos-26, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps: [ { run: "uname -m; sw_vers" } ]
