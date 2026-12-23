@@ -30,6 +30,7 @@ object DeckFonts {
     val mono by lazy { FontFamily(f("Mono-400", FontWeight.Normal), f("Mono-700", FontWeight.Bold)) }
     val serif by lazy { FontFamily(f("Serif-600", FontWeight.SemiBold)) }
 }
+const val DEVICE = "phone"; const val TAP = "Tap"
 val sansFont: FontFamily get() = DeckFonts.sans
 val monoFont: FontFamily get() = DeckFonts.mono
 val serifFont: FontFamily get() = DeckFonts.serif

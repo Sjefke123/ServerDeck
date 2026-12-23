@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Zet op een wegwerp-Linux (CI) een echte testserver klaar: SSH op poort 2223, gebruiker met sudo, systemd-diensten en Docker-apps.
-# Nooit op een echte server draaien: het maakt een gebruiker met een bekend wachtwoord aan.
+# Zet op een wegwerp-Linux (CI) een echte testserver klaar: SSH op poort 2223, een gebruiker met en een zonder sudo, systemd-diensten, twee testwebsites en Docker-apps.
+# Nooit op een echte server draaien: het maakt gebruikers met een wachtwoord aan.
 set -euo pipefail
 [ "${CI:-}" = true ] || { echo "Alleen bedoeld voor CI."; exit 1; }
 PW="${E2E_PASSWORD:?}"
 sudo useradd -m -s /bin/bash -G sudo sjef 2>/dev/null || true
-echo "sjef:$PW" | sudo chpasswd
+sudo useradd -m -s /bin/bash beperkt 2>/dev/null || true
+printf 'sjef:%s\nbeperkt:%s\n' "$PW" "$PW" | sudo chpasswd
 command -v sshd >/dev/null || [ -x /usr/sbin/sshd ] || sudo apt-get install -y -q openssh-server >/dev/null
 sudo mkdir -p /run/sshd
 printf 'Port 2223\nPasswordAuthentication yes\nUsePAM yes\nHostKey /etc/ssh/ssh_host_ed25519_key\nHostKey /etc/ssh/ssh_host_ecdsa_key\nHostKey /etc/ssh/ssh_host_rsa_key\nPidFile /run/sshd-e2e.pid\nSubsystem sftp /usr/lib/openssh/sftp-server\n' | sudo tee /etc/ssh/sshd_e2e >/dev/null
@@ -25,7 +26,13 @@ Description=Broken demo service
 [Service]
 ExecStart=/bin/false
 U
-sudo systemctl daemon-reload; sudo systemctl start demo-app; sudo systemctl start kapot || true
+# de ene website is alleen op de server zelf te bereiken (dus door ServerDeck via SSH), de andere rechtstreeks
+here=$(cd "$(dirname "$0")" && pwd); sudo mkdir -p /srv/testsite; sudo cp "$here/site.py" /srv/testsite/
+site() { printf '[Unit]\nDescription=Test website %s\n[Service]\nEnvironment=SITE_PASSWORD=%s\nExecStart=/usr/bin/python3 -u /srv/testsite/site.py %s %s "%s"\n' "$1" "$PW" "$2" "$3" "$4" | sudo tee "/etc/systemd/system/$1.service" >/dev/null; }
+site site-binnen 127.0.0.1 8091 "Testsite binnen"; site site-buiten 0.0.0.0 8092 "Testsite buiten"
+sudo systemctl daemon-reload; sudo systemctl start demo-app site-binnen site-buiten; sudo systemctl start kapot || true
+# "Update server" echt uitvoeren, zonder een halfuur te wachten op alle pakketten van deze machine
+sudo apt-get update -qq >/dev/null 2>&1 || true; apt list --upgradable 2>/dev/null | sed -n 's#/.*##p' | xargs -r sudo apt-mark hold >/dev/null || true
 sudo -u sjef mkdir -p /home/sjef/documenten/foto
 sudo -u sjef sh -c 'echo "hallo wereld" > ~/documenten/notitie.txt; i=0; while [ $i -lt 1500 ]; do : > "$HOME/documenten/bestand $i.txt"; i=$((i+1)); done'
 

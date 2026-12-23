@@ -22,6 +22,8 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 25
+        // alleen voor de emulatortest: doet zich voor als een oudere versie, zodat de app een update ziet
+        (findProperty("testCode") as String?)?.let { versionCode = it.toInt() }
         versionName = "1.11.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -44,6 +46,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
+            // de echte sleutel is er alleen bij de maker; met -PtestSigned ontstaat een versie die alleen voor de emulatortest bruikbaar is
+            if (signingConfig == null && hasProperty("testSigned")) signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -93,6 +97,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
 // geef SSH-integratietest-variabelen door aan de test-JVM

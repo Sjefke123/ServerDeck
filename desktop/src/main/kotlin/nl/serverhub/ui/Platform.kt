@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import nl.serverhub.desktop.pickFile
 
 // Wat op de computer anders is dan op de telefoon. Dezelfde namen bestaan in de Android-app.
+const val DEVICE = "computer"; const val TAP = "Click"
 val sansFont: FontFamily by lazy { FontFamily(Font("fonts/Inter-400.ttf", FontWeight.Normal), Font("fonts/Inter-500.ttf", FontWeight.Medium), Font("fonts/Inter-600.ttf", FontWeight.SemiBold), Font("fonts/Inter-700.ttf", FontWeight.Bold)) }
 val monoFont: FontFamily by lazy { FontFamily(Font("fonts/Mono-400.ttf", FontWeight.Normal), Font("fonts/Mono-700.ttf", FontWeight.Bold)) }
 val serifFont: FontFamily by lazy { FontFamily(Font("fonts/Serif-600.ttf", FontWeight.SemiBold)) }

@@ -1,0 +1,90 @@
+package nl.serverhub.app
+
+import android.content.Context
+import android.net.http.SslCertificate
+import android.net.http.SslError
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import nl.serverhub.app.backup.RestorePoints
+import nl.serverhub.app.browser.Certificates
+import nl.serverhub.app.model.AppEntry
+import nl.serverhub.app.model.ServerProfile
+import nl.serverhub.app.model.ThemeMode
+import nl.serverhub.app.security.SecretStore
+import nl.serverhub.app.update.UpdateInfo
+import nl.serverhub.app.update.Updater
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Wat alleen op een echt toestel te testen is: de Android Keystore, pakketcontrole en certificaten. */
+@RunWith(AndroidJUnit4::class)
+class DeviceTests {
+    private val ctx: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val hub: HubApp get() = ctx.hub
+    private val server = ServerProfile(id = "p1", name = "Test", sshHost = "192.0.2.7", sshUser = "ik")
+
+    @Before fun leeg() = runBlocking { hub.restorePoints.clear(); hub.store.clear(); hub.secrets.clearAll() }
+    @After fun opruimen() = leeg()
+
+    @Test fun wachtwoordStaatNooitLeesbaarOpslag() {
+        hub.secrets.put(SecretStore.sshPassword("p1"), "zeer-geheim-woord"); assertEquals("zeer-geheim-woord", hub.secrets.get(SecretStore.sshPassword("p1")))
+        ctx.getSharedPreferences("serverhub_secrets", 0).edit().commit()   // wachten tot alles op schijf staat
+        val files = File(ctx.applicationInfo.dataDir).walk().filter { it.isFile && it.length() < 5_000_000 }.toList(); assertTrue(files.any { it.name == "serverhub_secrets.xml" })
+        assertEquals(emptyList<String>(), files.filter { "zeer-geheim-woord" in it.readText(Charsets.ISO_8859_1) }.map { it.name })
+    }
+
+    @Test fun herstelpuntBrengtAllesTerug() = runBlocking {
+        hub.store.profiles.set(listOf(server)); hub.store.apps.set(listOf(AppEntry(id = "a1", name = "Foto's", url = "http://192.0.2.7:2283", profileId = "p1"))); hub.store.settings.update { it.copy(themeMode = ThemeMode.PAPER, activeProfileId = "p1") }; hub.secrets.put(SecretStore.sshPassword("p1"), "geheim-1")
+        hub.restorePoints.create("manual"); val p = hub.restorePoints.list().single()
+        assertFalse("een herstelpunt is versleuteld", listOf("geheim-1", "192.0.2.7", "Foto").any { it in p.file.readText(Charsets.ISO_8859_1) })
+        hub.store.profiles.set(emptyList()); hub.store.apps.set(emptyList()); hub.store.settings.update { it.copy(themeMode = ThemeMode.AMOLED) }; hub.secrets.clearAll()
+        hub.restorePoints.restore(p)
+        assertEquals("Test", hub.store.profiles.get().single().name); assertEquals("Foto's", hub.store.apps.get().single().name); assertEquals(ThemeMode.PAPER, hub.store.settings.get().themeMode); assertEquals("geheim-1", hub.secrets.get(SecretStore.sshPassword("p1")))
+        assertTrue("de situatie van vóór het terugzetten is ook bewaard", hub.restorePoints.list().any { it.reason == "before-restore" })
+    }
+
+    @Test fun beschadigdHerstelpuntVerandertNiets() = runBlocking {
+        hub.store.profiles.set(listOf(server)); hub.restorePoints.create("manual"); val p = hub.restorePoints.list().single(); val b = p.file.readBytes(); b[b.size / 2] = (b[b.size / 2] + 1).toByte(); p.file.writeBytes(b)
+        val e = runCatching { hub.restorePoints.restore(p) }.exceptionOrNull(); assertEquals("This restore point is damaged.", e?.message); assertEquals(1, hub.store.profiles.get().size)
+    }
+
+    @Test fun oudeHerstelpuntenWordenOpgeruimd() = runBlocking {
+        hub.store.profiles.set(listOf(server)); repeat(RestorePoints.KEEP + 3) { hub.restorePoints.create("daily"); Thread.sleep(3) }; hub.restorePoints.create("manual")
+        assertEquals(RestorePoints.KEEP, hub.restorePoints.list().count { it.reason == "daily" }); assertEquals(1, hub.restorePoints.list().count { it.reason == "manual" })
+    }
+
+    @Test fun onleesbareWaardeBlijftBewaard() = runBlocking {
+        val key = androidx.datastore.preferences.core.stringPreferencesKey("profiles"); val kept = androidx.datastore.preferences.core.stringPreferencesKey("profiles_damaged"); val ds = nl.serverhub.app.storage.dataStoreOf(ctx)
+        ds.updateData { p -> p.toMutablePreferences().apply { this[key] = "[{\"id\":" } }
+        assertEquals(emptyList<ServerProfile>(), hub.store.profiles.get()); hub.store.profiles.update { it + server }
+        var copy: String? = null; ds.updateData { copy = it[kept]; it }; assertEquals("[{\"id\":", copy); assertEquals("Test", hub.store.profiles.get().single().name)
+    }
+
+    private val self get() = File(ctx.applicationInfo.sourceDir)
+    private fun info(code: Int = BuildConfig.VERSION_CODE) = UpdateInfo(code, "x", "x", "x")
+    private fun why(f: File, i: UpdateInfo = info()) = runCatching { Updater.verify(ctx, f, i) }.exceptionOrNull()?.message
+    @Test fun alleenEigenUpdateWordtGeaccepteerd() {
+        assertNull("de eigen app moet goedgekeurd worden", why(self))
+        assertTrue(why(self, info(9999))!!.contains("another version"))
+        assertTrue(why(File(InstrumentationRegistry.getInstrumentation().context.applicationInfo.sourceDir))!!.contains("different app"))
+        val junk = File(ctx.cacheDir, "junk.apk").apply { writeText("geen app") }; assertTrue(why(junk)!!.contains("not a valid app"))
+        // één byte veranderd: de handtekening klopt niet meer
+        val b = self.readBytes(); b[b.size / 2] = (b[b.size / 2] + 1).toByte(); val broken = File(ctx.cacheDir, "broken.apk").apply { writeBytes(b) }; assertNotNull("een veranderde app moet geweigerd worden", why(broken))
+    }
+
+    @Test fun onbekendCertificaatWordtGeweigerd() = runBlocking {
+        hub.store.profiles.set(listOf(server)); hub.store.settings.update { it.copy(activeProfileId = "p1") }
+        @Suppress("DEPRECATION") val cert = SslCertificate("CN=nep", "CN=nep", java.util.Date(), java.util.Date(System.currentTimeMillis() + 86_400_000)); val err = SslError(SslError.SSL_UNTRUSTED, cert, "https://192.0.2.7:9443/")
+        assertTrue(Certificates(hub).check("https://192.0.2.7:9443/", err) is Certificates.Verdict.Refused); assertTrue(Certificates(hub).check("https://example.org/", err) is Certificates.Verdict.Refused); assertTrue(hub.store.trustedCerts.get().isEmpty())
+    }
+
+    @Test fun allesWissenLaatNietsAchter() = runBlocking {
+        hub.store.profiles.set(listOf(server)); hub.secrets.put(SecretStore.sshPassword("p1"), "weg-ermee"); hub.restorePoints.create("manual"); hub.eraseAll()
+        assertTrue(hub.store.profiles.get().isEmpty()); assertNull(hub.secrets.get(SecretStore.sshPassword("p1"))); assertTrue(hub.restorePoints.list().isEmpty())
+    }
+}

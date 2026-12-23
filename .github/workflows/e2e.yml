@@ -1,23 +1,51 @@
-# Test de echte app op een echte Android-emulator, tegen een echte SSH-server met Docker-apps.
+# De echte Android-app op een echte Android-emulator, tegen een echte SSH-server met Docker-apps. Vier routes naast elkaar.
 name: E2E
 
 on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["e2e/**", ".github/workflows/e2e.yml"]
+    paths: ["e2e/**", "android/**", "shared/**", ".github/workflows/e2e.yml"]
 
 concurrency: { group: "e2e-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read }
 
 jobs:
-  android:
+  bouwen:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    env: { E2E_PASSWORD: Test-Pass-123, E2E_OUT: shots }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - name: Deze versie bouwen (testsleutel, niet de echte)
+        working-directory: android
+        run: |
+          ./gradlew -q :app:assembleRelease -PtestSigned; cp app/build/outputs/apk/release/app-release.apk ../nieuw.apk
+          ./gradlew -q :app:assembleRelease -PtestSigned -PtestCode=1; cp app/build/outputs/apk/release/app-release.apk ../eerste.apk
+          ./gradlew -q :app:assembleDebug :app:assembleDebugAndroidTest; cp app/build/outputs/apk/debug/app-debug.apk ../debug.apk; cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../debugtest.apk
+      - name: Vorige uitgave met dezelfde testsleutel ondertekenen
+        run: |
+          git show "origin/main:$(git show origin/main:output/update.json | jq -r .apk)" > vorige.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey vorige.apk
+          ls -l *.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: "*.apk", retention-days: 3 }
+
+  emulator:
+    needs: bouwen
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { route: [start, beheer, upgrade, toestel] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - name: Wachtwoord voor deze ene keer
+        run: P=$(openssl rand -hex 8); echo "::add-mask::$P"; echo "E2E_PASSWORD=$P" >> "$GITHUB_ENV"
       - name: Testserver
+        if: matrix.route != 'toestel'
         run: bash e2e/server-setup.sh
       - name: Emulator starten
         run: |
@@ -28,17 +56,27 @@ jobs:
           IMG="system-images;android-34;google_apis;x86_64"
           yes | sdkmanager --install emulator platform-tools "$IMG" > sdk.log 2>&1 || { tail -5 sdk.log; exit 1; }
           echo no | avdmanager create avd -n t -k "$IMG" -d pixel_7 --force >/dev/null
-          printf 'hw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=4G\n' >> "$ANDROID_AVD_HOME/t.avd/config.ini"
+          printf 'hw.ramSize=4096\nhw.keyboard=no\ndisk.dataPartition.size=4G\n' >> "$ANDROID_AVD_HOME/t.avd/config.ini"
           nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none > emulator.log 2>&1 &
           adb wait-for-device; for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
           adb shell getprop ro.build.version.release; echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-      - name: App installeren
-        run: adb install -r "$(python3 -c 'import json;print(json.load(open("output/update.json"))["apk"])')"
-      - name: Alle schermen doorlopen
-        run: cd e2e && E2E_OUT="$GITHUB_WORKSPACE/shots" python3 android_flow.py
+      - name: Nieuwe telefoon
+        if: matrix.route == 'start'
+        run: adb install apks/eerste.apk && E2E_OUT="$PWD/shots" python3 e2e/flow_start.py
+      - name: Server beheren
+        if: matrix.route == 'beheer'
+        run: adb install apks/nieuw.apk && E2E_OUT="$PWD/shots" python3 e2e/flow_manage.py
+      - name: Bijwerken vanaf de vorige uitgave
+        if: matrix.route == 'upgrade'
+        run: E2E_OUT="$PWD/shots" python3 e2e/flow_upgrade.py apks/vorige.apk apks/nieuw.apk
+      - name: Sleutelopslag, herstelpunten, updates en certificaten
+        if: matrix.route == 'toestel'
+        run: |
+          adb install apks/debug.apk; adb install apks/debugtest.apk
+          adb shell am instrument -w nl.serverhub.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee uitslag.txt; grep -qE "^OK \([0-9]+ tests" uitslag.txt
       - name: Foto's in het log
-        if: always()
+        if: always() && matrix.route != 'toestel'
         run: bash e2e/print_shots.sh shots
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: android-schermen, path: shots, retention-days: 7 }
+        if: always() && matrix.route != 'toestel'
+        with: { name: "schermen-${{ matrix.route }}", path: shots, retention-days: 7 }

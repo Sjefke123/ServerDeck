@@ -5,6 +5,8 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
@@ -16,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
-import nl.serverhub.app.model.AppSettings
 import nl.serverhub.app.navigation.AppRoot
 import nl.serverhub.app.security.BiometricGate
 import nl.serverhub.app.ui.ServerHubTheme
@@ -25,15 +26,21 @@ class MainActivity : FragmentActivity() {
     private var unlocked by mutableStateOf(false)
     private var stoppedAt = 0L
     private var pendingRoute by mutableStateOf<String?>(null)
+    private var ready = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIntent(intent)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        // het openingsscherm blijft staan tot de instellingen gelezen zijn: geen flits van een ander thema of van de inhoud achter het slot
+        val root = findViewById<View>(android.R.id.content)
+        root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener { override fun onPreDraw(): Boolean { if (ready) root.viewTreeObserver.removeOnPreDrawListener(this); return ready } })
         setContent {
             val hub = applicationContext.hub
-            val settings by hub.store.settings.flow.collectAsState(initial = AppSettings())
+            val loaded by hub.store.settings.flow.collectAsState(initial = null); val settings = loaded ?: return@setContent
+            SideEffect { ready = true }
+            LaunchedEffect(settings.biometricLock) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!settings.biometricLock) }
             ServerHubTheme(settings.themeMode, settings.accentHex, settings.animations) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     if (settings.biometricLock && !unlocked) LockScreen(::promptUnlock)
