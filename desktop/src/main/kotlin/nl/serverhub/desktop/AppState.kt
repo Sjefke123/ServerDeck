@@ -62,12 +62,13 @@ class AppState(val store: DesktopStore, val log: AppLog, val scope: CoroutineSco
         connect(p, pw, null, quiet = quiet)
     }
     /** [remember]: null = opgeslagen wachtwoord ongemoeid laten. */
+    private val accepted = HashMap<String, String>()   // door jou goedgekeurd: na een tikfout in het wachtwoord niet nog eens naar dezelfde sleutel vragen
     fun connect(p: ServerProfile, password: String?, remember: Boolean?, trustFingerprint: String? = null, quiet: Boolean = false, onError: (String) -> Unit = {}) {
         if (p.id in connecting) return
         connecting.add(p.id); failures.remove(p.id)
         scope.launch {
             val c = Conn(p, password?.ifEmpty { null }, store, { speed(p.id) }, ::alert)
-            val st = try { withContext(Dispatchers.IO) { c.exec.connect(trustFingerprint) } } catch (e: Exception) { SshState.Failed(friendly(e)) }
+            val st = try { withContext(Dispatchers.IO) { c.exec.connect(trustFingerprint?.also { accepted["${p.sshHost}:${p.sshPort}"] = it } ?: accepted["${p.sshHost}:${p.sshPort}"]) } } catch (e: Exception) { SshState.Failed(friendly(e)) }
             connecting.remove(p.id)
             when (st) {
                 is SshState.Connected -> {

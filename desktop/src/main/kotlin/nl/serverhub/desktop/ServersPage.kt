@@ -82,7 +82,6 @@ fun ConnectPage(app: AppState) {
         Column(Modifier.fillMaxSize()) {
             PageHeader(if (old == null) "Add a server" else "Edit ${old.name}", "ServerDeck looks around on your server by itself. Nothing is installed on it.") { if (app.profiles.isNotEmpty()) OutlineButton("Cancel") { app.editing = null; app.screen = if (app.active != null) Screen.SERVER else Screen.SERVERS } }
             ScrollList { item { Column(Modifier.widthIn(max = 620.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                error?.let { ErrorBox(it) }
                 Panel(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Field("Address", host, { host = it }, Modifier.weight(1f), "100.x.y.z, name.ts.net or 192.168.x.y", error = if (tried && host.isBlank()) "Enter the address of your server" else null, focus = first, onEnter = ::go)
@@ -100,6 +99,7 @@ fun ConnectPage(app: AppState) {
                     CheckRow("Remember on this computer", keep, hint = "Stored encrypted. Needed to connect by itself when ServerDeck starts.") { keep = it }
                     Field("Name (optional)", name, { name = it }, placeholder = "For example Home server", onEnter = ::go)
                 } }
+                error?.let { ErrorBox(it) }   // bij de knop: bovenaan zou de uitleg buiten beeld kunnen staan
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PrimaryButton(if (busy) "Connecting…" else "Connect", Icons.Rounded.Login, busy = busy, onClick = ::go); if (busy) Muted("This can take up to 10 seconds.") }
                 if (app.profiles.isEmpty()) GooglePanel(app) { app.reloadProfiles(); if (app.profiles.isNotEmpty()) app.screen = Screen.SERVERS }
             } } }
@@ -114,7 +114,7 @@ private fun QrDialog(app: AppState, p: ServerProfile, onClose: () -> Unit) {
     val text = remember(withPw) { ProfileShare(name = p.name, host = p.sshHost, port = p.sshPort, user = p.sshUser, keys = app.store.knownHosts().filter { it.hostPort == "${p.sshHost}:${p.sshPort}" }.map { "${it.type} ${it.fingerprintSha256}" }, password = if (withPw && p.sshKeyId.isBlank()) saved else null).encode() }
     val img = remember(text) { qr(text) }
     DeckDialog("Open ${p.name} on your phone", onClose, 420.dp, buttons = { PrimaryButton("Done", onClick = onClose) }) {
-        Muted("In the Android app choose Add server, tap “Already on your computer?” at the top and scan this code.")
+        Muted("In the Android app choose Add server, tap the QR icon or “Already on your computer?” at the top, and scan this code.")
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Image(img, "QR code", Modifier.size(260.dp).background(Color.White, RoundedCornerShape(14.dp)).padding(14.dp), filterQuality = FilterQuality.None) }
         if (saved != null && p.sshKeyId.isBlank()) CheckRow("Include the password", withPw, hint = "Anyone who can see this code can then log in. Only turn this on to scan it yourself right away.") { withPw = it }
     }

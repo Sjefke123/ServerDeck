@@ -17,6 +17,12 @@ def _():
 APPS = set()
 @step("Apps van de vorige versie noteren", must=True)
 def _():
+    if seen("0 apps", True):   # de vorige versie probeerde het na een gemiste verbinding niet zelf opnieuw
+        tap("Home", exact=True, last=True)
+        if seen("Retry", True): tap("Retry", exact=True); time.sleep(12)
+        tap("Apps", exact=True, last=True)
+        if seen("Discover apps", True): tap("Discover apps", exact=True)
+        until("apps", 60, lambda: any("jellyfin" in x.lower() for x in texts())); time.sleep(5)
     for _ in range(6): APPS.update(x for x in texts() if any(a in x.lower() for a in ("portainer", "jellyfin", "sonarr", "immich", "kuma"))); swipe()
     print("apps:", sorted(APPS)); assert len(APPS) >= 4
     for _ in range(3): key(3)

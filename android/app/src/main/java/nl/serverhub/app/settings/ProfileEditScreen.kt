@@ -60,6 +60,7 @@ private fun ServerForm(nav: NavHostController, old: ServerProfile?, wizard: Bool
         }
     }
 
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current; var accepted by remember { mutableStateOf<String?>(null) }
     fun built(): ServerProfile { val h = address.trim().removePrefix("ssh://").substringAfter('@').trimEnd('/'); val n = name.trim().ifBlank { if (api) apiHost.trim() else h }
         return profile.copy(name = n, backend = if (api) Backend.API else Backend.SSH, apiUrl = if (api) apiUrl.orEmpty() else profile.apiUrl, pinnedCertSha256 = pin, sshHost = h, sshPort = port.toIntOrNull() ?: 22, sshUser = user.trim(), sshKeyId = if (useKey) keyId else "", homeUrl = homeUrl.trim(), fileRoots = roots.trim()) }
 
@@ -73,6 +74,7 @@ private fun ServerForm(nav: NavHostController, old: ServerProfile?, wizard: Bool
 
     /** Eerst echt inloggen, dan pas bewaren: een tikfout merk je zo meteen en niet later. */
     fun connect(accept: String? = null) {
+        focus.clearFocus(); if (accept != null) accepted = accept   // na een tikfout in het wachtwoord niet nog eens naar dezelfde sleutel vragen
         tried = true; error = null; tls = false; skipTest = false; if (busy) return
         if (api) { if (apiUrl == null || (token.isBlank() && old == null)) return } else if (address.isBlank() || user.isBlank() || !portOk || !haveLogin) return
         busy = true
@@ -84,14 +86,13 @@ private fun ServerForm(nav: NavHostController, old: ServerProfile?, wizard: Bool
                 if (trusted.isNotEmpty()) { val l = trusted.mapNotNull { k -> k.split(' ').takeIf { it.size == 2 }?.let { KnownHost(hp, it[0], it[1]) } }; hub.store.knownHosts.update { o -> if (o.any { it.hostPort == hp }) o else o + l } }   // uit de QR-code
                 val target = SshTarget(p.sshHost, p.sshPort, p.sshUser, secret, if (useKey) hub.secrets.get(SecretStore.sshPrivateKey(keyId)) else null, if (useKey) hub.secrets.get(SecretStore.sshPassphrase(keyId)) else null, "test")
                 val exec = SshExec({ target }, { hub.store.knownHosts.get() }, { kh -> hub.store.knownHosts.update { l -> l.filterNot { it.hostPort == kh.hostPort && it.type == kh.type } + kh } })
-                try { when (val st = exec.connect(accept)) { is SshState.Connected -> save(p); is SshState.UnknownHost -> trust = st; is SshState.HostKeyChanged -> changed = st; is SshState.Failed -> { error = st.message; skipTest = true }; else -> error = "The connection could not be made." } } finally { withContext(Dispatchers.IO) { exec.close() } }
+                try { when (val st = exec.connect(accepted)) { is SshState.Connected -> save(p); is SshState.UnknownHost -> trust = st; is SshState.HostKeyChanged -> changed = st; is SshState.Failed -> { error = st.message; skipTest = true }; else -> error = "The connection could not be made." } } finally { withContext(Dispatchers.IO) { exec.close() } }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendly(e); tls = e is ApiException && e.message?.startsWith("TLS error") == true; skipTest = true } finally { busy = false }
         }
     }
 
     BackHandler(busy) {}
     Page(if (old == null) (if (wizard) "Connect your server" else "Add a server") else "Edit ${old.name}", if (old == null) "Nothing is installed on it" else null, { if (wizard) GhostButton("Later") { scope.launch { hub.store.settings.update { it.copy(onboardingDone = true) }; nav.navigate(Routes.HOME) { popUpTo(Routes.WIZARD) { inclusive = true } } } } else if (old == null) IconBtn(Icons.Rounded.QrCodeScanner, "Scan QR code", tint = deck.accent) { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Point at the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) } }) {
-        error?.let { item("error") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ErrorBox(it); if (tls && apiUrl != null) GhostButton("Look at the certificate of this server") { scope.launch { offer = withContext(Dispatchers.IO) { Tls.fetchLeafFingerprint(apiUrl) }.orEmpty() } }; if (skipTest) GhostButton("Save anyway") { busy = true; scope.launch { save(built()) } } } } }
         if (wizard) item("scan") { Panel(Modifier.fillMaxWidth(), onClick = { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Point at the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(26.dp), tint = deck.accent); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Title("Already on your computer?"); Small("Open ServerDeck there and scan the QR code from the menu of your server.") } } } }
         item("form") { Panel(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (api) ApiFields(apiHost, { apiHost = it }, apiPort, { apiPort = it }, https, { https = it }, token, { token = it }, apiUrl, tried, old != null, pin) { pin = null }
@@ -107,6 +108,8 @@ private fun ServerForm(nav: NavHostController, old: ServerProfile?, wizard: Bool
             }
             Field("Name (optional)", name, { name = it }, placeholder = "For example Home server")
         } } }
+        // bij de knop: bovenaan zou de uitleg buiten beeld staan
+        error?.let { item("error") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ErrorBox(it); if (tls && apiUrl != null) GhostButton("Look at the certificate of this server") { scope.launch { offer = withContext(Dispatchers.IO) { Tls.fetchLeafFingerprint(apiUrl) }.orEmpty() } }; if (skipTest) GhostButton("Save anyway") { busy = true; scope.launch { save(built()) } } } } }
         item("go") { PrimaryButton(if (busy) "Connecting…" else if (old == null) "Connect" else "Save", Icons.Rounded.Login, busy = busy, modifier = Modifier.fillMaxWidth()) { connect() } }
         item("more") { GhostButton(if (more) "Fewer options" else "More options", if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { more = !more } }
         if (more) item("extra") { Panel(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

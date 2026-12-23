@@ -104,12 +104,13 @@ def content(want, secs=20):
         if m: return m[0]
         if time.time() - t > secs: raise AssertionError(f"niet op de pagina: {want!r}; zichtbaar: {[s[:46] for s in texts(l)][:45]}")
         time.sleep(0.5)
-def slide_to(want, near, tries=10):
+def slide_to(want, near, tries=14):
     """Schuift de rij waar [near] in staat zijwaarts tot [want] goed in beeld is."""
+    y = None
     for i in range(tries):
         l = nodes(); f = pick(l, want, True)
         if f and W*0.08 < f["x"] < W*0.9: return f
-        r = pick(l, near, True) or pick(l, near); y = r["y"] if r else y; left = f["x"] <= W*0.08 if f else i >= tries // 2;   # eerst naar het einde zoeken, dan terug
+        y = y or (f or pick(l, near, True) or pick(l, near))["y"]; left = f["x"] <= W*0.08 if f else i >= tries // 2;   # eerst naar het einde zoeken, dan terug
         a, b = (0.25, 0.8) if left else (0.8, 0.25)
         sh(f"input swipe {int(W*a)} {y} {int(W*b)} {y} 350"); time.sleep(0.7)
     raise AssertionError(f"{want!r} niet gevonden naast {near!r}; zichtbaar: {[s[:46] for s in texts()][:45]}")
