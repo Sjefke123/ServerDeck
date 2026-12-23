@@ -107,7 +107,7 @@ def _():
 @step("Hulp en diagnose")
 def _(): more("Help and diagnostics"); tap("Start test", exact=True); wait("folders", 60); shot("diagnose"); l = " ".join(texts()); assert "containers" in l and "services" in l, l[:300]; swipe(); shot("diagnose-onder"); back()
 @step("Overzicht van wat er gedaan is")
-def _(): more("What was done"); wait("demo-app", 10); shot("gedaan"); back()
+def _(): more("What was done"); shot("gedaan"); scroll_to("demo-app"); back()
 
 @step("Verbinding valt weg en komt vanzelf terug")
 def _():
