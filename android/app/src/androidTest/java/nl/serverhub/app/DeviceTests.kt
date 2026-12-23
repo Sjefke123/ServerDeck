@@ -107,6 +107,18 @@ class DeviceTests {
         main.runOnMainSync { hub.tabs.retry(tab); assertFalse(tab.gone); assertNotNull(hub.tabs.webViewFor(tab, ctx)); hub.tabs.closeAll() }
     }
 
+    /** Met Apps als startpagina: Terug gaat naar Home, en vanaf Home uit de app. Dat bleef eerst heen en weer springen. */
+    @Test fun terugVerlaatDeAppOokMetEenAndereStartpagina() {
+        runBlocking { hub.store.settings.update { it.copy(startPage = "apps", onboardingDone = true) } }
+        val main = InstrumentationRegistry.getInstrumentation()
+        val act = main.startActivitySync(android.content.Intent(ctx, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)) as MainActivity
+        try {
+            fun catches(): Boolean { var x = false; main.runOnMainSync { x = act.onBackPressedDispatcher.hasEnabledCallbacks() }; return x }
+            fun wait(want: Boolean, what: String) { val until = System.currentTimeMillis() + 20_000; while (catches() != want && System.currentTimeMillis() < until) Thread.sleep(200); assertEquals(what, want, catches()) }
+            wait(true, "op Apps gaat Terug naar Home"); main.runOnMainSync { act.onBackPressedDispatcher.onBackPressed() }; wait(false, "op Home mag niets Terug nog tegenhouden")
+        } finally { main.runOnMainSync { act.finish() } }
+    }
+
     /** Telefoons slaan een staande foto liggend op, met een aantekening. */
     @Test fun staandeFotoStaatRechtop() = runBlocking {
         val f = File(ctx.cacheDir, "proef.jpg"); f.outputStream().use { android.graphics.Bitmap.createBitmap(80, 40, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }

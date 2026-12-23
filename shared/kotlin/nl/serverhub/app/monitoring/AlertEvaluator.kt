@@ -11,6 +11,7 @@ data class EvalResult(val alerts: List<Alert>, val newState: Map<String, String>
  * (statusovergangen), zodat een aanhoudend probleem niet elke 15 minuten opnieuw een melding geeft.
  */
 object AlertEvaluator {
+    private const val MARGIN = 3
     fun evaluate(prev: Map<String, String>, snap: Snapshot, rules: List<NotifRule>): EvalResult {
         val alerts = mutableListOf<Alert>()
         val state = prev.toMutableMap()
@@ -76,7 +77,8 @@ object AlertEvaluator {
         snap.updates?.let { u ->
             val key = "updates"
             val marker = "${u.count}/${u.security}"
-            if (u.security > 0 && prev[key] != marker) emit(NotifCategory.MAINTENANCE, "Security updates available", "${u.security} of ${u.count} updates are security updates.")
+            // alleen als er beveiligingsupdates bij komen, niet als er een paar zijn geïnstalleerd
+            if (u.security > (prev[key]?.substringAfter('/')?.toIntOrNull() ?: 0)) emit(NotifCategory.MAINTENANCE, "Security updates available", "${u.security} of ${u.count} updates are security updates.")
             state[key] = marker
         }
         return EvalResult(alerts, state)
@@ -89,8 +91,9 @@ object AlertEvaluator {
         key: String, cat: NotifCategory, title: String, value: Double, rule: NotifRule,
         prev: Map<String, String>, state: MutableMap<String, String>, text: (Double) -> String,
     ): Alert? {
-        val over = value >= rule.threshold
         val was = prev[key] == "high"
+        // pas weer "goed" als het duidelijk onder de grens zit: anders komt er bij schommelen rond de grens steeds een nieuwe melding
+        val over = value >= rule.threshold - (if (was) MARGIN else 0)
         state[key] = if (over) "high" else "ok"
         return if (over && !was && rule.enabled) Alert(cat, title, text(value), rule.highPriority) else null
     }

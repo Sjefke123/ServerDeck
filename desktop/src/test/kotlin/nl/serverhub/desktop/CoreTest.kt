@@ -145,6 +145,7 @@ class TerminalSelectionTest {
 }
 
 class OriginCheckTest {
+    @Test fun keyFileMayBeTypedLikeInATerminal() { assertEquals("/home/a/.ssh/id_ed25519", keyPath(" ~/.ssh/id_ed25519 ", "/home/a")); assertEquals("/x/~y", keyPath("/x/~y", "/home/a")); assertEquals("~bob/k", keyPath("~bob/k", "/home/a")) }
     @Test fun onlyFilesBuiltByGitHubAreAccepted() = runBlocking {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0); s.createContext("/") { x -> val p = x.requestURI.path; val b = (if (p.endsWith("goed")) "{\"attestations\":[{\"bundle\":{}}]}" else "{\"attestations\":[]}").toByteArray(); val code = if (p.endsWith("weg")) 404 else if (p.endsWith("druk")) 429 else 200; x.sendResponseHeaders(code, b.size.toLong()); x.responseBody.use { it.write(b) } }; s.start(); val api = "http://127.0.0.1:${s.address.port}/sha256:"
         assertTrue(Updates.builtByGitHub("goed", api)); assertFalse(Updates.builtByGitHub("leeg", api)); assertFalse(Updates.builtByGitHub("weg", api)); assertFails { Updates.builtByGitHub("druk", api) }; s.stop(0)

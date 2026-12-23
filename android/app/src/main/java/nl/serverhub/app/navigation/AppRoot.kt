@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +62,7 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
     val s = settings ?: return; val known = profiles ?: return   // pas tekenen als de opslag gelezen is: anders flitst het welkomstscherm
     LaunchedEffect(s) { hub.tabs.settings = s }
     LaunchedEffect(Unit) { hub.updater.check(quiet = true) }
-    val start = remember { if (!s.onboardingDone && known.isEmpty()) Routes.WELCOME else when (s.startPage) { "apps" -> Routes.APPS; "server" -> Routes.SERVER; else -> Routes.HOME } }
+    val start = rememberSaveable { if (!s.onboardingDone && known.isEmpty()) Routes.WELCOME else when (s.startPage) { "apps" -> Routes.APPS; "server" -> Routes.SERVER; else -> Routes.HOME } }
     val entry by nav.currentBackStackEntryAsState(); val route = entry?.destination?.route; val tab = parentTab(route)
     LaunchedEffect(pendingRoute) {
         val r = pendingRoute ?: return@LaunchedEffect
@@ -69,7 +70,11 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
         else if (r in setOf(Routes.NOTIFICATIONS, Routes.HOME, Routes.SERVER, Routes.APPS) || r.startsWith("page/")) nav.navigate(r) { launchSingleTop = true }
         consume()
     }
-    fun open(t: NavTab) = nav.navigate(t.route) { popUpTo(Routes.HOME) { inclusive = t.route == Routes.HOME }; launchSingleTop = true }
+    fun open(t: NavTab) = nav.navigate(t.route) {
+        // Home is altijd het laatste scherm. Is Apps of Server je startpagina, dan staat Home nog niet onderop; zonder dit bleef Terug heen en weer springen.
+        val homeBelow = t.route != Routes.HOME && runCatching { nav.getBackStackEntry(Routes.HOME) }.isSuccess
+        if (homeBelow) popUpTo(Routes.HOME) else popUpTo(nav.graph.id) { inclusive = true }; launchSingleTop = true
+    }
     // Terug-knop: vanaf een hoofdtab naar Home; vanaf Home sluit het systeem de app
     BackHandler(route in setOf(Routes.APPS, Routes.SERVER, Routes.SWITCHER, Routes.MORE)) { open(TABS[0]) }
 

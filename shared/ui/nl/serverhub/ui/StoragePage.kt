@@ -16,7 +16,8 @@ import nl.serverhub.app.serverapi.*
 @Composable
 fun StoragePage(conn: ServerLink) {
     val app = LocalHost.current; val l = rememberLoader(conn) { conn.backend.storage() }; var path by remember { mutableStateOf("/") }; var du by remember { mutableStateOf<Load<List<DirUsage>>?>(null) }; val scope = rememberCoroutineScope()
-    fun measure(p: String) { path = p; du = Load.Loading; scope.launch { du = try { Load.Ok(conn.backend.dirUsage(p.trim().ifBlank { "/" })) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Load.Err(friendly(e)) } } }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }   // een nieuwe map kiezen stopt de vorige meting
+    fun measure(p: String) { path = p; du = Load.Loading; job?.cancel(); job = scope.launch { du = try { Load.Ok(conn.backend.dirUsage(p.trim().ifBlank { "/" })) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Load.Err(friendly(e)) } } }
     BoxWithConstraints(Modifier.fillMaxSize()) { val phone = isPhone; val cols = columnsFor(maxWidth - sidePadding * 2, if (phone) 300.dp else 340.dp)
         Page("Storage", l.state.orNull?.let { val (t, u) = StorageMath.totals(it.filesystems, it.pools); "${Fmt.bytes(u)} of ${Fmt.bytes(t)} in use · ${Fmt.bytes((t - u).coerceAtLeast(0))} free" }, { IconBtn(Icons.Rounded.Refresh, "Refresh") { l.reload() } }) {
             show(l) { st ->

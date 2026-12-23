@@ -8,7 +8,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
 object BiometricGate {
-    private const val AUTH = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+    /** Android 9 en 10 kennen "sterk of schermslot" niet; daar werkt alleen deze combinatie. */
+    private val AUTH = (if (android.os.Build.VERSION.SDK_INT in 28..29) androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK else BIOMETRIC_STRONG) or DEVICE_CREDENTIAL
 
     fun available(activity: FragmentActivity): Boolean =
         BiometricManager.from(activity).canAuthenticate(AUTH) == BiometricManager.BIOMETRIC_SUCCESS

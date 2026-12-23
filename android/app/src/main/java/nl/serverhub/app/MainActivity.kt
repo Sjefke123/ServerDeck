@@ -42,8 +42,10 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(settings.biometricLock) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!settings.biometricLock) }
             ServerHubTheme(settings.themeMode, settings.accentHex, settings.animations) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    // achter het slot wordt niets getekend, maar na het ontgrendelen sta je weer op dezelfde plek
+                    val keep = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     if (settings.biometricLock && !unlocked) LockScreen(::promptUnlock)
-                    else AppRoot(pendingRoute) { pendingRoute = null }
+                    else keep.SaveableStateProvider("app") { AppRoot(pendingRoute) { pendingRoute = null } }
                 }
             }
         }

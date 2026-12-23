@@ -76,8 +76,9 @@ fun ConnectPage(app: AppState) {
         LaunchedEffect(Unit) { if (old == null) first.requestFocus() }
         fun go() {
             tried = true; if (host.isBlank() || user.isBlank() || !portOk || (!useKey && pw.isEmpty()) || (useKey && keyFile.isBlank() && !synced)) return
+            val file = keyPath(keyFile); if (useKey && keyFile.isNotBlank() && !java.io.File(file).canRead()) { error = "The key file $file does not exist or cannot be read."; return }
             error = null; val h = host.trim().removePrefix("ssh://").substringAfter('@')
-            app.connect(profile.copy(name = name.trim().ifBlank { h }, sshHost = h, sshPort = port.toInt(), sshUser = user.trim(), sshKeyId = if (useKey) (if (synced && keyFile.isBlank()) old!!.sshKeyId else keyFile.trim()) else "", connectionType = ConnectionType.TAILSCALE), pw, keep) { error = it }
+            app.connect(profile.copy(name = name.trim().ifBlank { h }, sshHost = h, sshPort = port.toInt(), sshUser = user.trim(), sshKeyId = if (useKey) (if (synced && keyFile.isBlank()) old!!.sshKeyId else file) else "", connectionType = ConnectionType.TAILSCALE), pw, keep) { error = it }
         }
         Column(Modifier.fillMaxSize()) {
             PageHeader(if (old == null) "Add a server" else "Edit ${old.name}", "ServerDeck looks around on your server by itself. Nothing is installed on it.") { if (app.profiles.isNotEmpty()) OutlineButton("Cancel") { app.editing = null; app.screen = if (app.active != null) Screen.SERVER else Screen.SERVERS } }
@@ -106,6 +107,9 @@ fun ConnectPage(app: AppState) {
         }
     }
 }
+
+/** "~/.ssh/id_ed25519" zoals je het in een terminal typt. */
+internal fun keyPath(typed: String, home: String = System.getProperty("user.home")): String = typed.trim().let { if (it == "~" || it.startsWith("~/") || it.startsWith("~\\")) home + it.drop(1) else it }
 
 /** Server doorgeven aan de telefoon: scan deze code in de Android-app. */
 @Composable

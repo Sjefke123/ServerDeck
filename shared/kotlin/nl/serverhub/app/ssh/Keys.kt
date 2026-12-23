@@ -9,6 +9,10 @@ object Keys {
     const val SHIFT_TAB = "\u001B[Z"
     /** Ctrl+letter -> besturingsteken (Ctrl+C = 0x03). */
     fun ctrl(c: Char): String? = when (c.lowercaseChar()) { in 'a'..'z' -> (c.lowercaseChar().code - 96).toChar().toString(); '[' -> ESC; '\\' -> "\u001C"; ']' -> "\u001D"; ' ' -> "\u0000"; else -> null }
-    fun paste(text: String, bracketed: Boolean) = if (bracketed) "\u001B[200~$text\u001B[201~" else text
+    /** Zonder verborgen stuurtekens: die kunnen in gekopieerde tekst van een website zitten en zouden zelf een opdracht kunnen uitvoeren. */
+    fun paste(text: String, bracketed: Boolean): String {
+        val clean = text.filter { it == '\t' || it == '\r' || it == '\n' || (it.code >= 32 && it.code !in 127..159) }
+        return if (bracketed) "\u001B[200~$clean\u001B[201~" else clean
+    }
 }
 

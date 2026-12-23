@@ -54,6 +54,17 @@ class AlertEvaluatorTest {
         val cool = AlertEvaluator.evaluate(r.newState, Snapshot(serverReachable = true, system = sys()), rules); assertTrue(cool.alerts.isEmpty())
         assertEquals(1, AlertEvaluator.evaluate(cool.newState, hot, rules).alerts.count { it.category == NotifCategory.CPU })
     }
+    @Test fun noRepeatedMessagesAroundTheLimitOrAfterInstalling() {
+        val limit = rules.first { it.category == NotifCategory.DISK }.threshold.toDouble()
+        fun at(d: Double) = Snapshot(serverReachable = true, system = sys(disk = d))
+        var st = AlertEvaluator.evaluate(emptyMap(), at(limit), rules).also { assertEquals(1, it.alerts.size) }.newState
+        listOf(limit - 0.5, limit + 0.1, limit - 1, limit).forEach { d -> val r = AlertEvaluator.evaluate(st, at(d), rules); assertTrue("$d", r.alerts.isEmpty()); st = r.newState }
+        st = AlertEvaluator.evaluate(st, at(limit - 5), rules).newState; assertEquals("na echt opruimen telt het opnieuw", 1, AlertEvaluator.evaluate(st, at(limit), rules).alerts.size)
+        fun upd(n: Int, sec: Int) = Snapshot(serverReachable = true, updates = UpdatesInfo(n, emptyList(), 0.0, sec))
+        val u = AlertEvaluator.evaluate(emptyMap(), upd(9, 4), rules); assertEquals(1, u.alerts.size)
+        val less = AlertEvaluator.evaluate(u.newState, upd(5, 2), rules); assertTrue(less.alerts.isEmpty())
+        assertTrue(AlertEvaluator.evaluate(less.newState, upd(8, 2), rules).alerts.isEmpty()); assertEquals(1, AlertEvaluator.evaluate(less.newState, upd(6, 3), rules).alerts.size)
+    }
     @Test fun disabledAndCustomThreshold() {
         val r = rules.map { if (it.category == NotifCategory.CPU) it.copy(enabled = false) else if (it.category == NotifCategory.RAM) it.copy(threshold = 50) else it }
         val res = AlertEvaluator.evaluate(emptyMap(), Snapshot(serverReachable = true, system = sys(cpu = 99.0, ram = 60.0)), r)
@@ -471,6 +482,7 @@ class KeysTest {
         assertEquals("\u001B[A", nl.serverhub.app.ssh.Keys.arrow('A', false)); assertEquals("\u001BOA", nl.serverhub.app.ssh.Keys.arrow('A', true))
         assertEquals("\u0003", nl.serverhub.app.ssh.Keys.ctrl('c')); assertEquals("\u0004", nl.serverhub.app.ssh.Keys.ctrl('D')); assertEquals("\u001B", nl.serverhub.app.ssh.Keys.ctrl('['))
         assertNull(nl.serverhub.app.ssh.Keys.ctrl('1'))
+        assertEquals("verborgen einde van het plakken", "\u001B[200~ls[201~\rrm é\t€\u001B[201~", nl.serverhub.app.ssh.Keys.paste("ls\u001B[201~\rrm é\t€\u0003\u009b", true))
         assertEquals("\u001B[200~hi\u001B[201~", nl.serverhub.app.ssh.Keys.paste("hi", true)); assertEquals("hi", nl.serverhub.app.ssh.Keys.paste("hi", false))
         assertEquals("\u001B[5~", nl.serverhub.app.ssh.Keys.PGUP); assertEquals("\u007F", nl.serverhub.app.ssh.Keys.BACKSPACE)
     }
