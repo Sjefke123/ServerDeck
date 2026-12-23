@@ -2,30 +2,36 @@
 
 ## Op je telefoon
 1. Download de APK: <https://github.com/Sjefke123/ServerDeck/releases/latest/download/ServerDeck-android.apk>
-2. Open het bestand en sta "installeren uit onbekende bronnen" toe.
-3. Volgende versies: Meer → Instellingen → **App-update** (leest `output/update.json` uit deze repo, controleert SHA-256).
+2. Open het bestand en sta *installeren uit onbekende bronnen* toe.
+3. Een nieuwe versie meldt zich vanzelf. Zelf kijken kan bij **More → Settings → App update**.
+
+## Op je computer
+Zie [Computer-app](DESKTOP.md).
 
 ## Server koppelen
-Je hebt alleen nodig: het (Tailscale-)adres van je Debian-server, SSH-poort, gebruikersnaam en wachtwoord (of SSH-sleutel).
-ServerDeck logt in via SSH en scant zelf containers, services, schijven en websites; er wordt **niets op de server geïnstalleerd**.
-Vertrouw bij de eerste verbinding de getoonde hostkey (vergelijk met `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`).
+Je hebt nodig: het adres van je server (bijvoorbeeld het Tailscale-adres), de SSH-poort, je gebruikersnaam en je wachtwoord of SSH-sleutel. Op de server wordt **niets geïnstalleerd**.
 
-Staat **Tailscale SSH** aan op de server (`tailscale up --ssh`), dan werkt wachtwoord-login niet: zet uit met `sudo tailscale set --ssh=false` of gebruik een SSH-sleutel.
+De eerste keer toont ServerDeck de sleutel van de server, met de opdracht waarmee je die op de server zelf kunt nakijken.
+
+- **Al gekoppeld op de computer?** Kies daar bij de server *Show QR code for phone* en scan die met je telefoon.
+- **Tailscale SSH aan?** Dan werkt inloggen met een wachtwoord niet. Zet het uit met `sudo tailscale set --ssh=false`, of gebruik een SSH-sleutel.
+- **Docker, services en updates** hebben beheerdersrechten nodig. Je gebruiker moet `sudo` mogen gebruiken; voor Docker volstaat ook de groep `docker`.
 
 ## Zelf bouwen
-Vereist JDK 17+, Android SDK (platform 35, build-tools 34).
+Nodig: JDK 21. Voor Android ook de Android SDK (platform 35, build-tools 34).
 ```
-cd android
-./gradlew :app:testDebugUnitTest :app:assembleDebug     # tests + debug-APK
+cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug
+cd desktop && ./gradlew test run
 ```
-Release ondertekenen: maak een keystore, zet `android/keystore.properties` (nooit committen):
+
+Een uitgave ondertekenen: maak een keystore en zet `android/keystore.properties` neer (nooit committen):
 ```
-storeFile=../keys/haven.jks
+storeFile=../keys/serverhub-release.jks
 storePassword=…
 keyAlias=…
 keyPassword=…
 ```
-Daarna `scripts/release.sh "korte release-notes"`. Updates moeten met **dezelfde sleutel** zijn ondertekend als de geïnstalleerde app.
+Daarna `scripts/release.sh "korte tekst over wat er nieuw is"`. Een update moet met **dezelfde sleutel** ondertekend zijn als de app die al op je telefoon staat.
 
-## SSH-integratietest (optioneel)
-`SSHTEST_PORT=2222 SSHTEST_USER=… SSHTEST_PASS=… ./gradlew :app:testDebugUnitTest` draait ook de tests tegen een echte sshd.
+## Testen tegen een echte server
+Zet `SSHTEST_PORT`, `SSHTEST_USER` en `SSHTEST_PASS` en draai dezelfde testopdrachten. Gebruik een testserver, niet je eigen: er worden diensten gestopt en bestanden gemaakt.

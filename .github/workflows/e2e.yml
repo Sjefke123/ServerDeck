@@ -19,7 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "21", cache: gradle }
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v4     # ook na een wijziging in de bouwbestanden hoeft niet alles opnieuw opgehaald te worden
+        with: { path: "~/.gradle/caches/modules-2", key: "onderdelen-android-${{ hashFiles('android/**/*.gradle.kts') }}-${{ matrix.wat }}", restore-keys: "onderdelen-android-" }
       - run: mkdir -p "$ANDROID_USER_HOME" apks; git fetch -q --depth 1 origin main; echo "VORIGE=$(git show origin/main:output/update.json | jq -r .versionName)" >> "$GITHUB_ENV"
       - id: al           # is de app zelf niet veranderd, dan hoeft hij niet opnieuw gebouwd te worden
         uses: actions/cache@v4
@@ -27,7 +29,7 @@ jobs:
       - name: Deze versie, zoals de gebruiker hem krijgt
         if: matrix.wat == 'nieuw' && steps.al.outputs.cache-hit != 'true'
         working-directory: android
-        run: ./gradlew -q :app:assembleRelease -PtestSigned && cp app/build/outputs/apk/release/app-release.apk ../apks/nieuw.apk
+        run: ../scripts/ci-gradle.sh -q :app:assembleRelease -PtestSigned && cp app/build/outputs/apk/release/app-release.apk ../apks/nieuw.apk
       - name: Vorige uitgave, met dezelfde testsleutel ondertekend
         if: matrix.wat == 'nieuw' && steps.al.outputs.cache-hit != 'true'
         run: |
@@ -36,11 +38,11 @@ jobs:
       - name: Dezelfde app met een laag versienummer, zodat hij een update aanbiedt
         if: matrix.wat == 'eerste' && steps.al.outputs.cache-hit != 'true'
         working-directory: android
-        run: ./gradlew -q :app:assembleRelease -PtestSigned -PtestCode=1 && cp app/build/outputs/apk/release/app-release.apk ../apks/eerste.apk
+        run: ../scripts/ci-gradle.sh -q :app:assembleRelease -PtestSigned -PtestCode=1 && cp app/build/outputs/apk/release/app-release.apk ../apks/eerste.apk
       - name: Testversie met de toesteltests
         if: matrix.wat == 'debug' && steps.al.outputs.cache-hit != 'true'
         working-directory: android
-        run: ./gradlew -q :app:assembleDebug :app:assembleDebugAndroidTest && cp app/build/outputs/apk/debug/app-debug.apk ../apks/debug.apk && cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../apks/debugtest.apk
+        run: ../scripts/ci-gradle.sh -q :app:assembleDebug :app:assembleDebugAndroidTest && cp app/build/outputs/apk/debug/app-debug.apk ../apks/debug.apk && cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../apks/debugtest.apk
       - uses: actions/upload-artifact@v4
         with: { name: "apk-${{ matrix.wat }}", path: "apks/*.apk", retention-days: 3, if-no-files-found: error }
 

@@ -12,7 +12,13 @@ irm https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.ps1 | ie
 curl -fsSL https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.sh | bash
 ```
 
-Of klik in de app op **Check for updates** (inlogscherm of tabblad *Updates*, vanaf versie 1.10.1).
+Op Debian, Ubuntu en verwante systemen wordt het `.deb`-pakket geïnstalleerd. Op Nobara, Fedora, Arch, openSUSE en andere komt ServerDeck in je eigen map (`~/.local/share/serverdeck`), zonder beheerdersrechten en zonder `apt`. Java hoef je niet te hebben: dat zit erin.
+
+**Verwijderen** op Mac en Linux (je servers en instellingen blijven bewaard):
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sjefke123/ServerDeck/main/install.sh | bash -s -- --uninstall
+```
+Op Windows: *Instellingen → Apps → ServerDeck*.
 
 ## Zelf downloaden
 
@@ -33,20 +39,31 @@ De installers zijn niet ondertekend met een betaald certificaat, dus Windows en 
 - **Windows:** *Meer informatie* → *Toch uitvoeren*.
 - **macOS:** open de app één keer, ga naar *Systeeminstellingen → Privacy en beveiliging* en kies *Open toch*.
 
-Gegevens staan in `~/.serverdeck`. Wachtwoorden worden alleen bewaard als je dat aanvinkt of Google-sync gebruikt. Ze zijn versleuteld, maar de sleutel staat in dezelfde map: wie bij je gebruikersaccount kan, kan ze lezen.
+## Waar staan je gegevens
 
-Zelf bouwen: `cd desktop && ./gradlew run`. De workflow *Release* bouwt alle installers.
+In `~/.serverdeck`. Wachtwoorden staan daar altijd versleuteld, en alleen als je *Remember* aanvinkt of Google-sync gebruikt. De sleutel staat standaard in dezelfde map: wie bij je gebruikersaccount kan, kan ze lezen. Wil je dat niet, zet dan **Settings → Security → Protect saved passwords with your system keyring** aan.
 
 ## Wat kan de computer-app
 
-- **Dashboard** met grafieken en waarschuwingen; kies zelf welke kaarten je ziet.
-- **Apps:** automatisch zoeken, online/offline, favorieten, categorieën, verbindingstest.
-- **Docker, System, Services, Storage, Files, Terminal, Updates, Logs, Backups.**
-- **Sneltoetsen:** Ctrl+1 t/m Ctrl+9 en Ctrl+0 voor de eerste tien tabbladen, Ctrl+F voor apps zoeken (Mac: Cmd).
-- **Weergave** (paletknop): AMOLED emerald, warm donker of licht, compacte modus, in het systeemvak blijven.
+- **Dashboard** met grafieken en waarschuwingen; je kiest zelf welke kaarten je ziet.
+- **Apps:** zoekt zelf je containers en websites, met logo, online of offline, favorieten, categorieën en uitleg als iets niet opent.
+- **Docker:** containers, logs, console, images, volumes, netwerken, Compose-projecten en nieuwe versies zoeken.
+- **Services, System, Storage, Files, Terminal, Updates, Backups en Logs.**
+- **Notifications** als een server wegvalt, een schijf volloopt, een dienst of container stopt of een back-up mislukt.
+- **Sneltoetsen** (Mac: ⌘ in plaats van Ctrl): Ctrl+K zoekt overal, Ctrl+1 t/m Ctrl+0 opent een pagina, Ctrl+F zoekt een app. De hele lijst staat onderaan bij *Settings*.
+- **Uiterlijk:** 9 thema's (standaard AMOLED zwart met groen), 7 accentkleuren, compacte modus, smalle zijbalk en in het systeemvak blijven draaien.
 
-### Updaten
-De app controleert elke 6 uur. Een download gaat verder na een onderbreking en wordt met SHA-256 gecontroleerd. Vooraf wordt een herstelpunt gemaakt. Op Mac en bij het tar.gz-pakket komt de oude versie terug als de nieuwe niet start. De installers zijn **niet digitaal ondertekend**: de controle beschermt tegen beschadigde downloads, niet tegen een gekaapte GitHub-account.
+## Updaten
 
-### Herstelpunten
+ServerDeck kijkt zelf of er een nieuwe versie is. Je kunt updates ook vanzelf laten installeren (*Settings → Install updates by itself*).
+
+- Een onderbroken download gaat verder waar hij was.
+- Het bestand wordt vergeleken met de SHA-256 van de uitgave, en ServerDeck vraagt GitHub of het echt door dit project is gebouwd.
+- Vooraf komt er een herstelpunt. Start de nieuwe versie niet, dan komt de oude vanzelf terug (Mac en het `tar.gz`-pakket).
+- De installers hebben geen betaald certificaat van Microsoft of Apple.
+
+## Herstelpunten
+
 In `~/.serverdeck/backups`. Een geëxporteerd herstelpunt bevat je versleutelde wachtwoorden **en** de sleutel: bewaar het zorgvuldig.
+
+Zelf bouwen: zie [Installeren en bouwen](INSTALLATIE.md).
