@@ -61,8 +61,12 @@ def scroll_to(want, tries=12, exact=False):
     raise AssertionError(f"niet gevonden na scrollen: {want!r}")
 def type_text(s):
     sh("input text '" + s.replace(" ", "%s").replace("'", "") + "'"); time.sleep(0.4)
+def keyboard():
+    o = sh("dumpsys input_method"); return "mInputShown=true" in o or bool(re.search(r"mImeWindowVis=(0x)?[1-9]", o))
 def hide_keyboard():
-    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(1.2)
+    for _ in range(3):
+        if not keyboard(): return
+        sh("input keyevent 4"); time.sleep(1.0)
 def tap_until(want, expect, tries=4, secs=12, exact=False):
     """Tikt opnieuw als er niets gebeurt (het scherm kan net verschuiven, bv. door het toetsenbord)."""
     for _ in range(tries):
