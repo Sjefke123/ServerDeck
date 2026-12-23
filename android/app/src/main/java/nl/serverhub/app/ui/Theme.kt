@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -29,8 +30,12 @@ fun themeOf(mode: ThemeMode, systemDark: Boolean): ThemeId = when (mode) {
     ThemeMode.AMOLED -> ThemeId.AMOLED; ThemeMode.DARK -> ThemeId.DARK; ThemeMode.LIGHT -> ThemeId.LIGHT; ThemeMode.CLAUDE_DARK -> ThemeId.WARM; ThemeMode.CLAUDE_LIGHT, ThemeMode.PAPER -> ThemeId.PAPER
     ThemeMode.OCEAN -> ThemeId.MIDNIGHT; ThemeMode.SUNSET -> ThemeId.SUNSET; ThemeMode.FOREST -> ThemeId.FOREST; ThemeMode.ROSE -> ThemeId.ROSE
 }
-/** Felle accentkleuren zijn op een lichte achtergrond onleesbaar: dan een donkerder tint. */
-fun readable(c: Color, dark: Boolean): Color { var x = c; var n = 0; while (!dark && x.luminance() > 0.2f && n++ < 12) x = Color(x.red * 0.88f, x.green * 0.88f, x.blue * 0.88f); while (dark && x.luminance() < 0.12f && n++ < 12) x = Color(x.red + (1 - x.red) * 0.12f, x.green + (1 - x.green) * 0.12f, x.blue + (1 - x.blue) * 0.12f); return x }
+/** Een eigen kleur die tegen de achtergrond wegvalt, wordt net zo veel donkerder of lichter tot je hem goed kunt lezen. */
+fun readable(c: Color, dark: Boolean): Color {
+    val to = if (dark) Color.White else Color.Black
+    for (i in 0..20) { val x = lerp(c, to, i * 0.05f); if (if (dark) x.luminance() >= 0.27f else x.luminance() <= 0.165f) return x }
+    return to
+}
 
 /** Vaste accentkleuren hebben een eigen, goed leesbare tint voor lichte thema's. */
 fun hexOf(name: String): String { val c = nl.serverhub.ui.ACCENTS.getValue(name).first.toArgb(); return "%06X".format(c and 0xFFFFFF) }

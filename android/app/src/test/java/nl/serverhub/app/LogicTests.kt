@@ -17,7 +17,6 @@ import nl.serverhub.app.storage.HubJson
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -41,7 +40,10 @@ class AlertEvaluatorTest {
     private fun sys(cpu: Double = 10.0, ram: Double = 10.0, disk: Double = 10.0) = SystemInfo(cpuPercent = cpu, mem = MemInfo(100, 10, ram), disks = listOf(DiskInfo("/", 100, 10, disk)))
     @Test fun offlineOnlyOnTransition() {
         val down = Snapshot(serverReachable = false, error = "x")
-        val r1 = AlertEvaluator.evaluate(emptyMap(), down, rules); assertEquals(1, r1.alerts.size); assertEquals(NotifCategory.SERVER, r1.alerts[0].category)
+        // één gemiste meting is nog geen storing; de tweede wel, en daarna blijft het stil
+        val r0 = AlertEvaluator.evaluate(emptyMap(), down, rules); assertTrue(r0.alerts.isEmpty())
+        assertTrue(AlertEvaluator.evaluate(r0.newState, Snapshot(serverReachable = true, system = sys()), rules).alerts.isEmpty())
+        val r1 = AlertEvaluator.evaluate(r0.newState, down, rules); assertEquals("Server offline", r1.alerts.single().title); assertEquals(NotifCategory.SERVER, r1.alerts[0].category)
         assertEquals(0, AlertEvaluator.evaluate(r1.newState, down, rules).alerts.size)
         val up = AlertEvaluator.evaluate(r1.newState, Snapshot(serverReachable = true, system = sys()), rules)
         assertEquals("Server back online", up.alerts.single().title)
@@ -202,13 +204,59 @@ class HubApiTest {
 
 class MiscTest {
     @Test fun urlNormalizeDefaultsToHttps() { assertEquals("https://a.nl", TabManager.normalize("a.nl")); assertEquals("http://1.2.3.4:8080", TabManager.normalize("http://1.2.3.4:8080")); assertEquals("about:blank", TabManager.normalize(" ")) }
+    @Test fun homeAddressesUseHttpUnlessTheyAreKnownToBeSecure() {
+        assertEquals("http://192.168.1.10:8080", TabManager.normalize("192.168.1.10:8080")); assertEquals("http://100.101.1.2/x", TabManager.normalize("100.101.1.2/x")); assertEquals("http://nas", TabManager.normalize("nas")); assertEquals("http://nas.local", TabManager.normalize("nas.local"))
+        assertEquals("https://192.168.1.10:8006", TabManager.normalize("192.168.1.10:8006")); assertEquals("https://100.200.1.2", TabManager.normalize("100.200.1.2")); assertEquals("https://8.8.8.8", TabManager.normalize("8.8.8.8"))
+    }
     @Test fun jsonDefaultsSurviveUnknownKeys() { val p = HubJson.decodeFromString(ServerProfile.serializer(), """{"name":"x","futureField":1}"""); assertEquals(Backend.SSH, p.backend) }
 }
 
-class AutoDiscoveryTest {
+class WebTitleTest {
     @Test fun titleExtraction() {
-        assertEquals("Immich", nl.serverhub.app.appmanager.AutoDiscovery.extractTitle("<html><head><TITLE>\n  Immich \n</title>"))
-        assertNull(nl.serverhub.app.appmanager.AutoDiscovery.extractTitle("<html>geen titel</html>"))
+        assertEquals("Immich", nl.serverhub.app.appmanager.WebProbe.title("<html><head><TITLE>\n  Immich \n</title>"))
+        assertNull(nl.serverhub.app.appmanager.WebProbe.title("<html>geen titel</html>"))
+    }
+}
+
+/** Toetsenborden die een woord eerst opbouwen: er mag geen letter dubbel of kwijt raken. */
+class ComposedTextTest {
+    private fun typed(f: nl.serverhub.app.ssh.ComposedText.() -> Unit): String { val b = StringBuilder(); nl.serverhub.app.ssh.ComposedText({ b.append(it) }, { n -> repeat(n) { b.setLength(b.offsetByCodePoints(b.length, -1)) } }).f(); return b.toString() }
+    @Test fun letterByLetter() = assertEquals("ls -la ", typed { compose("l"); compose("ls"); commit("ls "); compose("-"); compose("-l"); compose("-la"); commit("-la ") })
+    @Test fun correctionReplacesOnlyTheDifference() {
+        assertEquals("docker ps", typed { compose("dokcer"); commit("docker"); commit(" "); compose("p"); compose("ps"); finish() })
+        val sent = ArrayList<String>(); var erased = 0; nl.serverhub.app.ssh.ComposedText({ sent += it }, { erased += it }).run { compose("hal"); compose("hallo"); commit("hallo") }; assertEquals(listOf("hal", "lo"), sent); assertEquals(0, erased)
+    }
+    @Test fun finishKeepsTheTextAndStartsFresh() = assertEquals("topq", typed { compose("top"); finish(); compose("q"); finish() })
+    @Test fun wordCanBeRemovedAgain() = assertEquals("", typed { compose("exit"); compose("exi"); compose("") })
+    @Test fun emojiCountsAsOneCharacter() = assertEquals("a\uD83D\uDE80", typed { compose("a\uD83D\uDE00"); compose("a\uD83D\uDE80"); finish() })
+}
+
+class ThemeTest {
+    @Test fun oldChoicesStillWork() {
+        assertEquals(nl.serverhub.ui.ThemeId.AMOLED, nl.serverhub.app.ui.themeOf(ThemeMode.SYSTEM, true)); assertEquals(nl.serverhub.ui.ThemeId.LIGHT, nl.serverhub.app.ui.themeOf(ThemeMode.SYSTEM, false))
+        assertEquals(nl.serverhub.ui.ThemeId.PAPER, nl.serverhub.app.ui.themeOf(ThemeMode.CLAUDE_LIGHT, true)); ThemeMode.values().forEach { nl.serverhub.app.ui.themeOf(it, true) }
+    }
+    private fun linear(v: Float): Double = if (v > 0.04045f) Math.pow((v + 0.055) / 1.055, 2.4) else v / 12.92
+    private fun lum(c: androidx.compose.ui.graphics.Color): Double = 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue)
+    private fun ratio(a: androidx.compose.ui.graphics.Color, b: androidx.compose.ui.graphics.Color): Double { val x = lum(a); val y = lum(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
+    /** Leesbaarheid: gewone tekst minstens 4,5:1 en de accentkleur minstens 3:1 op de kaarten, in elk thema met elke kleur. */
+    @Test fun everyThemeAndAccentIsReadable() {
+        val bad = ArrayList<String>()
+        for (t in nl.serverhub.ui.ThemeId.entries) for (hex in nl.serverhub.ui.ACCENTS.keys.map { nl.serverhub.app.ui.hexOf(it) } + listOf("FFFF00", "000080", "FFFFFF", "000000")) {
+            val c = nl.serverhub.ui.deckColors(t, nl.serverhub.app.ui.accentOn(hex, t))
+            for ((n, r) in listOf("text" to ratio(c.text, c.card) / 4.5, "muted" to ratio(c.muted, c.cardHover) / 4.5, "faint" to ratio(c.faint, c.cardHover) / 4.49, "accent" to ratio(c.accent, c.card) / 3.0, "accentText" to ratio(c.accentText, c.card) / 4.5, "onAccent" to ratio(c.onAccent, c.accent) / 4.5)) if (r < 1.0) bad += "${t.key}/$hex/$n ${"%.2f".format(r)}"
+        }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+}
+
+/** Werkt een app met een eigen controleadres? */
+class HealthPathTest {
+    @Test fun ownAddressDecides() = runBlocking {
+        MockWebServer().use { s -> s.dispatcher = object : okhttp3.mockwebserver.Dispatcher() { override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = MockResponse().setResponseCode(when (request.path) { "/api/ok" -> 200; "/login" -> 401; "/kapot" -> 503; else -> 404 }) }; s.start()
+            fun a(id: String, path: String) = AppEntry(id = id, profileId = "p", name = id, url = "http://127.0.0.1:${s.port}/", healthPath = path)
+            assertEquals(mapOf("ok" to true, "login" to true, "down" to false, "missing" to false, "plain" to true), nl.serverhub.app.appmanager.AppHealth.check(listOf(a("ok", "/api/ok"), a("login", "login"), a("down", "/kapot"), a("missing", "/nee"), a("plain", "")), null, true))
+        }
     }
 }
 
@@ -290,7 +338,7 @@ class UpdaterSourceTest {
 }
 
 class IconLinksTest {
-    private val base = "http://100.1.2.3:2283/web/".toHttpUrl()
+    private val base = "http://100.1.2.3:2283/web/"
     @Test fun prefersAppleTouchThenLargestAndSkipsSvg() {
         val html = """<html><head>
             <link rel="icon" href="/fav.ico">
@@ -550,10 +598,10 @@ class CronTest {
 class AppNameTest {
     private fun app(name: String, url: String, group: String = "") = nl.serverhub.app.model.AppEntry(profileId = "p", name = name, url = url, group = group)
     @Test fun aRecognisedAppNeverLosesItsName() {
-        for (image in listOf("nextcloud:latest", "portainer/portainer-ce", "grafana/grafana", "pihole/pihole", "jellyfin/jellyfin", "photoprism/photoprism")) {
-            val k = nl.serverhub.app.appmanager.KnownApps.match(image)!!
-            assertTrue("$image krijgt een verkeerde naam: ${k.name}", k.name.isBlank())   // lege naam = containernaam gebruiken
-        }
+        // herkend: de echte naam van de app; niet herkend: de naam van de container
+        val names = mapOf("nextcloud:latest" to "Nextcloud", "portainer/portainer-ce" to "Portainer", "grafana/grafana" to "Grafana", "pihole/pihole" to "Pi-hole", "jellyfin/jellyfin" to "Jellyfin", "photoprism/photoprism" to "PhotoPrism")
+        names.forEach { (image, name) -> assertEquals(name, nl.serverhub.app.appmanager.KnownApps.containerName("x-1", image, "x", "")) }
+        assertTrue(nl.serverhub.app.appmanager.KnownApps.containerName("mijn-ding", "iemand/iets-onbekends", "", "").isNotBlank())
         assertEquals("Immich", nl.serverhub.app.appmanager.KnownApps.match("ghcr.io/immich-app/immich-server")!!.name)
     }
     @Test fun appsSavedWithoutANameAreRepaired() {

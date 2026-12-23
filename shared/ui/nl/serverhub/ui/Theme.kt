@@ -50,20 +50,20 @@ val ACCENTS: Map<String, Pair<Color, Color>> = linkedMapOf(
 
 fun accentColor(name: String, theme: ThemeId): Color = (ACCENTS[name] ?: ACCENTS.getValue(theme.accent)).let { if (theme.dark) it.first else it.second }
 fun deckColors(theme: ThemeId, a: Color): DeckColors {
-    val dark = theme.dark; val onA = if (a.luminance() > 0.35f) Color(0xFF04110C) else Color.White
+    val dark = theme.dark; val onA = if (a.luminance() > 0.18f) Color(0xFF04110C) else Color.White   // altijd de best leesbare van de twee
     val ok = if (dark) Color(0xFF34D399) else Color(0xFF047857); val warn = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309); val bad = if (dark) Color(0xFFF87171) else Color(0xFFDC2626); val info = if (dark) Color(0xFF60A5FA) else Color(0xFF2563EB)
     fun c(sidebar: Long, card: Long, hover: Long, line: Long, strong: Long, field: Long, text: Long, muted: Long, faint: Long) =
         DeckColors(dark, Color(sidebar), Color(card), Color(hover), Color(line), Color(strong), Color(field), Color(text), Color(muted), Color(faint), a, a, onA, ok, warn, bad, info, if (dark) Color(0xFF070908) else Color(0xFF16181D))
     return when (theme) {
-        ThemeId.AMOLED -> c(0xFF000000, 0xFF0B0D0C, 0xFF121614, 0xFF1B211E, 0xFF2C3531, 0xFF0F1211, 0xFFF1F5F3, 0xFF9CA8A2, 0xFF69756F)
-        ThemeId.MIDNIGHT -> c(0xFF0B1020, 0xFF131A2C, 0xFF1A2338, 0xFF232D45, 0xFF35425F, 0xFF0F1628, 0xFFEAF0FA, 0xFF9AA8C3, 0xFF6B7A98)
-        ThemeId.WARM -> c(0xFF1A1918, 0xFF262523, 0xFF2E2C2A, 0xFF383633, 0xFF4C4945, 0xFF201F1D, 0xFFF2EFE8, 0xFFADA89E, 0xFF7E7A72)
-        ThemeId.LIGHT -> c(0xFFFFFFFF, 0xFFFFFFFF, 0xFFF7F9F8, 0xFFE4E8E6, 0xFFCBD2CF, 0xFFF9FAFA, 0xFF101513, 0xFF56625D, 0xFF8A9590)
-        ThemeId.DARK -> c(0xFF121413, 0xFF1C1F1E, 0xFF242827, 0xFF2C3130, 0xFF3E4543, 0xFF181B1A, 0xFFEEF1F0, 0xFFA2ABA8, 0xFF727C79)
-        ThemeId.SUNSET -> c(0xFF150B1E, 0xFF21132D, 0xFF2B1A39, 0xFF362346, 0xFF4B3460, 0xFF1B1026, 0xFFF6EEFB, 0xFFB7A3C6, 0xFF836F94)
-        ThemeId.FOREST -> c(0xFF08130D, 0xFF102018, 0xFF172B20, 0xFF1F372A, 0xFF2F4E3D, 0xFF0C1912, 0xFFEAF6EF, 0xFF9DB5A7, 0xFF6C8577)
-        ThemeId.ROSE -> c(0xFF170A11, 0xFF24121B, 0xFF301924, 0xFF3C212E, 0xFF533143, 0xFF1D0E16, 0xFFFBEEF4, 0xFFC5A3B2, 0xFF92707F)
-        ThemeId.PAPER -> c(0xFFFAF8F3, 0xFFFFFEFB, 0xFFF7F3EA, 0xFFE6E0D3, 0xFFD0C8B7, 0xFFFBF9F4, 0xFF2A2723, 0xFF6B655B, 0xFF9A9385)
+        ThemeId.AMOLED -> c(0xFF000000, 0xFF0B0D0C, 0xFF121614, 0xFF1B211E, 0xFF2C3531, 0xFF0F1211, 0xFFF1F5F3, 0xFF9CA8A2, 0xFF75817B)
+        ThemeId.MIDNIGHT -> c(0xFF0B1020, 0xFF131A2C, 0xFF1A2338, 0xFF232D45, 0xFF35425F, 0xFF0F1628, 0xFFEAF0FA, 0xFF9AA8C3, 0xFF7D8BA6)
+        ThemeId.WARM -> c(0xFF1A1918, 0xFF262523, 0xFF2E2C2A, 0xFF383633, 0xFF4C4945, 0xFF201F1D, 0xFFF2EFE8, 0xFFADA89E, 0xFF96938B)
+        ThemeId.LIGHT -> c(0xFFFFFFFF, 0xFFFFFFFF, 0xFFF7F9F8, 0xFFE4E8E6, 0xFFCBD2CF, 0xFFF9FAFA, 0xFF101513, 0xFF56625D, 0xFF6B7470)
+        ThemeId.DARK -> c(0xFF121413, 0xFF1C1F1E, 0xFF242827, 0xFF2C3130, 0xFF3E4543, 0xFF181B1A, 0xFFEEF1F0, 0xFFA2ABA8, 0xFF87908D)
+        ThemeId.SUNSET -> c(0xFF150B1E, 0xFF21132D, 0xFF2B1A39, 0xFF362346, 0xFF4B3460, 0xFF1B1026, 0xFFF6EEFB, 0xFFB7A3C6, 0xFF9381A2)
+        ThemeId.FOREST -> c(0xFF08130D, 0xFF102018, 0xFF172B20, 0xFF1F372A, 0xFF2F4E3D, 0xFF0C1912, 0xFFEAF6EF, 0xFF9DB5A7, 0xFF7B9385)
+        ThemeId.ROSE -> c(0xFF170A11, 0xFF24121B, 0xFF301924, 0xFF3C212E, 0xFF533143, 0xFF1D0E16, 0xFFFBEEF4, 0xFFC5A3B2, 0xFF9E7E8C)
+        ThemeId.PAPER -> c(0xFFFAF8F3, 0xFFFFFEFB, 0xFFF7F3EA, 0xFFE6E0D3, 0xFFD0C8B7, 0xFFFBF9F4, 0xFF2A2723, 0xFF6B655B, 0xFF746F64)
     }
 }
 private fun background(t: ThemeId) = when (t) { ThemeId.AMOLED -> Color(0xFF000000); ThemeId.MIDNIGHT -> Color(0xFF0E1424); ThemeId.WARM -> Color(0xFF1F1E1C); ThemeId.LIGHT -> Color(0xFFF4F6F5); ThemeId.PAPER -> Color(0xFFF4F0E7); ThemeId.DARK -> Color(0xFF151817); ThemeId.SUNSET -> Color(0xFF180D22); ThemeId.FOREST -> Color(0xFF0A1710); ThemeId.ROSE -> Color(0xFF1A0C13) }
