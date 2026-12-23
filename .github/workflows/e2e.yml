@@ -1,0 +1,40 @@
+# Test de echte app op een echte Android-emulator, tegen een echte SSH-server met Docker-apps.
+name: E2E
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["e2e/**", ".github/workflows/e2e.yml"]
+
+concurrency: { group: "e2e-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read }
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env: { E2E_PASSWORD: Test-Pass-123, E2E_OUT: shots }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testserver
+        run: bash e2e/server-setup.sh
+      - name: Emulator starten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; ls -l /dev/kvm
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; export PATH="$SDK/cmdline-tools/latest/bin:$SDK/emulator:$SDK/platform-tools:$PATH"
+          IMG="system-images;android-34;google_apis;x86_64"
+          yes | sdkmanager --install emulator platform-tools "$IMG" > sdk.log 2>&1 || { tail -5 sdk.log; exit 1; }
+          echo no | avdmanager create avd -n t -k "$IMG" -d pixel_7 --force >/dev/null
+          printf 'hw.ramSize=4096\nhw.keyboard=yes\ndisk.dataPartition.size=4G\n' >> ~/.android/avd/t.avd/config.ini
+          nohup emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none > emulator.log 2>&1 &
+          adb wait-for-device; for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+          adb shell getprop ro.build.version.release; echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+      - name: App installeren
+        run: adb install -r "$(python3 -c 'import json;print(json.load(open("output/update.json"))["apk"])')"
+      - name: Alle schermen doorlopen
+        run: cd e2e && E2E_OUT="$GITHUB_WORKSPACE/shots" python3 android_flow.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-schermen, path: shots, retention-days: 7 }
