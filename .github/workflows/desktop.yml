@@ -153,16 +153,24 @@ jobs:
       - id: v
         run: |
           VER=$(jq -r .versionName output/update.json); [ "$VER" = "$(cat uit/version.txt)" ] || { echo "::error::output/update.json is $VER, maar de app is $(cat uit/version.txt)"; exit 1; }
-          if gh api "repos/$GH_REPO/releases/tags/v$VER" >/dev/null 2>&1; then echo "v$VER is al uitgebracht. Verhoog het versienummer om iets nieuws uit te brengen."; exit 0; fi
+          if PRE=$(gh api "repos/$GH_REPO/releases/tags/v$VER" --jq .prerelease 2>/dev/null); then
+            [ "$PRE" = true ] || { echo "v$VER is al uitgebracht. Verhoog het versienummer om iets nieuws uit te brengen."; exit 0; }
+            # Teruggedraaid na een mislukte nacontrole. Is de app zelf niet veranderd, dan mogen dezelfde bestanden nog een keer.
+            git fetch -q --depth 1 origin "refs/tags/v$VER"; git diff --quiet FETCH_HEAD HEAD -- desktop shared android output install.sh install.ps1 || { echo "::error::v$VER is teruggedraaid en de app is daarna veranderd. Verhoog het versienummer."; exit 1; }
+            echo "opnieuw=v$VER" >> "$GITHUB_OUTPUT"; echo "tag=v$VER" >> "$GITHUB_OUTPUT"; echo "vorige=$(scripts/latest-tag.sh)" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           APK=$(jq -r .apk output/update.json); echo "$(jq -r .sha256 output/update.json)  $APK" | sha256sum -c; cp "$APK" uit/ServerDeck-android.apk
           rm uit/version.txt; (cd uit && sha256sum ServerDeck-* > SHA256SUMS && cat SHA256SUMS)
           echo "tag=v$VER" >> "$GITHUB_OUTPUT"; echo "vorige=$(scripts/latest-tag.sh)" >> "$GITHUB_OUTPUT"
       - name: Bewijs dat GitHub deze bestanden zelf gebouwd heeft (de app controleert dit bij het bijwerken)
-        if: steps.v.outputs.tag
+        if: steps.v.outputs.tag && !steps.v.outputs.opnieuw
         uses: actions/attest-build-provenance@v2
         with: { subject-path: "uit/ServerDeck-*" }
+      - name: Dezelfde bestanden opnieuw aanbieden
+        if: steps.v.outputs.opnieuw
+        run: gh release edit "${{ steps.v.outputs.opnieuw }}" --prerelease=false --latest
       - name: Uitbrengen
-        if: steps.v.outputs.tag
+        if: steps.v.outputs.tag && !steps.v.outputs.opnieuw
         run: |
           TAG=${{ steps.v.outputs.tag }}; VER=${TAG#v}
           cat > notes.md <<NOTES
@@ -209,7 +217,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'; $log = Join-Path $HOME '.serverdeck/update.log'; $cmd = "irm https://raw.githubusercontent.com/$env:GH_REPO/main/install.ps1 | iex"
-          function Version { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'ServerDeck').DisplayVersion }
+          function Version { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck').DisplayVersion }
           $env:SERVERDECK_BASE = "$env:DOWNLOADS/download/$env:VORIGE"; powershell -NoProfile -ExecutionPolicy Bypass -Command $cmd; Remove-Item Env:SERVERDECK_BASE; "nu: $(Version)"
           Start-Process $exe -ArgumentList '--reinstall'
           foreach ($n in 1..60) { Start-Sleep 5; if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^update-(ok|failed)' -Quiet)) { break } }
