@@ -198,6 +198,11 @@ object SshAlgorithms {
         if (trustedTypes.isEmpty()) "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256,ssh-ed25519,ssh-rsa"
         else trustedTypes.flatMap { if (it == "ssh-rsa") listOf("rsa-sha2-512", "rsa-sha2-256", "ssh-rsa") else listOf(it) }.distinct().joinToString(",")
 
+    /** "ecdsa-sha2-nistp256" -> "ECDSA", zoals ssh-keygen het zelf ook noemt. */
+    fun keyName(type: String): String = when { "ecdsa" in type.lowercase() -> "ECDSA"; "ed25519" in type.lowercase() -> "ED25519"; "rsa" in type.lowercase() -> "RSA"; else -> type.uppercase() }
+    /** Opdracht waarmee je op de server zelf de vingerafdruk van precies deze soort sleutel ziet. */
+    fun checkCommand(type: String): String = "ssh-keygen -lf /etc/ssh/ssh_host_${keyName(type).lowercase()}_key.pub"
+
     /** [trustedTypes]: al vertrouwde hostkey-typen voor deze host. Dan eisen we ook precies dat type: een andere sleutel-soort aanbieden kan geen ongemerkte vervanging zijn. */
     fun apply(s: Session, trustedTypes: List<String> = emptyList()) {
         s.setConfig("kex", "ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group14-sha256,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group14-sha1")

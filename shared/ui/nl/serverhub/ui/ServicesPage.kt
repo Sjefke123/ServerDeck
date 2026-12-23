@@ -22,8 +22,8 @@ fun ServicesPage(conn: ServerLink) {
     fun act(s: ServiceInfo, a: String, done: String) { busy[s.name] = true; scope.act(app.toasts, done, { busy.remove(s.name); l.reload(true); conn.refresh(true) }) { if (a == "enable" || a == "disable") b.serviceEnable(s.name, a == "enable").message else b.serviceAction(s.name, a).message } }
     val all = l.state.orNull.orEmpty(); val failed = all.count { it.active == "failed" }
     fun inTab(s: ServiceInfo, t: Int) = when (t) { 0 -> s.active == "active" || s.active == "activating" || s.active == "failed"; 1 -> s.active == "failed"; 2 -> s.active == "inactive"; else -> true }
-    Page("Services", if (all.isEmpty()) null else "${all.count { it.active == "active" }} running" + if (failed > 0) " · $failed failed" else "", { SearchBox(query, { query = it }, placeholder = "Search services"); IconBtn(Icons.Rounded.Refresh, "Refresh") { l.reload() } },
-        header = { Row(Modifier.padding(bottom = 12.dp)) { Segments(listOf("Active", if (failed > 0) "Failed ($failed)" else "Failed", "Stopped", "All"), filter) { filter = it } } }, gap = 1.dp) {
+    Page("Services", if (all.isEmpty()) null else "${all.count { it.active == "active" }} running" + if (failed > 0) " · $failed failed" else "", { IconBtn(Icons.Rounded.Refresh, "Refresh") { l.reload() } },
+        header = { Row(Modifier.padding(bottom = 12.dp)) { Segments(listOf("Active", if (failed > 0) "Failed ($failed)" else "Failed", "Stopped", "All"), filter) { filter = it } } }, gap = 1.dp, search = { SearchBox(query, { query = it }, it, "Search services") }) {
         show(l) { list ->
             val shown = list.filter { inTab(it, filter) && (query.isBlank() || "${it.name} ${it.description}".contains(query.trim(), true)) }
             if (shown.isEmpty()) item { if (list.isEmpty()) Empty(Icons.Rounded.MiscellaneousServices, "No services", "This server does not use systemd.") else Empty(Icons.Rounded.CheckCircle, "Nothing here", if (filter == 1) "No service has failed." else "Nothing matches your search.") }

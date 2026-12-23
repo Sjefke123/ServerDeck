@@ -25,11 +25,14 @@ fun SystemPage(conn: ServerLink) {
 private fun Processes(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
     val app = LocalHost.current; val phone = isPhone; val scope = rememberCoroutineScope(); val l = rememberLoader(conn) { conn.backend.processes(150) }; var sort by remember { mutableStateOf(0) }; var query by remember { mutableStateOf("") }; var kill by remember { mutableStateOf<ProcInfo?>(null) }; val cores = conn.system?.cpuCount?.coerceAtLeast(1) ?: 1
     LaunchedEffect(conn) { while (true) { delay(4000); if (app.visible) l.reload(true) } }
-    Page("System", "Programs that are running now", { SearchBox(query, { query = it }, placeholder = "Search programs"); Segments(listOf("Processor", "Memory", "Name"), sort) { sort = it } }, header = tabs, gap = 0.dp) { show(l) { list ->
+    Page("System", "Programs that are running now", {
+        val kinds = listOf("Processor", "Memory", "Name")
+        if (phone) MenuBtn(Icons.Rounded.Sort, "Sort") { close -> kinds.forEachIndexed { i, k -> MenuRow(k, checked = sort == i) { close(); sort = i } } } else Segments(kinds, sort) { sort = it }
+    }, header = tabs, gap = 0.dp, search = { SearchBox(query, { query = it }, it, "Search programs") }) { show(l) { list ->
         val shown = list.filter { query.isBlank() || "${it.name} ${it.user} ${it.pid}".contains(query.trim(), true) }.let { x -> when (sort) { 0 -> x.sortedByDescending { it.cpu }; 1 -> x.sortedByDescending { it.mem }; else -> x.sortedBy { it.name.lowercase() } } }
         if (!phone && shown.isNotEmpty()) item(key = "kop") { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) { Small("Program", Modifier.weight(1f), deck.faint); Small("Processor", Modifier.width(168.dp), deck.faint); Spacer(Modifier.width(18.dp)); Small("Memory", Modifier.width(152.dp), deck.faint); Spacer(Modifier.width(46.dp)) } }
         items(shown.size, { shown[it].pid }) { i -> val p = shown[i]; RowItem {
-            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Small("${p.user} · number ${p.pid}") }
+            Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Small("${p.user} · number ${p.pid}", maxLines = 1) }
             if (phone) Column(horizontalAlignment = Alignment.End) { Text(Fmt.percent(p.cpu / cores), fontWeight = FontWeight.Medium); Small("${p.mem}% memory") } else {
                 Box(Modifier.width(110.dp)) { Bar(p.cpu / cores, height = 5.dp) }; Text(Fmt.percent(p.cpu / cores), Modifier.width(58.dp), textAlign = TextAlign.End); Spacer(Modifier.width(18.dp))
                 Box(Modifier.width(90.dp)) { Bar(p.mem, height = 5.dp, color = deck.info) }; Text("${p.mem}%", Modifier.width(62.dp), textAlign = TextAlign.End); Spacer(Modifier.width(10.dp))
@@ -44,10 +47,10 @@ private fun Processes(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit
 @Composable
 private fun Ports(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
     val phone = isPhone; var query by remember { mutableStateOf("") }; val l = rememberLoader(conn) { conn.backend.ports() }
-    Page("System", "Where your server listens for connections", { SearchBox(query, { query = it }, placeholder = "Search ports"); IconBtn(Icons.Rounded.Refresh, "Refresh") { l.reload() } }, header = tabs, gap = 0.dp) { show(l) { list ->
+    Page("System", "Where your server listens for connections", { IconBtn(Icons.Rounded.Refresh, "Refresh") { l.reload() } }, header = tabs, gap = 0.dp, search = { SearchBox(query, { query = it }, it, "Search ports") }) { show(l) { list ->
         val shown = list.groupBy { Triple(it.port, it.proto, it.process) }.values.toList().filter { g -> query.isBlank() || "${g[0].port} ${g[0].process} ${g[0].address}".contains(query.trim(), true) }
         items(shown.size, { val p = shown[it][0]; "${p.port}${p.proto}${p.process}${p.address}" }) { i -> val g = shown[i]; val p = g[0]; val local = g.all { it.localOnly }
-            RowItem { Text("${p.port}", Modifier.width(76.dp), fontFamily = monoFont, fontWeight = FontWeight.Bold); Box(Modifier.width(64.dp)) { Small(p.proto.uppercase()) }; Column(Modifier.weight(1f)) { Text(p.process.ifBlank { "Unknown program" }, color = if (p.process.isBlank()) deck.faint else deck.text); Small(g.map { it.address }.distinct().joinToString(", ")) }; if (local) Chip(if (phone) "Local" else "This server only") else Chip(if (phone) "Open" else "Reachable from outside", deck.warn, Icons.Rounded.Public) } }
+            RowItem { Column(Modifier.widthIn(min = 76.dp)) { Text("${p.port}", fontFamily = monoFont, fontWeight = FontWeight.Bold); if (phone) Small(p.proto.uppercase()) }; if (!phone) Box(Modifier.width(64.dp)) { Small(p.proto.uppercase()) }; Column(Modifier.weight(1f)) { Text(p.process.ifBlank { "Unknown program" }, color = if (p.process.isBlank()) deck.faint else deck.text); Small(g.map { it.address }.distinct().joinToString(", ")) }; if (local) Chip(if (phone) "Local" else "This server only") else Chip(if (phone) "Open" else "Reachable from outside", deck.warn, Icons.Rounded.Public) } }
         item { Small("“${if (phone) "Open" else "Reachable from outside"}” means the server accepts connections from other devices; your router or firewall can still block them.", Modifier.padding(top = 10.dp)) }
     } }
 }
@@ -55,7 +58,7 @@ private fun Ports(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun Connections(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
     val app = LocalHost.current; val phone = isPhone; val l = rememberLoader(conn) { conn.backend.connections() }; LaunchedEffect(conn) { while (true) { delay(5000); if (app.visible) l.reload(true) } }
-    Page("System", l.state.orNull?.let { "${it.size} active connections" }, header = tabs, gap = 0.dp) { show(l) { list -> if (list.isEmpty()) item { Empty(Icons.Rounded.Hub, "No connections", "Nobody is connected right now.") }
+    Page("System", l.state.orNull?.let { if (it.size == 1) "1 active connection" else "${it.size} active connections" }, header = tabs, gap = 0.dp) { show(l) { list -> if (list.isEmpty()) item { Empty(Icons.Rounded.Hub, "No connections", "Nobody is connected right now.") }
         items(list.size) { i -> val c = list[i]; if (phone) RowItem { Column { Code(c.peer); Small("to ${c.local}" + if (c.process.isBlank()) "" else " · ${c.process}", maxLines = 1) } } else RowItem { Code(c.peer, Modifier.weight(1f)); Icon(Icons.Rounded.ArrowForward, null, Modifier.size(16.dp), tint = deck.faint); Spacer(Modifier.width(14.dp)); Code(c.local, Modifier.weight(1f), deck.muted); Small(c.process.ifBlank { "–" }, Modifier.width(150.dp)) } } } }
 }
 

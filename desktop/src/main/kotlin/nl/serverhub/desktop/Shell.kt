@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import nl.serverhub.app.appmanager.Brands
 
 @Composable
 fun AppRoot(app: AppState) = CompositionLocalProvider(LocalApp provides app, LocalHost provides app) {
@@ -183,6 +181,6 @@ private fun TrustDialog(app: AppState, t: AppState.Trust) = DeckDialog("Is this 
     PrimaryButton("Yes, trust it", Icons.Rounded.VerifiedUser) { app.trust = null; app.connect(t.profile, t.password, t.remember, t.state.fingerprint) }
 }) {
     Muted("This is the first time you connect to ${t.state.hostPort}. ServerDeck remembers this key and warns you if it ever changes.")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(deck.field).border(1.dp, deck.line, RoundedCornerShape(12.dp)).padding(14.dp)) { Small(t.state.type); Spacer(Modifier.height(4.dp)); androidx.compose.foundation.text.selection.SelectionContainer { Code(t.state.fingerprint, maxLines = 2) } }
-    Small("On your own network or over Tailscale this is normally safe. To be certain, compare it with the output of this command on the server:  ssh-keygen -lf /etc/ssh/ssh_host_${when { "ecdsa" in t.state.type -> "ecdsa"; "rsa" in t.state.type -> "rsa"; else -> "ed25519" }}_key.pub")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(deck.field).border(1.dp, deck.line, RoundedCornerShape(12.dp)).padding(14.dp)) { Small(nl.serverhub.app.ssh.SshAlgorithms.keyName(t.state.type)); Spacer(Modifier.height(4.dp)); androidx.compose.foundation.text.selection.SelectionContainer { Code(t.state.fingerprint, maxLines = 2) } }
+    Small("On your own network or over Tailscale this is normally safe. To be certain, compare it with the output of this command on the server:"); Code(nl.serverhub.app.ssh.SshAlgorithms.checkCommand(t.state.type), maxLines = 2)
 }

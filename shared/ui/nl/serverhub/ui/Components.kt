@@ -33,8 +33,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -107,7 +110,7 @@ fun <T> LazyListScope.show(l: Loader<T>, content: LazyListScope.(T) -> Unit) {
     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = deck.muted); action()
 }
 @Composable fun KV(k: String, v: String, mono: Boolean = false) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-    Muted(k, Modifier.weight(0.38f), maxLines = 1); Text(v.ifBlank { "–" }, Modifier.weight(0.62f), fontFamily = if (mono) monoFont else null, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Muted(k, Modifier.weight(0.38f), maxLines = 2); Text(v.ifBlank { "–" }, Modifier.weight(0.62f), fontFamily = if (mono) monoFont else null, fontWeight = FontWeight.Medium, maxLines = 12, overflow = TextOverflow.Ellipsis)
 }
 
 /** Muis erboven (computer) of vinger erop (telefoon): laat zien dat iets reageert. */
@@ -191,14 +194,20 @@ fun MenuBtn(icon: ImageVector = Icons.Rounded.MoreHoriz, tip: String = "More", i
 /** Schildje bij acties die beheerdersrechten op de server gebruiken. */
 @Composable fun AdminBadge() = Tip("Uses administrator rights (sudo) on the server") { Icon(Icons.Rounded.Shield, "Administrator rights", Modifier.size(14.dp), tint = deck.faint) }
 
-/** Keuze uit een paar mogelijkheden. */
+/** Waar binnen een rij die al zijwaarts schuift. Zo'n rij in nog een schuivende rij laat Compose afbreken. */
+private val LocalSideways = staticCompositionLocalOf { false }
+/** Keuze uit een paar mogelijkheden; past het niet op een smal scherm, dan schuift het zijwaarts en blijft de gekozen in beeld. */
 @Composable
-fun Segments(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) = Row(modifier.then(if (isPhone) Modifier.horizontalScroll(rememberScrollState()) else Modifier).clip(RoundedCornerShape(11.dp)).background(deck.field).border(1.dp, deck.line, RoundedCornerShape(11.dp)).padding(3.dp)) {
-    labels.forEachIndexed { i, l ->
-        val on = i == selected; val src = remember { MutableInteractionSource() }; val hover by src.hot(); val focus = src.keyboardFocus()
-        val bg by animateColorAsState(if (on) deck.accentSoft else if (hover) deck.line else Color.Transparent, tween(120))
-        Box(Modifier.height(if (isPhone) 34.dp else 28.dp).clip(RoundedCornerShape(8.dp)).background(bg).then(if (focus) Modifier.border(1.dp, deck.accent, RoundedCornerShape(8.dp)) else Modifier).hoverable(src).pointerHoverIcon(PointerIcon.Hand).clickable(src, null, role = Role.Tab) { onSelect(i) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Text(l, color = if (on) deck.accentText else deck.muted, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+fun Segments(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val slide = isPhone && !LocalSideways.current; val scroll = rememberScrollState(); var middle by remember { mutableStateOf(0) }
+    if (slide) LaunchedEffect(middle, scroll.maxValue) { if (scroll.maxValue in 1 until Int.MAX_VALUE && middle > 0) scroll.animateScrollTo((middle - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue)) }
+    Row(modifier.then(if (slide) Modifier.horizontalScroll(scroll) else Modifier).clip(RoundedCornerShape(11.dp)).background(deck.field).border(1.dp, deck.line, RoundedCornerShape(11.dp)).padding(3.dp)) {
+        labels.forEachIndexed { i, l ->
+            val on = i == selected; val src = remember { MutableInteractionSource() }; val hover by src.hot(); val focus = src.keyboardFocus()
+            val bg by animateColorAsState(if (on) deck.accentSoft else if (hover) deck.line else Color.Transparent, tween(120))
+            Box(Modifier.then(if (on && slide) Modifier.onPlaced { middle = it.positionInParent().x.toInt() + it.size.width / 2 } else Modifier).height(if (isPhone) 34.dp else 28.dp).clip(RoundedCornerShape(8.dp)).background(bg).then(if (focus) Modifier.border(1.dp, deck.accent, RoundedCornerShape(8.dp)) else Modifier).hoverable(src).pointerHoverIcon(PointerIcon.Hand).clickable(src, null, role = Role.Tab) { onSelect(i) }.semantics { this.selected = on }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                Text(l, color = if (on) deck.accentText else deck.muted, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
         }
     }
 }
@@ -313,22 +322,23 @@ val LocalBack = staticCompositionLocalOf<(() -> Unit)?> { null }
 val sidePadding: Dp @Composable get() = if (isPhone) 16.dp else 28.dp
 
 @Composable
-private fun PageTitle(title: String, subtitle: String?) = Column { Text(title, style = if (isPhone) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (!subtitle.isNullOrBlank()) Muted(subtitle, maxLines = 1, style = if (isPhone) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium) }
+private fun PageTitle(title: String, subtitle: String?) = Column { Text(title, style = if (isPhone) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (!subtitle.isNullOrBlank()) Muted(subtitle, maxLines = if (isPhone) 2 else 1, style = if (isPhone) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium) }
 
-/** Op een smal scherm komen brede knoppen onder de titel, een los pictogram blijft ernaast. */
+/** Op een smal scherm komen brede knoppen onder de titel en krijgt [search] een eigen regel; een los pictogram blijft naast de titel. */
 @Composable
-fun PageHeader(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun PageHeader(title: String, subtitle: String? = null, search: (@Composable (Modifier) -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     val back = LocalBack.current
-    if (!isPhone) { Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 22.dp, top = 20.dp, bottom = 14.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { PageTitle(title, subtitle) }; Spacer(Modifier.width(12.dp)); Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions) }; return }
+    if (!isPhone) { Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 22.dp, top = 20.dp, bottom = 14.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { PageTitle(title, subtitle) }; Spacer(Modifier.width(12.dp)); Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { search?.invoke(Modifier.width(230.dp)); actions() } }; return }
     androidx.compose.ui.layout.Layout({
         Row(Modifier.padding(start = if (back != null) 4.dp else 16.dp, end = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) { if (back != null) IconBtn(Icons.Rounded.ArrowBack, "Back", tint = deck.text, onClick = back); PageTitle(title, subtitle) }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+        CompositionLocalProvider(LocalSideways provides true) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions) }
     }, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) { m, c ->
         val w = c.maxWidth; val want = m[1].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity); val inline = want <= 118.dp.roundToPx(); val loose = c.copy(minWidth = 0, minHeight = 0)
         val act = m[1].measure(loose.copy(maxWidth = if (inline) want else w)); val head = m[0].measure(loose.copy(maxWidth = if (inline) (w - act.width).coerceAtLeast(0) else w))
         val h = if (inline) maxOf(head.height, act.height) else head.height + act.height
         layout(w, h) { head.place(0, if (inline) (h - head.height) / 2 else 0); if (inline) act.place(w - act.width, (h - act.height) / 2) else act.place(0, head.height) }
     }
+    search?.invoke(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
 }
 /** Tekst links met knoppen rechts; op een smal scherm staan de knoppen eronder. */
 @Composable
@@ -341,8 +351,8 @@ fun ScrollList(modifier: Modifier = Modifier, state: LazyListState = rememberLaz
     ListScrollBar(state, Modifier.align(Alignment.CenterEnd))
 }
 @Composable
-fun Page(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}, header: @Composable ColumnScope.() -> Unit = {}, state: LazyListState = rememberLazyListState(), gap: Dp = 12.dp, content: LazyListScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
-    PageHeader(title, subtitle, actions); Column(Modifier.padding(horizontal = sidePadding)) { header() }; ScrollList(Modifier.weight(1f), state, gap = gap, content = content)
+fun Page(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}, header: @Composable ColumnScope.() -> Unit = {}, state: LazyListState = rememberLazyListState(), gap: Dp = 12.dp, search: (@Composable (Modifier) -> Unit)? = null, content: LazyListScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
+    PageHeader(title, subtitle, search, actions); Column(Modifier.padding(horizontal = sidePadding)) { header() }; ScrollList(Modifier.weight(1f), state, gap = gap, content = content)
 }
 /** Raster dat zich aan de breedte aanpast; elke rij is een apart lijstonderdeel. */
 fun <T> LazyListScope.grid(items: List<T>, columns: Int, key: (T) -> Any, gap: Dp = 12.dp, cell: @Composable (T) -> Unit) {

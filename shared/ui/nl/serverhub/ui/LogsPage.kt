@@ -75,7 +75,7 @@ fun LogsPage(conn: ServerLink) {
             Spacer(Modifier.height(12.dp)); error?.let { ErrorBox(it); Spacer(Modifier.height(12.dp)) }
         }
         LogView(shown, query, loading && lines.isEmpty(), Modifier.weight(1f).padding(start = sidePadding, end = sidePadding, bottom = 10.dp))
-        Row(Modifier.padding(start = sidePadding, end = sidePadding, bottom = 14.dp)) { Small("${shown.size} lines" + (if (shown.size != lines.size) " of ${lines.size}" else "") + if (ended) " · the log has ended" else ""); Spacer(Modifier.weight(1f)); val e = remember(lines.size) { lines.count { LogFilter.matches(it, 2) } }; if (e > 0) Small("$e lines look like errors", color = deck.bad) }
+        Row(Modifier.padding(start = sidePadding, end = sidePadding, bottom = 14.dp)) { Small((if (shown.size == 1) "1 line" else "${shown.size} lines") + (if (shown.size != lines.size) " of ${lines.size}" else "") + if (ended) " · the log has ended" else "", Modifier.weight(1f)); val e = remember(lines.size) { lines.count { LogFilter.matches(it, 2) } }; if (e > 0) Small(if (e == 1) "1 possible error" else "$e possible errors", color = deck.bad) }
     }
     if (file) { var p by remember { mutableStateOf("/var/log/") }; fun go() { if (p.startsWith("/") && !p.endsWith("/")) { file = false; own = false; live = true; source = LogSource.LogFile(p.trim()) } }; DeckDialog("Follow a file on the server", { file = false }, buttons = { OutlineButton("Cancel") { file = false }; PrimaryButton("Open", onClick = ::go) }) { Field("File", p, { p = it }, placeholder = "/var/log/syslog", mono = true, onEnter = ::go) } }
 }

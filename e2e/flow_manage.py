@@ -17,14 +17,14 @@ def _():
 def _():
     press(wait(SONARR, 10, True)); wait("Compose project", 20); shot("docker-details"); tap("Everything (JSON)", exact=True); time.sleep(2); shot("docker-json"); tap("Close", exact=True)
     press(beside(SONARR, "More")); shot("docker-menu"); tap("Show log", exact=True); wait("lines", 20); time.sleep(3); shot("docker-log"); assert SONARR in " ".join(texts()); back()
-    page("Docker"); edit("Search containers", "sonarr"); time.sleep(1); press(beside(SONARR, "More")); tap("Open a console inside", exact=True); wait("Terminal keyboard input", 20); time.sleep(4); type_text("cat /etc/os-release > /tmp/binnen; hostname > /tmp/naam"); key(66)
+    page("Docker"); wait("containers running", 40); edit("Search containers", "sonarr"); time.sleep(1); press(beside(SONARR, "More")); tap("Open a console inside", exact=True); wait("Terminal keyboard input", 20); time.sleep(4); type_text("cat /etc/os-release > /tmp/binnen; hostname > /tmp/naam"); key(66)
     until("opdracht in de container", 20, lambda: server(f"docker exec {SONARR} cat /tmp/naam 2>/dev/null")); hide_keyboard(); shot("docker-console"); tap("Close this terminal", exact=True); tap("Back", exact=True)
 @step("Docker: images, volumes en netwerken")
 def _():
     page("Docker"); tap("Images", exact=True); wait("In use", 30); shot("docker-images"); tap("Volumes", exact=True); time.sleep(3); shot("docker-volumes"); tap("Networks", exact=True); wait("bridge", 20); tap("New network"); edit("Name", "e2e-net"); shot("docker-netwerk"); tap("Create", exact=True); toast("Network e2e-net made"); assert "e2e-net" in server("docker network ls")
     scroll_to("e2e-net", exact=True); press(beside("e2e-net", "Remove", True)); wait("Remove network e2e-net?"); tap("Remove", exact=True, last=True); until("netwerk weg", 20, lambda: "e2e-net" not in server("docker network ls"))
 @step("Docker: nieuwe versies zoeken")
-def _(): tap("Containers", exact=True); top(); press(scroll_to("Check for new versions")); f = wait(["up to date", "newer version"], 90); print("versies:", f["text"]); shot("docker-versies"); back()
+def _(): tap("Containers", exact=True); top(); tap("Check for new versions", exact=True); f = wait(["up to date", "newer version"], 90); print("versies:", f["text"]); shot("docker-versies"); back()
 
 @step("Diensten: herstarten, stoppen en starten met sudo")
 def _():
@@ -37,12 +37,10 @@ def _(): tap("Clear", exact=True); top(); tap("Failed (", secs=20); time.sleep(1
 @step("Systeem: programma stoppen")
 def _():
     subprocess.Popen(["sudo", "-u", "sjef", "sleep", "7777"]); page("System"); wait("Programs that are running now", 20); shot("systeem"); edit("Search programs", "sleep"); time.sleep(2); pid = server("pgrep -u sjef -f 'sleep 7777'").split()[0]; press(beside(f"number {pid}", "Stop this program")); wait("Stop sleep?"); shot("systeem-stop"); tap("Stop", exact=True, last=True); until("programma weg", 20, lambda: not server(f"ps -p {pid} -o pid="))
-for t, w in (("Ports", "2223"), ("Connections", "active connections"), ("Firewall", "firewall"), ("Timers", "Tasks your server"), ("Information", "About this server")):
+for t, w in (("Ports", "2223"), ("Connections", "active connection"), ("Firewall", "firewall"), ("Timers", "Tasks your server"), ("Information", "About this server")):
     @step(f"Systeem: {t}")
     def _(t=t, w=w):
-        f = find(t, True)
-        if not f or f["x"] > W - 20: y = find("Ports", True) or find("Connections", True); sh(f"input swipe {int(W*0.8)} {y['y']} {int(W*0.2)} {y['y']} 300"); time.sleep(0.8)
-        tap(t, exact=True); wait(w, 30); time.sleep(1.5); shot("systeem-" + t.lower())
+        press(slide_to(t, "Connections")); wait(w, 30); time.sleep(1.5); shot("systeem-" + t.lower())
 @step("Opslag: schijven en grootste mappen")
 def _(): back(); page("Storage"); wait("in use", 40); shot("opslag"); scroll_to("What takes up space?"); edit("Folder", "/srv"); tap("Measure", exact=True); wait("/srv/testsite", 60); shot("opslag-mappen"); swipe(); shot("opslag-onder"); back()
 
@@ -51,7 +49,7 @@ def _(): page("Updates"); wait(["up to date", "for your server"], 60); shot("upd
 
 @step("Back-up instellen en maken")
 def _():
-    page("Backups"); wait("No backup yet", 30); shot("backups-leeg"); tap("Set up a backup", exact=True); wait("What should be kept safe?"); time.sleep(4); shot("backups-instellen"); l = nodes()
+    page("Backups"); wait("No backup yet", 30); shot("backups-leeg"); tap("Set up a backup", exact=True); wait("What should be kept safe?"); shot("backups-instellen"); wait("/srv", 60, True); l = nodes()   # de grootte van elke map wordt eerst gemeten
     for f in ("/home", "/opt", "/root", "/etc"):   # alleen /srv: de rest van deze testmachine is tientallen GB groot
         if pick(l, f, True) : press(scroll_to(f, exact=True, low=0.8), 0.4)
     shot("backups-keuze"); edit("Save backups in", "/var/backups/e2e"); tap("Save", exact=True); wait("Back up now", 60); shot("backups-klaar-voor"); tap("Back up now", exact=True); wait("The last backup went well", 180); shot("backups-gelukt"); f = server("ls /var/backups/e2e/*.tar.gz"); print("bestand:", f); assert "testsite/site.py" in server(f"tar tzf {f.split()[0]}")
@@ -70,7 +68,7 @@ def _(): tap("Save", exact=True); wait("Whole-server.log", 20); shot("opslaan-al
 FILES = "/home/sjef/documenten"
 @step("Bestanden: grote map en tekst bewerken")
 def _():
-    page("Files"); wait("Home", 30); shot("bestanden-plaatsen"); tap("Home", exact=True); tap("documenten", exact=True); t = time.time(); wait("bestand 0.txt", 30, True); print(f"map met 1500 bestanden: {time.time()-t:.1f}s"); shot("bestanden"); swipe(); swipe(); shot("bestanden-2"); top(); top()
+    page("Files"); f = content("Home", 30); shot("bestanden-plaatsen"); press(f); tap("documenten", exact=True); t = time.time(); wait("bestand 0.txt", 30, True); print(f"map met 1500 bestanden: {time.time()-t:.1f}s"); shot("bestanden"); swipe(); swipe(); shot("bestanden-2"); top(); top()
     tap("Search in this folder", exact=True); edit("File name in this folder and below", "notitie"); key(66); f = wait("notitie.txt", 30, True); shot("bestanden-zoeken"); press(f); wait("hallo wereld", 30); shot("editor"); e = next(x for x in nodes() if x["cls"].endswith("EditText")); press(e); key(123); type_text(" en meer"); hide_keyboard(); shot("editor-gewijzigd"); tap("Save", exact=True); until("bestand gewijzigd", 30, lambda: "en meer" in server(f"cat {FILES}/notitie.txt"))
     back(); time.sleep(1)
     if seen("without saving"): raise AssertionError("vraagt om opslaan na het opslaan")
@@ -105,7 +103,7 @@ def _():
     more("Sync and restore"); press(beside("Made by you", "Restore", True)); wait("Go back to"); shot("herstel-vraag"); tap("Restore", exact=True, last=True); toast("Restored", 30); tab("Home"); wait("Online", 60, True); shot("home-hersteld")
 @step("Exporteren met wachtwoord")
 def _():
-    more("Sync and restore"); press(scroll_to("Export", exact=True)); edit("Choose a password", "geheim-genoeg", secret=True); edit("Repeat it", "geheim-genoeg", secret=True); shot("export"); tap("Save as file", exact=True); wait("serverdeck-", 20); time.sleep(1); press(pick(nodes(), "Save", True, True) or find("SAVE", True)); f = until("export opgeslagen", 30, lambda: sh("ls /sdcard/Download | grep serverdeck-").strip()); t = download(f); assert len(t) > 200 and PW not in t and "sjef" not in t, "de export is niet versleuteld"
+    more("Sync and restore"); press(scroll_to("Export", exact=True)); edit("Choose a password", "geheim-genoeg", secret=True); edit("Repeat it", "geheim-genoeg", secret=True); shot("export"); tap("Save as file", exact=True); wait("serverdeck-", 20); time.sleep(1); press(pick(nodes(), "Save", True, True) or find("SAVE", True)); f = until("export opgeslagen", 30, lambda: sh("ls /sdcard/Download | grep serverdeck-").strip()); t = until("export heeft inhoud", 30, lambda: (lambda x: x if len(x) > 200 else "")(download(f))); assert PW not in t and "sjef" not in t, "de export is niet versleuteld"
 @step("Hulp en diagnose")
 def _(): more("Help and diagnostics"); tap("Start test", exact=True); wait("folders", 60); shot("diagnose"); l = " ".join(texts()); assert "containers" in l and "services" in l, l[:300]; swipe(); shot("diagnose-onder"); back()
 @step("Overzicht van wat er gedaan is")

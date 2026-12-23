@@ -2,7 +2,6 @@ package nl.serverhub.desktop
 
 import nl.serverhub.ui.*
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -13,8 +12,6 @@ import kotlinx.coroutines.withTimeout
 import nl.serverhub.app.appmanager.AppCatalog
 import nl.serverhub.app.appmanager.AppLauncher
 import nl.serverhub.app.appmanager.AppScanner
-import nl.serverhub.app.appmanager.WebProbe
-import nl.serverhub.app.docker.ImageUpdates
 import nl.serverhub.app.model.AppEntry
 import nl.serverhub.app.model.KnownHost
 import nl.serverhub.app.model.ServerProfile

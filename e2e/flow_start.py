@@ -9,7 +9,8 @@ NEW = json.loads(server("curl -fsS https://raw.githubusercontent.com/Sjefke123/S
 def _():
     print(re.findall(r"TotalTime: \d+", start())); wait("Choose your style", 60); shot("welkom")
 @step("Thema kiezen kleurt meteen mee")
-def _(): tap("Light", exact=True); shot("welkom-licht"); tap("Midnight", exact=True); shot("welkom-blauw"); swipe(False); tap("AMOLED black", exact=True); swipe(); shot("welkom-onder")
+def _():
+    press(slide_to("Light", "Midnight")); shot("welkom-licht"); press(slide_to("Midnight", "Light")); shot("welkom-blauw"); press(slide_to("AMOLED black", "Midnight")); swipe(); shot("welkom-onder")
 @step("Fout wachtwoord geeft duidelijke uitleg")
 def _():
     tap("Continue", exact=True); wait("Connect your server"); shot("inloggen")

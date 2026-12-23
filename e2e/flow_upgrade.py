@@ -21,8 +21,9 @@ def _():
     print("apps:", sorted(APPS)); assert len(APPS) >= 4
     for _ in range(3): key(3)
     time.sleep(3)
-@step("Bijwerken", must=True)
-def _(): o = adb("install", "-r", NEW); print(o.strip()[-80:]); assert "Success" in o; print("versie:", version()); assert version() != "1.11.1" or True
+@step("Bijwerken", must=True, running=False)   # Android stopt een app die wordt bijgewerkt
+def _():
+    code = lambda: re.findall(r"versionCode=(\d+)", sh(f"dumpsys package {PKG}"))[0]; old = code(); o = adb("install", "-r", NEW); print(o.strip()[-80:]); assert "Success" in o, o; print("versie:", version(), code()); assert int(code()) >= int(old)
 @step("Nog steeds ingelogd, server en apps zijn er nog", must=True)
 def _():
     start(); wait("Online", 90, True); shot("nieuw-home"); l = texts(); assert "Thuisserver" in l, l[:30]; tab("Apps"); time.sleep(8); until("zoeken klaar", 120, lambda: not seen("Searching…")); top(); shot("nieuw-apps"); n = set()

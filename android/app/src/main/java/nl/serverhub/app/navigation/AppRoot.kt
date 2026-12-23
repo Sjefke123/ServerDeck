@@ -33,7 +33,6 @@ import nl.serverhub.app.dashboard.HomeScreen
 import nl.serverhub.app.diagnostics.DiagnosticsScreen
 import nl.serverhub.app.files.FilesScreen
 import nl.serverhub.app.model.AppEntry
-import nl.serverhub.app.model.AppSettings
 import nl.serverhub.app.model.BrowserMode
 import nl.serverhub.app.monitoring.ConnState
 import nl.serverhub.app.notifications.NotificationsScreen

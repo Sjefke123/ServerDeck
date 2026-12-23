@@ -6,7 +6,6 @@ import nl.serverhub.app.Clients
 import nl.serverhub.app.appmanager.AppHealth
 import nl.serverhub.app.model.*
 import nl.serverhub.app.serverapi.ApiException
-import okhttp3.Request
 
 /** Haalt een volledige snapshot op. Elke bron faalt afzonderlijk zodat één kapotte integratie de rest niet blokkeert. */
 class SnapshotFetcher(private val clients: Clients) {

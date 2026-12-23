@@ -39,6 +39,7 @@ dependencies {
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("com.google.zxing:core:3.5.3")   // QR-code om een server op de telefoon te openen
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class) testImplementation(compose.uiTest) { exclude(group = "com.google.truth") }   // alleen voor tests: pagina's tekenen en aantikken
     testImplementation(kotlin("test"))
 }
 

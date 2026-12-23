@@ -8,13 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import nl.serverhub.app.monitoring.HistoryMath
 import nl.serverhub.app.serverapi.*
 
 /** Onderdelen van het dashboard die je zelf aan en uit kunt zetten. */

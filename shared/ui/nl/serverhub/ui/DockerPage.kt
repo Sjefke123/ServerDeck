@@ -1,10 +1,7 @@
 package nl.serverhub.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -43,11 +40,11 @@ private fun Containers(conn: ServerLink, version: Int, busy: Map<String, Boolean
     LaunchedEffect(version) { if (version > 0) l.reload(true) }
     LaunchedEffect(conn) { while (true) { delay(if (b.dockerViaSudo) 25_000 else 8_000); if (app.visible) { l.reload(true); stats.reload(true) } } }
     LaunchedEffect(app.intent) { (app.intent as? PageIntent.FindContainer)?.let { query = it.name; app.intent = null } }
+    fun check() { checking = true; scope.launch { try { fresh = ImageUpdates.check(b.imageDigests()); val n = fresh!!.values.count { it == true }; app.toasts.show(if (n == 0) "All apps that can be checked are up to date." else "$n ${if (n == 1) "app has" else "apps have"} a newer version.") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { app.toasts.error(e) }; checking = false } }
     val d = l.state.orNull
     Page("Docker", d?.takeIf { it.available }?.let { "${it.containers.count { c -> c.running }} of ${it.containers.size} containers running" }, {
-        SearchBox(query, { query = it }, Modifier.width(200.dp), "Search containers")
-        OutlineButton(if (checking) "Checking…" else "Check for new versions", Icons.Rounded.NewReleases, busy = checking) { checking = true; scope.launch { try { fresh = ImageUpdates.check(b.imageDigests()); val n = fresh!!.values.count { it == true }; app.toasts.show(if (n == 0) "All apps that can be checked are up to date." else "$n ${if (n == 1) "app has" else "apps have"} a newer version.") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { app.toasts.error(e) }; checking = false } }
-    }, header = { Row(Modifier.padding(bottom = 14.dp), content = tabs) }) {
+        if (isPhone) { if (checking) Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) } else IconBtn(Icons.Rounded.NewReleases, "Check for new versions", onClick = ::check) } else OutlineButton(if (checking) "Checking…" else "Check for new versions", Icons.Rounded.NewReleases, busy = checking, onClick = ::check)
+    }, header = { Row(Modifier.padding(bottom = 14.dp), content = tabs) }, search = { SearchBox(query, { query = it }, it, "Search containers") }) {
         show(l) { o ->
             if (!o.available) { item { Empty(Icons.Rounded.ViewInAr, "Docker is not available", o.error.ifBlank { "Docker is not installed on this server." }) }; return@show }
             val shown = o.containers.filter { query.isBlank() || "${it.name} ${it.image} ${it.project}".contains(query.trim(), true) }
@@ -79,7 +76,7 @@ private fun ContainerRow(conn: ServerLink, c: ContainerInfo, s: ContainerStats?,
     val (text, color) = when { c.state == "restarting" -> "Restarting" to deck.bad; c.health == "unhealthy" -> "Problem" to deck.warn; c.health == "starting" -> "Starting" to deck.info; c.state == "paused" -> "Paused" to deck.warn; c.running -> "Running" to deck.ok; else -> "Stopped" to deck.faint }
     RowItem(onClick = onDetails) {
         ImageIcon(c.image, c.service.ifBlank { c.name }, 34.dp); Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(c.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (newer == true) { Spacer(Modifier.width(8.dp)); Chip(if (phone) "New" else "New version", deck.info) } }; if (phone) Row(verticalAlignment = Alignment.CenterVertically) { Dot(color, 7.dp); Spacer(Modifier.width(6.dp)); Small(text + (if (s != null && c.running) " · CPU ${s.cpu}" else "") + " · ${img.substringAfterLast('/')}:$tag", maxLines = 1) } else Small("${img.substringAfterLast('/')}:$tag", maxLines = 1) }
+        Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(c.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (newer == true) { Spacer(Modifier.width(8.dp)); Chip(if (phone) "New" else "New version", deck.info) } }; if (phone) Row(verticalAlignment = Alignment.CenterVertically) { Dot(color, 7.dp); Spacer(Modifier.width(6.dp)); Small(text + (if (s != null && c.running) " · CPU ${s.cpu}" else "") + " · ${img.substringAfterLast('/')}:$tag", maxLines = 1) } else Small("${img.substringAfterLast('/')}:$tag", maxLines = 1) }
         if (!phone && s != null && c.running) Row(Modifier.width(150.dp)) { Column(Modifier.weight(1f)) { Small("CPU", color = deck.faint); Small(s.cpu, color = deck.text) }; Column(Modifier.weight(1f)) { Small("Memory", color = deck.faint); Small(s.mem.substringBefore('/').trim().let { if (it == "0B") "–" else Fmt.docker(it) }, color = deck.text, maxLines = 1) } }
         if (!phone) Box(Modifier.width(96.dp)) { Tip(c.status) { Chip(text, color) } }
         if (busy) Box(Modifier.width(68.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp) } else {

@@ -87,7 +87,7 @@ jobs:
           adb shell am instrument -w nl.serverhub.app.debug.test/androidx.test.runner.AndroidJUnitRunner | tee uitslag.txt; grep -qE "^OK \([0-9]+ tests" uitslag.txt
       - name: Foto's in het log
         if: always() && matrix.route != 'toestel'
-        run: bash e2e/print_shots.sh shots
+        run: python3 scripts/print-shots.py shots
       - uses: actions/upload-artifact@v4
         if: always() && matrix.route != 'toestel'
         with: { name: "schermen-${{ matrix.route }}", path: shots, retention-days: 7 }

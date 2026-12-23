@@ -4,14 +4,8 @@ import kotlinx.coroutines.flow.first
 import com.jcraft.jsch.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import nl.serverhub.app.model.KnownHost
 import nl.serverhub.app.security.SecretStore
 import nl.serverhub.app.storage.HubStore
-import java.io.InputStream
-import java.io.OutputStream
-import java.security.MessageDigest
-import java.util.Base64
 
 /** Houdt SSH-sessies in leven buiten het scherm (meerdere sessies tegelijk). */
 class SshManager(private val store: HubStore, private val secrets: SecretStore, private val scope: CoroutineScope) {

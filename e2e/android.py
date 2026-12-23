@@ -87,11 +87,30 @@ def scroll_to(want, tries=12, exact=False, low=0.86):
         if f and H*0.06 < f["y"] < H*(0.96 if f["y"] == y else low): return f   # onderaan de pagina kan hij niet hoger
         y = f and f["y"]; swipe(frac=0.35)
     raise AssertionError(f"niet gevonden na scrollen: {want!r}; zichtbaar: {[s[:46] for s in texts()][:45]}")
-def beside(want, button, exact=False):
+def beside(want, button, exact=False, secs=12):
     """De knop [button] op dezelfde regel als [want]."""
-    l = nodes(); r = pick(l, want, exact); assert r, f"{want!r} niet gevonden"
-    m = [x for x in l if match(x, button, True) and abs(x["y"] - r["y"]) < H*0.045]; assert m, f"geen {button!r} naast {want!r}"
-    return min(m, key=lambda x: abs(x["y"] - r["y"]))
+    t = time.time()
+    while True:
+        l = nodes(); r = pick(l, want, exact); m = r and [x for x in l if match(x, button, True) and abs(x["y"] - r["y"]) < H*0.045]
+        if m: return min(m, key=lambda x: abs(x["y"] - r["y"]))
+        if time.time() - t > secs: raise AssertionError((f"geen {button!r} naast {want!r}" if r else f"{want!r} niet gevonden") + f"; zichtbaar: {[s[:46] for s in texts(l)][:45]}")
+        time.sleep(0.6)
+def content(want, secs=20):
+    """[want] in de pagina zelf, niet de tab onderaan met dezelfde naam."""
+    t = time.time()
+    while True:
+        l = nodes(); m = [x for x in l if match(x, want, True) and x["y"] < H*0.86]
+        if m: return m[0]
+        if time.time() - t > secs: raise AssertionError(f"niet op de pagina: {want!r}; zichtbaar: {[s[:46] for s in texts(l)][:45]}")
+        time.sleep(0.5)
+def slide_to(want, near, tries=6):
+    """Schuift de rij waar [near] in staat zijwaarts tot [want] goed in beeld is."""
+    for _ in range(tries):
+        l = nodes(); f = pick(l, want, True)
+        if f and W*0.08 < f["x"] < W*0.9: return f
+        r = pick(l, near, True) or pick(l, near); y = r["y"] if r else y; left = f is not None and f["x"] <= W*0.08; a, b = (0.25, 0.8) if left else (0.8, 0.25)
+        sh(f"input swipe {int(W*a)} {y} {int(W*b)} {y} 350"); time.sleep(0.7)
+    raise AssertionError(f"{want!r} niet gevonden naast {near!r}; zichtbaar: {[s[:46] for s in texts()][:45]}")
 def type_text(s): sh("input text '" + s.replace("'", "").replace(" ", "%s") + "'"); time.sleep(0.4)
 def key(*codes): sh("input keyevent " + " ".join(map(str, codes))); time.sleep(0.4)
 def back(): key(4); time.sleep(0.5)
@@ -105,7 +124,7 @@ def field(label):
     """Het invoerveld met deze naam; 'all' is alle tekst die erin staat."""
     l = nodes(); a = next((x for x in l if x["desc"] == label), None)
     if not a: return None
-    i = [x for x in l if x is not a and x["b"][0] >= a["b"][0] and x["b"][1] >= a["b"][1] and x["b"][2] <= a["b"][2] and x["b"][3] <= a["b"][3]]
+    i = [x for x in l if x is not a and a["b"][0] - 12 <= x["x"] <= a["b"][2] + 12 and a["b"][1] - 12 <= x["y"] <= a["b"][3] + 12]   # het tekstvak zelf is een paar punten groter
     a["all"] = [x["text"] for x in [a, *i] if x["text"]]; return a
 def edit(label, value, secret=False):
     """Vult een invoerveld en controleert dat het er echt staat."""
@@ -137,10 +156,10 @@ def more(name): tab("More"); press(scroll_to(name, exact=True)); time.sleep(1.2)
 def toast(want, secs=30): return wait(want, secs)
 def download(name): return sh(f"cat '/sdcard/Download/{name}' 2>/dev/null")
 
-def step(name, must=False):
+def step(name, must=False, running=True):
     def deco(fn):
         t = time.time()
-        try: fn(); alive(); results.append((name, "OK", f"{time.time()-t:.0f}s")); print(f"[OK]   {name} ({time.time()-t:.0f}s)", flush=True)
+        try: fn(); running and alive(); results.append((name, "OK", f"{time.time()-t:.0f}s")); print(f"[OK]   {name} ({time.time()-t:.0f}s)", flush=True)
         except Exception as e:
             m = f"{type(e).__name__ if not isinstance(e, AssertionError) else ''} {e}".strip().replace(PW, "***")[:1500]; results.append((name, "FOUT", m)); print(f"[FOUT] {name}: {m}", flush=True)
             try:
@@ -161,8 +180,10 @@ def login(name="Thuisserver", user="sjef"):
     if seen("Continue", True): tap("Continue", exact=True); wait("Connect your server", 15)
     connect(name, user)
 def connect(name, user, port="2223", pw=None):
+    """Vult het inlogscherm in en drukt op Connect; vertrouwt de sleutel als daarom gevraagd wordt."""
     edit("Address", HOST); edit("SSH port", port); edit("User name", user); edit("Password", pw or PW, secret=True); edit("Name (optional)", name)
-    if tap_until("Connect", ["Is this your server?", "Online", "Connecting to", "failed", "not accept"], exact=True)["want"] == "Is this your server?": tap("Yes, connect", exact=True)
+    if tap_until("Connect", ["Is this your server?", "Online", "Connecting to", "failed", "not accept"], exact=True)["want"] == "Is this your server?":
+        assert "ssh_host_" in " ".join(texts()), texts()[:20]; shot("sleutel"); tap("Yes, connect", exact=True)
 
 def finish():
     log = adb("logcat", "-d", "-v", "time", timeout=180); open(f"{OUT}/logcat.txt", "w").write(log)

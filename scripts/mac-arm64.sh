@@ -31,4 +31,8 @@ while IFS= read -r j; do [ -f "$APP/app/$j" ] || { echo "ontbreekt: $j"; BAD=1; 
 xattr -cr "$T/ServerDeck.app"
 while IFS= read -r f; do codesign --verify "$f" 2>/dev/null || codesign --force --sign - "$f"; done < <(machos)
 codesign --force --sign - "$APP/runtime"; codesign --force --sign - "$T/ServerDeck.app"; codesign --verify --deep --strict --verbose=2 "$T/ServerDeck.app"
-mkdir "$T/dmg"; mv "$T/ServerDeck.app" "$T/dmg/"; ln -s /Applications "$T/dmg/Applications"; rm -f "$OUT"; hdiutil create -quiet -volname ServerDeck -srcfolder "$T/dmg" -format UDZO "$OUT"; ls -l "$OUT"
+mkdir "$T/dmg"; mv "$T/ServerDeck.app" "$T/dmg/"; ln -s /Applications "$T/dmg/Applications"; rm -f "$OUT"
+# De virusscanner van macOS houdt een net gekoppelde schijfkopie soms vast ("Resource busy"): dan opnieuw, en anders zonder te koppelen.
+for i in 1 2 3; do hdiutil create -volname ServerDeck -srcfolder "$T/dmg" -fs HFS+ -format UDZO -ov "$OUT" && break; echo "poging $i mislukt"; sleep 5; done
+[ -s "$OUT" ] || { hdiutil makehybrid -hfs -hfs-volume-name ServerDeck -o "$T/plat.dmg" "$T/dmg"; hdiutil convert "$T/plat.dmg" -format UDZO -ov -o "$OUT"; }
+hdiutil verify "$OUT"; ls -l "$OUT"

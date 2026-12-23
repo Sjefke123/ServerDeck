@@ -2,7 +2,6 @@ package nl.serverhub.app
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import nl.serverhub.app.appmanager.AppCatalog
 import nl.serverhub.app.backup.ConfigSnapshot
 import nl.serverhub.app.backup.HubConfigBackup

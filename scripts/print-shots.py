@@ -1,4 +1,4 @@
-"""Zet verkleinde schermfoto's in het testlog (base64), zodat ze ook zonder download van het artifact te bekijken zijn. Gebruik: print_shots.py <map>"""
+"""Zet verkleinde schermfoto's in het testlog (base64), zodat ze ook zonder download van het artifact te bekijken zijn. Gebruik: print-shots.py <map>"""
 import base64, glob, gzip, io, os, struct, subprocess, sys, tarfile
 try: from PIL import Image
 except ImportError:
