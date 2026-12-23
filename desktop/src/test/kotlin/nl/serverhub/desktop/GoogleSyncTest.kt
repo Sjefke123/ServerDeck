@@ -51,6 +51,7 @@ class GoogleSyncTest {
             assertEquals(SyncResult.UP_TO_DATE, SyncEngine(DesktopSyncDevice(b), DriveApi(g.url)).sync("T"))
             // wijziging op b komt aan op a
             b.saveProfile(p.copy(name = "Thuisserver")); assertEquals(SyncResult.UPLOADED, SyncEngine(DesktopSyncDevice(b), DriveApi(g.url)).sync("T"))
+            val before = a.profiles(); assertEquals(SyncResult.NEWER, SyncEngine(DesktopSyncDevice(a), DriveApi(g.url)).sync("T", allowRestore = false)); assertEquals(before, a.profiles(), "op de achtergrond nooit iets vervangen")
             assertEquals(SyncResult.RESTORED, SyncEngine(DesktopSyncDevice(a), DriveApi(g.url)).sync("T")); assertEquals("Thuisserver", a.profiles().single().name)
         }
     }

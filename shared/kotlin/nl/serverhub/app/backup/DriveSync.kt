@@ -69,7 +69,8 @@ interface SyncDevice {
     fun putState(key: String, value: String?)
 }
 
-enum class SyncResult { UP_TO_DATE, UPLOADED, RESTORED, CONFLICT }
+/** NEWER: in Google staat iets nieuwers, maar het is op verzoek niet teruggezet. */
+enum class SyncResult { UP_TO_DATE, UPLOADED, RESTORED, CONFLICT, NEWER }
 enum class SyncChoice { AUTO, USE_GOOGLE, USE_DEVICE }
 
 class SyncEngine(private val device: SyncDevice, private val drive: DriveApi = DriveApi()) {
@@ -112,7 +113,7 @@ class SyncEngine(private val device: SyncDevice, private val drive: DriveApi = D
                 val w = drive.write(token, remote?.id, SnapshotCodec.encode(device.mergeForUpload(mine, old), pass)); done(w.md5, h)
             }
             SyncResult.RESTORED -> {
-                if (!allowRestore) return@withLock SyncResult.UP_TO_DATE
+                if (!allowRestore) return@withLock SyncResult.NEWER
                 device.apply(SnapshotCodec.decode(drive.read(token, remote!!.id), pass)); done(remote.md5, hash(device.collect()))
             }
             else -> {}

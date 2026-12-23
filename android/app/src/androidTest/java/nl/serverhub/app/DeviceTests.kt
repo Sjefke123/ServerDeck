@@ -107,6 +107,14 @@ class DeviceTests {
         main.runOnMainSync { hub.tabs.retry(tab); assertFalse(tab.gone); assertNotNull(hub.tabs.webViewFor(tab, ctx)); hub.tabs.closeAll() }
     }
 
+    /** Een kopie die door de computer-app is gemaakt kent geen blokken, regels of thema van de telefoon. */
+    @Test fun kopieVanDeComputerLaatHomeHeel() = runBlocking {
+        hub.store.settings.update { it.copy(themeMode = nl.serverhub.app.model.ThemeMode.LIGHT) }; val blocks = hub.store.widgets.get()
+        hub.applyConfig(nl.serverhub.app.backup.ConfigSnapshot(settings = nl.serverhub.app.model.AppSettings(), profiles = listOf(nl.serverhub.app.model.ServerProfile(name = "Thuis")), apps = emptyList(), widgets = emptyList(), notifRules = emptyList()))
+        assertEquals("Thuis", hub.store.profiles.get().single().name); assertEquals(blocks, hub.store.widgets.get()); assertTrue(hub.store.notifRules.get().isNotEmpty())
+        assertEquals(nl.serverhub.app.model.ThemeMode.LIGHT, hub.store.settings.get().themeMode); assertTrue(hub.store.settings.get().onboardingDone)
+    }
+
     /** Met Apps als startpagina: Terug gaat naar Home, en vanaf Home uit de app. Dat bleef eerst heen en weer springen. */
     @Test fun terugVerlaatDeAppOokMetEenAndereStartpagina() {
         runBlocking { hub.store.settings.update { it.copy(startPage = "apps", onboardingDone = true) } }

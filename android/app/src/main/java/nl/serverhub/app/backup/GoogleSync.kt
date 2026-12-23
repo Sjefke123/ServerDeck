@@ -68,7 +68,7 @@ class GoogleSync(private val app: HubApp) {
         val r = engine.sync(token, choice)
         app.secrets.put(ON, "1"); enabled.value = true
         conflict.value = r == SyncResult.CONFLICT
-        say(when (r) { SyncResult.CONFLICT -> null; SyncResult.RESTORED -> "Your servers and apps were restored from Google."; SyncResult.UPLOADED -> "Saved to your Google account."; SyncResult.UP_TO_DATE -> "Everything is up to date." })
+        say(when (r) { SyncResult.CONFLICT -> null; SyncResult.RESTORED -> "Your servers and apps were restored from Google."; SyncResult.UPLOADED -> "Saved to your Google account."; SyncResult.UP_TO_DATE -> "Everything is up to date."; SyncResult.NEWER -> "Your Google account has newer data. Tap Sync now." })
         return r
     }
     fun setPassword(p: String) = app.secrets.put(SyncEngine.PASSWORD, p)

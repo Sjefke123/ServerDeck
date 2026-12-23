@@ -77,7 +77,8 @@ class MonitorRepository(
             // Houd de trage onderdelen van de vorige snapshot vast bij een 'snelle' ronde
             val prev = _snapshot.value
             if (s.serverReachable && s.updates != null) lastUpdatesAt = System.currentTimeMillis()
-            if (s.serverReachable && withSlow) slowAt = System.currentTimeMillis()
+            // na een onderbreking meteen alles opnieuw ophalen, anders ontbreken containers en apps nog een minuut
+            if (!s.serverReachable) slowAt = 0 else if (withSlow) slowAt = System.currentTimeMillis()
             if (!withSlow && s.serverReachable) s.copy(docker = prev.docker, services = prev.services, backup = prev.backup, updates = prev.updates, reboot = prev.reboot, appHealth = prev.appHealth, appNames = prev.appNames)
             else if (s.serverReachable && s.updates == null) s.copy(updates = prev.updates) else s
         }

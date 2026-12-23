@@ -45,6 +45,7 @@ private fun app(show: State<Int>) = application {
         }
         LaunchedEffect(app) {
             app.resume(); launch { app.updater.check(silent = true, mayAutoInstall = true) }
+            launch { var told: String? = null; delay(10_000); while (true) { val say = try { withContext(Dispatchers.IO) { app.google.background() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { app.log.add("WARN", "google", e.message ?: "Sync failed"); null }; if (say != null && say != told) app.toasts.show(say); told = say ?: told; delay(15 * 60_000L) } }
             launch { delay(20_000); if (FastStart.needed()) { val ok = runCatching { FastStart.make() }; app.log.add(if (ok.getOrNull() == true) "INFO" else "WARN", "start", if (ok.getOrNull() == true) "Prepared a faster start" else "Could not prepare a faster start${ok.exceptionOrNull()?.let { ": ${it.message}" } ?: ""}") } }
             while (true) { withContext(Dispatchers.IO) { runCatching { RestorePoints(app.store.dir).daily() }.onFailure { app.log.add("WARN", "backup", "Daily restore point failed: ${it.message}") } }; delay(6 * 3600_000L); app.updater.check(silent = true) }
         }

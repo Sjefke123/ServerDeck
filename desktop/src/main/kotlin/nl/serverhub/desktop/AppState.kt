@@ -32,7 +32,7 @@ fun initialTheme(store: DesktopStore): String = store.setting("theme", "").ifBla
 
 /** Alles wat de vensters delen. */
 class AppState(val store: DesktopStore, val log: AppLog, val scope: CoroutineScope, private val notifySystem: (String, String) -> Unit = { _, _ -> }, val trayAvailable: Boolean = false, private val onRestart: () -> Unit = {}) : DeckHost {
-    val prefs = Prefs(store); override val toasts = Toasts(scope); val updater = AppUpdater(store, scope, log); val icons = IconStore(java.io.File(store.dir, "icons"))
+    val prefs = Prefs(store); override val toasts = Toasts(scope); val updater = AppUpdater(store, scope, log); val google = DesktopGoogle(store); val icons = IconStore(java.io.File(store.dir, "icons"))
     var profiles by mutableStateOf(store.profiles()); private set
     val conns = mutableStateMapOf<String, Conn>(); var activeId by mutableStateOf<String?>(null); private set
     val active: Conn? get() = activeId?.let { conns[it] }

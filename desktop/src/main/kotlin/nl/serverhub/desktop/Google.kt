@@ -94,9 +94,23 @@ class GoogleAuth(private val store: DesktopStore, private val tokenUrl: String =
     companion object { const val ID = "gsync_client_id"; const val SECRET = "gsync_client_secret"; const val REFRESH = "gsync_refresh" }
 }
 
+/** Eén koppeling voor de hele app, zodat het scherm en de achtergrond nooit tegelijk bezig zijn. */
+class DesktopGoogle(store: DesktopStore) {
+    val auth = GoogleAuth(store); val engine = SyncEngine(DesktopSyncDevice(store))
+    /** Bewaart wijzigingen van deze computer. Zet nooit ongevraagd iets terug terwijl je werkt; geeft dan een zin om te tonen. */
+    suspend fun background(): String? {
+        if (!auth.signedIn) return null
+        return when (engine.sync(auth.token(), allowRestore = false)) {
+            SyncResult.NEWER -> "Your Google account has newer servers or apps. Open Settings and choose Sync now."
+            SyncResult.CONFLICT -> "This computer and your Google account contain different data. Open Settings to choose which to keep."
+            else -> null
+        }
+    }
+}
+
 @Composable
 fun GooglePanel(app: AppState, onRestored: () -> Unit) {
-    val store = app.store; val auth = remember { GoogleAuth(store) }; val engine = remember { SyncEngine(DesktopSyncDevice(store)) }; val scope = rememberCoroutineScope()
+    val store = app.store; val auth = app.google.auth; val engine = app.google.engine; val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(auth.signedIn) }; var ask by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<String?>(null) }; var bad by remember { mutableStateOf(false) }; var conflict by remember { mutableStateOf(false) }
     fun run(choice: SyncChoice, login: Boolean = false) {
         busy = true; bad = false
