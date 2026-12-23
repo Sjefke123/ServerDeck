@@ -115,6 +115,7 @@ object Updates {
         if (kind == InstallKind.WINDOWS) return """
             Start-Transcript -Path ${p(log)} -Force | Out-Null
             Get-Process -Name ServerDeck -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+            Get-Process -Name ServerDeck -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             ${'$'}r = Start-Process msiexec.exe -ArgumentList ('/i "' + ${p(file)} + '" /passive /norestart') -Wait -PassThru
             "msiexec code ${'$'}(${'$'}r.ExitCode)"
             if (${'$'}r.ExitCode -in 0, 3010) { Remove-Item -LiteralPath ${p(file)} -Force -ErrorAction SilentlyContinue; 'update-ok' } else { 'update-failed' }

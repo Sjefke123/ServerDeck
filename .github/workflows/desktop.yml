@@ -1,33 +1,168 @@
-# Zet elke versie op één GitHub Release: de Android-APK meteen, daarna de installers voor Windows, macOS en Linux.
-# Start vanzelf bij een nieuwe versie, of met de hand: Actions -> "Release" -> Run workflow.
+# Bouwt de installatiebestanden, probeert ze echt uit op schone systemen en zet een nieuwe versie pas op GitHub als alles geslaagd is.
+# Op een werktak (claude/**): alleen bouwen en proberen. Op main, met een nieuw versienummer: ook uitbrengen.
+# Met de hand: Actions -> "Release" -> Run workflow.
 name: Release
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ["desktop/**", "output/update.json", "install.sh", "install.ps1", ".github/workflows/desktop.yml"]
+    branches: [main, "claude/**"]
+    paths: ["desktop/**", "shared/**", "output/update.json", "install.sh", "install.ps1", "scripts/test-*", "scripts/print-shots.py", "scripts/mac-arm64.sh", ".github/workflows/desktop.yml"]
 
-concurrency: { group: release, cancel-in-progress: true }
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}   # een uitgave nooit halverwege afbreken
 
-permissions:
-  contents: write
+permissions: { contents: read }
 
 env:
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
+  DOWNLOADS: https://github.com/${{ github.repository }}/releases
 
 jobs:
-  android:
-    runs-on: ubuntu-latest
-    outputs: { tag: "${{ steps.v.outputs.tag }}" }
+  bouwen:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, label: linux-x64 }   # 22.04: het pakket werkt dan ook op oudere systemen, zoals Debian 12
+          - { os: ubuntu-22.04-arm, label: linux-arm64 }
+          - { os: windows-latest, label: windows-x64 }
+          - { os: macos-15-intel, label: macos }     # ook de versie voor Apple-chips: GitHub geeft dit project geen Mac met Apple-chip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
+      - id: arm
+        if: runner.os == 'macOS'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", architecture: aarch64, check-latest: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", check-latest: true, cache: gradle }
+      - name: Tests en installatiebestand
+        working-directory: desktop
+        run: ./gradlew test packageDistributionForCurrentOS createDistributable --no-daemon
+      - name: Klaarzetten
+        run: |
+          mkdir uit; b=desktop/build/compose/binaries/main; grep -oE 'versionName = "[^"]+' android/app/build.gradle.kts | cut -d'"' -f2 > uit/version.txt
+          case "${{ matrix.label }}" in
+            linux-*) cp $b/deb/*.deb "uit/ServerDeck-${{ matrix.label }}.deb"; tar -czf "uit/ServerDeck-${{ matrix.label }}.tar.gz" -C $b/app ServerDeck; dpkg-deb -I uit/*.deb | grep Depends ;;
+            windows-x64) cp $b/msi/*.msi uit/ServerDeck-windows-x64.msi ;;
+            macos) cp $b/dmg/*.dmg uit/ServerDeck-macos-intel.dmg ;;
+          esac; ls -l uit
+      - name: Versie voor Apple-chips, en de losse jar voor alle systemen
+        if: runner.os == 'macOS'
+        run: |
+          (cd desktop && ./gradlew packageUberJarForCurrentOS -PallSystems --no-daemon -q); cp desktop/build/compose/jars/*.jar uit/ServerDeck-any-os-java17.jar
+          scripts/mac-arm64.sh "${{ steps.arm.outputs.path }}" "$PWD/uit/ServerDeck-macos-arm64.dmg"
+      - uses: actions/upload-artifact@v4
+        with: { name: "bestanden-${{ matrix.label }}", path: uit, retention-days: 3, if-no-files-found: error }
+
+  # ---------- echt installeren, op schone systemen zonder Java ----------
+  linux:
+    needs: bouwen
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [x64]
+        systeem: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "fedora:latest", nobara, "archlinux:latest", "opensuse/tumbleweed", "opensuse/leap:latest", "almalinux:9"]
+        include:
+          - { cpu: arm64, systeem: "debian:12" }
+          - { cpu: arm64, systeem: "fedora:latest" }
+    runs-on: ${{ matrix.cpu == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: "bestanden-linux-${{ matrix.cpu }}", path: uit }
+      - name: Proef
+        run: |
+          (cd uit && sha256sum ServerDeck-* > SHA256SUMS); mkdir -m 777 foto; s="${{ matrix.systeem }}"; extra=""
+          if [ "$s" = nobara ]; then s=fedora:latest; extra="-e NOBARA=1"; fi
+          vorige=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          docker run --rm $extra -e VORIGE="$DOWNLOADS/download/$vorige" -v "$PWD:/src:ro" -v "$PWD/uit:/dist:ro" -v "$PWD/foto:/shots" "$s" bash /src/scripts/test-install.sh /dist /shots
+      - if: always()
+        run: python3 scripts/print-shots.py foto
+
+  windows:
+    needs: bouwen
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bestanden-windows-x64, path: uit }
+      - name: Proef
+        shell: pwsh
+        run: |
+          "$((Get-FileHash uit/ServerDeck-windows-x64.msi).Hash.ToLower())  ServerDeck-windows-x64.msi`n" | Set-Content -NoNewline uit/SHA256SUMS
+          $vorige = gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name
+          ./scripts/test-install.ps1 uit foto "$env:DOWNLOADS/download/$vorige"
+      - if: always()
+        run: python scripts/print-shots.py foto
+
+  mac:
+    needs: bouwen
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bestanden-macos, path: uit }
+      - name: Proef
+        run: |
+          (cd uit && shasum -a 256 ServerDeck-* > SHA256SUMS); vorige=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          VORIGE="$DOWNLOADS/download/$vorige" scripts/test-mac.sh uit foto
+      - if: always()
+        run: python3 scripts/print-shots.py foto
+
+  jar:
+    needs: bouwen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bestanden-macos, path: uit }
+      - name: Losse jar met Java 17
+        run: |
+          mkdir -m 777 foto; docker run --rm -v "$PWD/uit:/dist:ro" -v "$PWD/foto:/shots" eclipse-temurin:17 bash -c '
+            set -e; apt-get update -qq; apt-get install -y -qq xvfb x11-utils libgl1 libxi6 libxtst6 libxrender1 libfontconfig1 fonts-dejavu-core >/dev/null 2>&1
+            v=$(java -jar /dist/ServerDeck-any-os-java17.jar --version | tail -1); echo "versie $v"; [ "$v" = "$(cat /dist/version.txt)" ]
+            Xvfb :9 -screen 0 1280x860x24 -fbdir /shots & sleep 2; DISPLAY=:9 java -jar /dist/ServerDeck-any-os-java17.jar & for i in $(seq 40); do xwininfo -display :9 -root -tree | grep -q "\"ServerDeck\"" && break; sleep 1; done
+            sleep 6; xwininfo -display :9 -root -tree | grep "\"ServerDeck\""; cp /shots/Xvfb_screen0 /shots/jar.xwd; rm -f /shots/Xvfb_screen0; chmod a+rw /shots/*'
+          python3 scripts/print-shots.py foto
+      - name: Duidelijke weigering op een Linux waar het niet kan (Alpine)
+        run: docker run --rm -v "$PWD/install.sh:/install.sh:ro" alpine sh -c 'apk add -q bash curl; bash /install.sh; test $? = 1' 2>&1 | tee uitleg.txt; grep -q "uses musl" uitleg.txt
+
+  # ---------- uitbrengen: alleen op main, alleen als alles hierboven geslaagd is ----------
+  uitgeven:
+    if: github.ref == 'refs/heads/main'
+    needs: [linux, windows, mac, jar]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write, id-token: write, attestations: write }
+    outputs: { tag: "${{ steps.v.outputs.tag }}", vorige: "${{ steps.v.outputs.vorige }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "bestanden-*", path: uit, merge-multiple: true }
       - id: v
         run: |
-          VER=$(jq -r .versionName output/update.json); echo "tag=v$VER" >> "$GITHUB_OUTPUT"
-          APK=$(jq -r .apk output/update.json); echo "$(jq -r .sha256 output/update.json)  $APK" | sha256sum -c
-          cp "$APK" ServerDeck-android.apk
+          VER=$(jq -r .versionName output/update.json); [ "$VER" = "$(cat uit/version.txt)" ] || { echo "::error::output/update.json is $VER, maar de app is $(cat uit/version.txt)"; exit 1; }
+          if gh api "repos/$GH_REPO/releases/tags/v$VER" >/dev/null 2>&1; then echo "v$VER is al uitgebracht. Verhoog het versienummer om iets nieuws uit te brengen."; exit 0; fi
+          APK=$(jq -r .apk output/update.json); echo "$(jq -r .sha256 output/update.json)  $APK" | sha256sum -c; cp "$APK" uit/ServerDeck-android.apk
+          rm uit/version.txt; (cd uit && sha256sum ServerDeck-* > SHA256SUMS && cat SHA256SUMS)
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"; echo "vorige=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+      - name: Bewijs dat GitHub deze bestanden zelf gebouwd heeft (de app controleert dit bij het bijwerken)
+        if: steps.v.outputs.tag
+        uses: actions/attest-build-provenance@v2
+        with: { subject-path: "uit/ServerDeck-*" }
+      - name: Uitbrengen
+        if: steps.v.outputs.tag
+        run: |
+          TAG=${{ steps.v.outputs.tag }}; VER=${TAG#v}
           cat > notes.md <<NOTES
           **Android:** download \`ServerDeck-android.apk\` hieronder.
 
@@ -37,107 +172,59 @@ jobs:
 
           $(grep -F "| $VER |" output/VERSIES.md | awk -F'|' '{print $5}')
           NOTES
-          gh release view "v$VER" >/dev/null 2>&1 || gh release create "v$VER" --target "$GITHUB_SHA" --title "ServerDeck $VER" --notes-file notes.md --latest
-          gh release upload "v$VER" ServerDeck-android.apk --clobber
+          # eerst als concept met alle bestanden erbij, daarna in één keer zichtbaar
+          for id in $(gh api "repos/$GH_REPO/releases?per_page=30" --jq ".[]|select(.draft and .tag_name==\"$TAG\")|.id"); do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done
+          gh release create "$TAG" uit/* --draft --target "$GITHUB_SHA" --title "ServerDeck $VER" --notes-file notes.md
+          gh release edit "$TAG" --draft=false --latest
 
-  desktop:
-    needs: android
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # 22.04: het pakket werkt dan ook op Debian 12
-          - { os: ubuntu-22.04,   label: linux-x64,   ext: deb }
-          - { os: ubuntu-22.04-arm, label: linux-arm64, ext: deb }
-          - { os: windows-latest, label: windows-x64, ext: msi }
-          - { os: macos-26,       label: macos-arm64, ext: dmg }
-          - { os: macos-15-intel, label: macos-intel, ext: dmg }
+  # ---------- precies wat gebruikers doen, met de echte adressen ----------
+  nacontrole:
+    needs: uitgeven
+    if: needs.uitgeven.outputs.tag
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, windows-latest, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
-    defaults: { run: { shell: bash } }
+    timeout-minutes: 30
+    env: { TAG: "${{ needs.uitgeven.outputs.tag }}", VORIGE: "${{ needs.uitgeven.outputs.vorige }}", SERVERDECK_GH_TOKEN: "${{ github.token }}" }   # token: anders kan GitHub de vele proeven tegelijk afremmen
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "21" }
-      - name: Tests en installer
-        working-directory: desktop
-        run: ./gradlew test packageDistributionForCurrentOS --no-daemon
-      - name: Op de Release zetten
-        run: |
-          cp "$(find desktop/build/compose/binaries -name '*.${{ matrix.ext }}' | head -1)" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}"
-          gh release upload "${{ needs.android.outputs.tag }}" "ServerDeck-${{ matrix.label }}.${{ matrix.ext }}" --clobber
-      - name: Los Linux-pakket (voor Fedora, Nobara, Arch)
+      - name: Alle bestanden zijn te downloaden en kloppen
         if: runner.os == 'Linux'
         run: |
-          (cd desktop && ./gradlew createDistributable --no-daemon)
-          tar -czf "ServerDeck-${{ matrix.label }}.tar.gz" -C desktop/build/compose/binaries/main/app ServerDeck
-          gh release upload "${{ needs.android.outputs.tag }}" "ServerDeck-${{ matrix.label }}.tar.gz" --clobber
-      - name: Jar voor alle systemen
-        if: matrix.label == 'linux-x64'
+          curl -fsSL -O "$DOWNLOADS/latest/download/SHA256SUMS"; cut -c67- SHA256SUMS | xargs -P4 -I{} curl -fsSL --retry 3 -O "$DOWNLOADS/latest/download/{}"; sha256sum -c SHA256SUMS; [ "$(wc -l < SHA256SUMS)" = 9 ]
+          # zonder inloggen, zoals de app het doet
+          for s in $(cut -c1-64 SHA256SUMS); do n=$(curl -fsS "https://api.github.com/repos/$GH_REPO/attestations/sha256:$s" | jq '.attestations|length'); [ "$n" -ge 1 ]; done; echo "herkomst klopt"
+      - name: Commando en update-knop op Fedora
+        if: runner.os == 'Linux'
         run: |
-          (cd desktop && ./gradlew packageUberJarForCurrentOS --no-daemon)
-          cp desktop/build/compose/jars/*.jar ServerDeck-any-os-java17.jar
-          gh release upload "${{ needs.android.outputs.tag }}" ServerDeck-any-os-java17.jar --clobber
-
-      # Proef: precies het commando dat gebruikers draaien, en daarna de app starten
-      - name: Proefinstallatie Windows
+          docker run --rm -e SERVERDECK_GH_TOKEN -e TAG -e VORIGE -e DOWNLOADS -e GH_REPO fedora:latest bash -c '
+            set -e; dnf install -y -q tar gzip procps-ng util-linux xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst mesa-libGL fontconfig freetype harfbuzz dejavu-sans-fonts >/dev/null 2>&1; useradd -m jan; Xvfb :9 >/dev/null 2>&1 & sleep 3
+            run() { su jan -c "export DISPLAY=:9; cd; $1"; }; get="curl -fsSL https://raw.githubusercontent.com/$GH_REPO/main/install.sh"
+            knop() { run "rm -f .serverdeck/update.log; .local/bin/serverdeck --reinstall"; for i in $(seq 60); do run "grep -qsE ^update- .serverdeck/update.log" && break; sleep 2; done; run "cat .serverdeck/update.log"; run "grep -q ^update-ok .serverdeck/update.log"; [ "$(run ".local/bin/serverdeck --version" | tail -1)" = "${TAG#v}" ]; sleep 8; pgrep -u jan -f bin/ServerDeck >/dev/null; pkill -u jan -f bin/ServerDeck; sleep 2; }
+            run "SERVERDECK_BASE=$DOWNLOADS/download/$VORIGE bash <($get) 2>&1 | tail -3"; run ".local/bin/serverdeck --version"; knop; echo "update-knop $VORIGE -> $TAG OK"
+            knop; echo "update-knop van de nieuwe versie zelf OK"
+            run "$get | bash 2>&1 | tail -3"; [ "$(run ".local/bin/serverdeck --version" | tail -1)" = "${TAG#v}" ]; echo "commando OK"'
+      - name: Commando en update-knop op Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Get-Content -Raw ./install.ps1 | Invoke-Expression
-          $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'
-          $p = Start-Process $exe -PassThru; Start-Sleep 15
-          if ($p.HasExited) { throw "ServerDeck stopte meteen (code $($p.ExitCode))" }; "start OK"
-          Stop-Process -Id $p.Id; Start-Sleep 2
-      - name: Proef update-knop Windows (vorige versie naar deze)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          # Een echte upgrade: dezelfde versie opnieuw installeren weigert msiexec, en dat komt in het echt niet voor.
-          $new = "${{ needs.android.outputs.tag }}"
-          $prev = gh release list --limit 20 --json tagName --jq '.[].tagName' | Where-Object { $_ -match '^v\d' -and $_ -ne $new -and [version]$_.Substring(1) -ge [version]'1.10.1' } | Select-Object -First 1
-          if (-not $prev) { "nog geen vorige versie met update-knop"; exit 0 }
-          $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'
-          $u = Start-Process msiexec.exe -ArgumentList "/x `"$((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck').PSChildName)`" /passive /norestart" -Wait -PassThru
-          gh release download $prev --pattern ServerDeck-windows-x64.msi --output prev.msi
-          $i = Start-Process msiexec.exe -ArgumentList "/i `"$PWD\prev.msi`" /passive /norestart" -Wait -PassThru; "$prev -> $($i.ExitCode)"
-          $env:SERVERDECK_GH_TOKEN = $env:GH_TOKEN; Start-Process $exe -ArgumentList '--reinstall'
-          $log = Join-Path $HOME '.serverdeck/update.log'
-          for ($n = 0; $n -lt 60; $n++) { Start-Sleep 5; if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^update-(ok|failed)' -Quiet)) { break } }
-          Start-Sleep 12; Get-Content $log
-          if (-not (Select-String -Path $log -Pattern '^update-ok' -Quiet)) { throw 'update mislukt' }
-          if (-not (Get-Process ServerDeck -ErrorAction SilentlyContinue)) { throw 'app draait niet na de update' }; 'update OK'
-      - name: Proefinstallatie macOS
+          $exe = Join-Path $env:LOCALAPPDATA 'ServerDeck\ServerDeck.exe'; $log = Join-Path $HOME '.serverdeck/update.log'; $cmd = "irm https://raw.githubusercontent.com/$env:GH_REPO/main/install.ps1 | iex"
+          function Version { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -eq 'ServerDeck').DisplayVersion }
+          $env:SERVERDECK_BASE = "$env:DOWNLOADS/download/$env:VORIGE"; powershell -NoProfile -ExecutionPolicy Bypass -Command $cmd; Remove-Item Env:SERVERDECK_BASE; "nu: $(Version)"
+          Start-Process $exe -ArgumentList '--reinstall'
+          foreach ($n in 1..60) { Start-Sleep 5; if ((Test-Path $log) -and (Select-String -Path $log -Pattern '^update-(ok|failed)' -Quiet)) { break } }
+          Start-Sleep 12; Get-Content $log; if ((Version) -ne $env:TAG.Substring(1)) { throw "nog steeds $(Version)" }; if (-not (Get-Process ServerDeck -ErrorAction SilentlyContinue)) { throw 'de app draait niet na de update' }; "update-knop $env:VORIGE -> $env:TAG OK"
+          powershell -NoProfile -ExecutionPolicy Bypass -Command $cmd; if ($LASTEXITCODE -ne 0 -or (Version) -ne $env:TAG.Substring(1)) { throw 'het commando werkt niet' }; 'commando OK'
+      - name: Commando en update-knop op macOS
         if: runner.os == 'macOS'
         run: |
-          cat install.sh | bash
-          /Applications/ServerDeck.app/Contents/MacOS/ServerDeck & P=$!; sleep 15; kill -0 $P && kill $P && echo OK; sleep 2
-          export SERVERDECK_GH_TOKEN="$GH_TOKEN"; /Applications/ServerDeck.app/Contents/MacOS/ServerDeck --reinstall
-          for i in $(seq 60); do grep -qsE "^update-(ok|failed)" ~/.serverdeck/update.log && break; sleep 5; done; sleep 12
-          cat ~/.serverdeck/update.log; grep -q "^update-ok" ~/.serverdeck/update.log; pgrep -f ServerDeck.app/Contents/MacOS/ServerDeck
-      - name: Proefinstallatie Linux
-        if: runner.os == 'Linux'
-        run: |
-          cat install.sh | bash
-          sudo apt-get install -y -q xvfb >/dev/null
-          Xvfb :9 & sleep 2; DISPLAY=:9 /opt/serverdeck/bin/ServerDeck & P=$!; sleep 15; kill -0 $P && kill $P && echo OK
-      - name: Proefinstallatie Fedora (zoals Nobara, zonder Java)
-        if: runner.os == 'Linux'
-        run: |
-          docker run --rm -e SERVERDECK_GH_TOKEN="$GH_TOKEN" -v "$PWD/install.sh:/install.sh:ro" fedora:latest bash -c '
-            set -e
-            dnf install -y -q tar gzip procps-ng util-linux xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst libXrandr mesa-libGL fontconfig dejavu-sans-fonts >/dev/null
-            useradd -m jan; su jan -c "bash < /install.sh"
-            su jan -c "Xvfb :9 & sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck & P=\$!; sleep 15; kill -0 \$P && echo OK; kill \$P; sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck --reinstall; sleep 40; cat ~/.serverdeck/update.log; grep -q ^update-ok ~/.serverdeck/update.log && pgrep -f serverdeck/ServerDeck/bin/ServerDeck && echo UPDATE-OK"'
-      - name: Proef update van vorige versie (Fedora)
-        if: matrix.label == 'linux-x64'
-        run: |
-          new="${{ needs.android.outputs.tag }}"
-          prev=$(gh release list --limit 20 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]' | grep -vx "$new" | head -1)
-          [ -n "$prev" ] || { echo "geen vorige versie"; exit 0; }
-          docker run --rm -e SERVERDECK_GH_TOKEN="$GH_TOKEN" -e PREV="$prev" -e NEW="${new#v}" -v "$PWD/install.sh:/install.sh:ro" fedora:latest bash -c '
-            set -e
-            dnf install -y -q tar gzip procps-ng util-linux xorg-x11-server-Xvfb libX11 libXext libXi libXrender libXtst libXrandr mesa-libGL fontconfig dejavu-sans-fonts >/dev/null
-            useradd -m jan
-            su jan -c "SERVERDECK_BASE=https://github.com/'"$GH_REPO"'/releases/download/$PREV bash < /install.sh"
-            su jan -c "Xvfb :9 & sleep 2; DISPLAY=:9 ~/.local/bin/serverdeck --reinstall; sleep 40; cat ~/.serverdeck/update.log; grep -q ^update-ok ~/.serverdeck/update.log"
-            su jan -c "~/.local/bin/serverdeck --version" | tee /tmp/v; grep -qx "$NEW" /tmp/v && echo "UPDATE $PREV -> $NEW OK"'
+          get="https://raw.githubusercontent.com/$GH_REPO/main/install.sh"; bin=/Applications/ServerDeck.app/Contents/MacOS/ServerDeck; curl -fsSL "$get" | SERVERDECK_BASE="$DOWNLOADS/download/$VORIGE" bash; $bin --version
+          knop() { rm -f ~/.serverdeck/update.log; $bin --reinstall; for i in $(seq 60); do grep -qsE "^update-(ok|failed)" ~/.serverdeck/update.log && break; sleep 3; done; cat ~/.serverdeck/update.log; grep -q "^update-ok" ~/.serverdeck/update.log; [ "$($bin --version)" = "${TAG#v}" ]; sleep 8; pgrep -f "$bin" >/dev/null; pkill -f "$bin"; sleep 2; }
+          knop; echo "update-knop $VORIGE -> $TAG OK"; knop; echo "update-knop van de nieuwe versie zelf OK"; curl -fsSL "$get" | bash; [ "$($bin --version)" = "${TAG#v}" ]; echo "commando OK"
+
+  # Gaat er na het uitbrengen toch iets mis, dan krijgt iedereen weer de vorige versie aangeboden
+  terugdraaien:
+    needs: [uitgeven, nacontrole]
+    if: failure() && needs.uitgeven.outputs.tag
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - run: gh release edit "${{ needs.uitgeven.outputs.vorige }}" --latest; gh release edit "${{ needs.uitgeven.outputs.tag }}" --prerelease; echo "::error::De nacontrole is mislukt; ${{ needs.uitgeven.outputs.vorige }} is weer de aangeboden versie."

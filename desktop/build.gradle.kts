@@ -14,13 +14,26 @@ val appVersion = Regex("versionName = \"([^\"]+)\"").find(file("../android/app/b
 group = "nl.serverhub"
 version = appVersion
 
+// Van de 36 MB aan pictogrammen gaan alleen de gebruikte mee. Gezocht in de gecompileerde code, dus er kan er geen ontbreken.
+val allIcons: Configuration by configurations.creating
+val usedIcons by tasks.registering(Jar::class) {
+    val classes = tasks.compileKotlin.flatMap { it.destinationDirectory }; inputs.dir(classes)
+    archiveBaseName.set("icons"); archiveVersion.set("")
+    from({
+        val name = Regex("androidx/compose/material/icons/[a-z/]+/\\w+Kt")
+        val used = classes.get().asFile.walk().filter { it.extension == "class" }.flatMap { f -> name.findAll(f.readText(Charsets.ISO_8859_1)).map { it.value + ".class" } }.toSet()
+        zipTree(allIcons.singleFile).matching { include(used) }
+    })
+}
 dependencies {
     implementation(compose.desktop.currentOs)
-    // natives voor alle drie de besturingssystemen in één uber-jar
-    runtimeOnly(compose.desktop.linux_x64); runtimeOnly(compose.desktop.linux_arm64); runtimeOnly(compose.desktop.windows_x64)
-    runtimeOnly(compose.desktop.macos_x64); runtimeOnly(compose.desktop.macos_arm64)
+    // Een installer krijgt alleen de onderdelen van zijn eigen systeem. De losse jar (-PallSystems) draait overal en krijgt ze allemaal.
+    if (providers.gradleProperty("allSystems").isPresent) {
+        runtimeOnly(compose.desktop.linux_x64); runtimeOnly(compose.desktop.linux_arm64); runtimeOnly(compose.desktop.windows_x64)
+        runtimeOnly(compose.desktop.macos_x64); runtimeOnly(compose.desktop.macos_arm64)
+    }
     implementation(compose.material3)
-    implementation(compose.materialIconsExtended)
+    compileOnly(compose.materialIconsExtended); allIcons("org.jetbrains.compose.material:material-icons-extended-desktop:1.7.3") { isTransitive = false }; runtimeOnly(files(tasks.named("usedIcons")))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.github.mwiede:jsch:0.2.20")

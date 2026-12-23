@@ -48,6 +48,15 @@ class RestorePointTest {
     }
 }
 
+/** De installer bevat alleen de pictogrammen die de app gebruikt; deze test bewaakt dat er geen ontbreekt. */
+class PackagedIconsTest {
+    @Test fun everyIconThatIsUsedIsIncluded() {
+        val code = File(Class.forName("nl.serverhub.desktop.MainKt").protectionDomain.codeSource.location.toURI()); val name = Regex("androidx/compose/material/icons/[a-z/]+/\\w+Kt")
+        val used = code.walk().filter { it.extension == "class" }.flatMap { f -> name.findAll(f.readText(Charsets.ISO_8859_1)).map { it.value.replace('/', '.') } }.toSet()
+        assertTrue(used.size > 80, "found only ${used.size}"); assertEquals(emptyList(), used.filter { runCatching { Class.forName(it) }.isFailure })
+    }
+}
+
 class SizeTextTest {
     @Test fun dockerSizesLookLikeAllOtherSizes() {
         assertEquals("6.1 MB", Fmt.docker("6.066MiB")); assertEquals("1.5 GB", Fmt.docker("1.5GiB")); assertEquals("512 B", Fmt.docker("512B")); assertEquals("954 MB", Fmt.docker("1GB")); assertEquals("12 KB", Fmt.docker("12KiB").replace(".0", "")); assertEquals("--", Fmt.docker("--"))
