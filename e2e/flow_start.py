@@ -80,7 +80,7 @@ def _(): tap("Change address", secs=3) if seen("Change address") else press(find
 def _(): tab_n = wait("tabs", 5); press(tab_n, 2); shot("tabbladen"); assert seen("Testsite binnen") and seen("Uptime Kuma"), texts()[:40]
 @step("Tabbladen blijven na afsluiten; cookie ook")
 def _():
-    key(3); time.sleep(2); sh(f"am kill {PKG}"); time.sleep(2); assert not sh(f"pidof {PKG}").strip(), "app leeft nog"; start(); wait("Online", 60, True); tab("Open"); wait("Testsite binnen", 10); shot("tabbladen-na-herstart")
+    key(3); time.sleep(2); sh(f"am kill {PKG}"); time.sleep(2); assert not sh(f"pidof {PKG}").strip(), "app leeft nog"; start(); wait("They stay here", 60); shot("terug-waar-ik-was"); tab("Home"); wait("Online", 60, True); tab("Open"); wait("Testsite binnen", 10); shot("tabbladen-na-herstart")
     tap("Testsite binnen", exact=True); f = wait(["Bezoek", "does not open"], 40); shot("tab-na-herstart"); assert f["want"] == "Bezoek" and "Bezoek 1" != f["text"], f["text"]; tap("Back to ServerDeck", exact=True)
 
 def cmd(s): type_text(s); key(66)

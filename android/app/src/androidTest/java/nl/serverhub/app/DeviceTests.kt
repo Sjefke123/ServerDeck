@@ -107,6 +107,15 @@ class DeviceTests {
         main.runOnMainSync { hub.tabs.retry(tab); assertFalse(tab.gone); assertNotNull(hub.tabs.webViewFor(tab, ctx)); hub.tabs.closeAll() }
     }
 
+    /** Het schermtoetsenbord mag er niet tussen zitten: dan kunnen letters van plaats wisselen. */
+    @Test fun echtToetsenbordGaatRechtstreeksNaarDeTerminal() = InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        val got = StringBuilder(); val v = nl.serverhub.app.ssh.TerminalInput(hub).apply { onText = { got.append(it) }; onKey = { got.append(it) } }
+        val keys = android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents("echo Hi".toCharArray())
+        keys.forEach { val used = v.dispatchKeyEventPreIme(it); if (!android.view.KeyEvent.isModifierKey(it.keyCode)) assertTrue("$it", used) }
+        assertTrue(v.dispatchKeyEventPreIme(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER))); assertEquals("echo Hi\r", got.toString())
+        assertFalse(v.dispatchKeyEventPreIme(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)))
+    }
+
     /** Een kopie die door de computer-app is gemaakt kent geen blokken, regels of thema van de telefoon. */
     @Test fun kopieVanDeComputerLaatHomeHeel() = runBlocking {
         hub.store.settings.update { it.copy(themeMode = nl.serverhub.app.model.ThemeMode.LIGHT) }; val blocks = hub.store.widgets.get()

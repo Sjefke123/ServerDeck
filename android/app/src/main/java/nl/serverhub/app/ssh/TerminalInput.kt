@@ -54,6 +54,18 @@ class TerminalInput(ctx: Context) : View(ctx) {
         override fun sendKeyEvent(e: KeyEvent): Boolean = dispatchKeyEvent(e)
     }
 
+    /**
+     * Toetsen van een echt toetsenbord (USB, bluetooth) verwerken we zelf, voordat het schermtoetsenbord ze krijgt. Dat geeft een letter
+     * soms pas terug als de volgende er al staan: "echo" kwam dan aan als "choe".
+     */
+    override fun onKeyPreIme(code: Int, e: KeyEvent): Boolean = when {
+        e.isSystem -> super.onKeyPreIme(code, e)
+        e.action == KeyEvent.ACTION_DOWN && onKeyDown(code, e) -> { held += code; true }
+        e.action == KeyEvent.ACTION_UP && held.remove(code) -> true
+        else -> super.onKeyPreIme(code, e)
+    }
+    private val held = HashSet<Int>()
+
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         if (e.isSystem) return super.onKeyDown(code, e)
         if (e.isCtrlPressed && e.isShiftPressed) { if (code == KeyEvent.KEYCODE_C) { onCopy(); return true }; if (code == KeyEvent.KEYCODE_V) { onPaste(); return true } }
