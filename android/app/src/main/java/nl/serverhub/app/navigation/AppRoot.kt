@@ -91,7 +91,7 @@ fun AppRoot(pendingRoute: String?, consume: () -> Unit) {
                 }
             }
         }
-        UpdateDialog()
+        if (s.onboardingDone || known.isNotEmpty()) UpdateDialog()   // niet over het welkomstscherm heen
     }
 }
 

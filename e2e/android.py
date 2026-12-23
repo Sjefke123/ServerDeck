@@ -81,10 +81,11 @@ def swipe(up=True, frac=0.45, x=None):
 def top():
     for _ in range(3): swipe(False, 0.6)
 def scroll_to(want, tries=12, exact=False, low=0.86):
+    y = None
     for _ in range(tries):
         f = find(want, exact)
-        if f and H*0.06 < f["y"] < H*low: return f
-        swipe(frac=0.35)
+        if f and H*0.06 < f["y"] < H*(0.96 if f["y"] == y else low): return f   # onderaan de pagina kan hij niet hoger
+        y = f and f["y"]; swipe(frac=0.35)
     raise AssertionError(f"niet gevonden na scrollen: {want!r}; zichtbaar: {[s[:46] for s in texts()][:45]}")
 def beside(want, button, exact=False):
     """De knop [button] op dezelfde regel als [want]."""
@@ -100,7 +101,12 @@ def hide_keyboard():
     for _ in range(3):
         if not keyboard(): return
         back(); time.sleep(0.5)
-def field(label): return next((x for x in nodes() if x["cls"].endswith("EditText") and x["desc"] == label), None)
+def field(label):
+    """Het invoerveld met deze naam; 'all' is alle tekst die erin staat."""
+    l = nodes(); a = next((x for x in l if x["desc"] == label), None)
+    if not a: return None
+    i = [x for x in l if x is not a and x["b"][0] >= a["b"][0] and x["b"][1] >= a["b"][1] and x["b"][2] <= a["b"][2] and x["b"][3] <= a["b"][3]]
+    a["all"] = [x["text"] for x in [a, *i] if x["text"]]; return a
 def edit(label, value, secret=False):
     """Vult een invoerveld en controleert dat het er echt staat."""
     f = None
@@ -110,10 +116,10 @@ def edit(label, value, secret=False):
         swipe(frac=0.3)
     assert f, f"veld {label!r} niet gevonden; zichtbaar: {texts()[:40]}"
     press(f, 0.6)
-    if f["text"]: sh("input keycombination 113 29"); key(67)
+    if f["all"]: sh("input keycombination 113 29"); key(67)
     type_text(value); hide_keyboard()
     if not secret:
-        g = field(label); assert g and g["text"] == value, f"veld {label!r} bevat {g and g['text']!r} in plaats van {value!r}"
+        g = field(label); assert g and value in g["all"], f"veld {label!r} bevat {g and g['all']!r} in plaats van {value!r}"
 
 def start(): return sh(f"am start -W -n {PKG}/nl.serverhub.app.MainActivity")
 def alive():
@@ -137,7 +143,8 @@ def step(name, must=False):
         try: fn(); alive(); results.append((name, "OK", f"{time.time()-t:.0f}s")); print(f"[OK]   {name} ({time.time()-t:.0f}s)", flush=True)
         except Exception as e:
             m = f"{type(e).__name__ if not isinstance(e, AssertionError) else ''} {e}".strip().replace(PW, "***")[:1500]; results.append((name, "FOUT", m)); print(f"[FOUT] {name}: {m}", flush=True)
-            try: shot("FOUT-" + re.sub(r"\W+", "-", name)[:40])
+            try:
+                f = re.sub(r"\W+", "-", name)[:40]; shot("FOUT-" + f); open(f"{OUT}/{count:02d}-FOUT-{f}.xml", "w").write(adb("exec-out", "uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml"))
             except Exception: pass
             if must: print("Zonder deze stap heeft de rest geen zin."); finish()
         return fn

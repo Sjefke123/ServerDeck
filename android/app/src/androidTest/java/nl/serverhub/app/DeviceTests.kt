@@ -35,8 +35,11 @@ class DeviceTests {
         hub.secrets.put(SecretStore.sshPassword("p1"), "zeer-geheim-woord"); assertEquals("zeer-geheim-woord", hub.secrets.get(SecretStore.sshPassword("p1")))
         ctx.getSharedPreferences("serverhub_secrets", 0).edit().commit()   // wachten tot alles op schijf staat
         val files = File(ctx.applicationInfo.dataDir).walk().filter { it.isFile && it.length() < 5_000_000 }.toList(); assertTrue(files.any { it.name == "serverhub_secrets.xml" })
-        assertEquals(emptyList<String>(), files.filter { "zeer-geheim-woord" in it.readText(Charsets.ISO_8859_1) }.map { it.name })
+        assertEquals(emptyList<String>(), files.filter { "zeer-geheim-woord" in read(it) }.map { it.name })
     }
+
+    /** Een tijdelijk bestand kan net opgeruimd zijn; al het andere moet leesbaar zijn. */
+    private fun read(f: File): String = try { f.readText(Charsets.ISO_8859_1) } catch (e: java.io.FileNotFoundException) { if (f.exists()) throw e; "" }
 
     @Test fun herstelpuntBrengtAllesTerug() = runBlocking {
         hub.store.profiles.set(listOf(server)); hub.store.apps.set(listOf(AppEntry(id = "a1", name = "Foto's", url = "http://192.0.2.7:2283", profileId = "p1"))); hub.store.settings.update { it.copy(themeMode = ThemeMode.PAPER, activeProfileId = "p1") }; hub.secrets.put(SecretStore.sshPassword("p1"), "geheim-1")

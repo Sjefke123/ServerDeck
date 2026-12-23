@@ -8,8 +8,6 @@ NEW = json.loads(server("curl -fsS https://raw.githubusercontent.com/Sjefke123/S
 @step("Eerste start", must=True)
 def _():
     print(re.findall(r"TotalTime: \d+", start())); wait("Choose your style", 60); shot("welkom")
-@step("Melding dat er een nieuwe versie is")
-def _(): wait(f"ServerDeck {NEW} is ready", 30); shot("update-melding"); tap("Later", exact=True); gone("is ready")
 @step("Thema kiezen kleurt meteen mee")
 def _(): tap("Light", exact=True); shot("welkom-licht"); tap("Midnight", exact=True); shot("welkom-blauw"); swipe(False); tap("AMOLED black", exact=True); swipe(); shot("welkom-onder")
 @step("Fout wachtwoord geeft duidelijke uitleg")
@@ -27,6 +25,8 @@ def _():
         assert "Offline" not in s, f"even 'Offline' te zien: {states}"
         if "Online" in s: break
     print("volgorde:", states, f"na {time.time()-t:.0f}s"); assert "Online" in states, f"geen Online: {l[:40]}"; shot("home")
+@step("Melding dat er een nieuwe versie is, pas na het inloggen")
+def _(): wait(f"ServerDeck {NEW} is ready", 60); shot("update-melding"); tap("Later", exact=True); gone("is ready")
 @step("Er is maar één server")
 def _(): more("Servers"); l = [x for x in texts() if x == f"sjef@{HOST}"]; shot("servers"); assert len(l) == 1, f"{len(l)} servers"
 @step("Home met meters en apps")
