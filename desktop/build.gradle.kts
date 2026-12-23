@@ -33,7 +33,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 
 // Gedeeld met de Android-app: SSH, terminal, herkenning van apps, back-ups (één bron, geen kopieën)
-sourceSets.main { kotlin.srcDir("../shared/kotlin"); resources.srcDir("../shared/resources") }
+sourceSets.main { kotlin.srcDirs("../shared/kotlin", "../shared/ui"); resources.srcDirs("../shared/resources", "../shared/assets") }
 
 compose.desktop {
     application {

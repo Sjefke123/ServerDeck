@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import nl.serverhub.app.model.ServerProfile
 import java.nio.file.Files
 import kotlin.test.*

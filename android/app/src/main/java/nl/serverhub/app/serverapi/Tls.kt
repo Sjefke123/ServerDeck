@@ -51,9 +51,11 @@ object Tls {
         return base.build()
     }
 
-    /** Haalt het leaf-certificaat van een HTTPS-server op ZONDER het te vertrouwen — enkel om de vingerafdruk aan de gebruiker te tonen. */
-    fun fetchLeafFingerprint(url: String): String? = try {
-        val u = URL(url); val port = if (u.port > 0) u.port else 443
+    /** Haalt het leaf-certificaat van een HTTPS-server op ZONDER het te vertrouwen — enkel om de vingerafdruk te tonen of te vergelijken. */
+    fun fetchLeafFingerprint(url: String): String? = try { val u = URL(url); leaf(u.host, if (u.port > 0) u.port else 443, u.host) } catch (e: Exception) { null }
+
+    /** [name]: naam die we de server vragen (SNI); een proxy kiest daarmee het juiste certificaat. */
+    fun leaf(host: String, port: Int, name: String): String? = try {
         var found: String? = null
         val tm = object : X509TrustManager {
             override fun checkClientTrusted(c: Array<out X509Certificate>, a: String) {}
@@ -61,7 +63,10 @@ object Tls {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
         val ctx = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), SecureRandom()) }
-        (ctx.socketFactory.createSocket(u.host, port) as SSLSocket).use { s -> s.soTimeout = 8000; s.startHandshake() }
+        (ctx.socketFactory.createSocket() as SSLSocket).use { s ->
+            if (name.any { it.isLetter() } && ':' !in name) s.sslParameters = s.sslParameters.apply { serverNames = listOf(javax.net.ssl.SNIHostName(name)) }
+            s.connect(java.net.InetSocketAddress(host, port), 8000); s.soTimeout = 8000; s.startHandshake()
+        }
         found
     } catch (e: Exception) { null }
 }

@@ -18,3 +18,5 @@
 -keep class nl.serverhub.app.serverapi.** { *; }
 -keep class org.bouncycastle.** { *; }
 -dontwarn org.bouncycastle.**
+# knop "downloaden" in webapps: wordt vanuit de pagina op naam aangeroepen
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }

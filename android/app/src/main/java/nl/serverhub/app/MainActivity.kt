@@ -1,5 +1,6 @@
 package nl.serverhub.app
 
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -56,7 +57,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        applicationContext.hub.monitor.start()
+        applicationContext.hub.foreground = true; applicationContext.hub.monitor.start()
         if (stoppedAt != 0L && System.currentTimeMillis() - stoppedAt > 30_000) unlocked = false
     }
 
@@ -64,7 +65,9 @@ class MainActivity : FragmentActivity() {
         super.onStop()
         stoppedAt = System.currentTimeMillis()
         applicationContext.hub.tabs.persist()
-        applicationContext.hub.monitor.stop()
+        val hub = applicationContext.hub; hub.foreground = false; hub.monitor.stop()
+        // na een minuut op de achtergrond de verbinding sluiten: die houdt anders de radio en dus de batterij bezig
+        hub.appScope.launch { kotlinx.coroutines.delay(60_000); if (!hub.foreground) hub.clients.closeIdle(hub.busy) }
     }
 
     private fun promptUnlock() {
@@ -75,12 +78,6 @@ class MainActivity : FragmentActivity() {
     @androidx.compose.runtime.Composable
     private fun LockScreen(onUnlock: () -> Unit) {
         LaunchedEffect(Unit) { onUnlock() }
-        Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.Fingerprint, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(16.dp))
-            Text("ServerDeck is locked", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(24.dp))
-            Button(onUnlock) { Text("Unlock") }
-        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { nl.serverhub.ui.Empty(Icons.Rounded.Fingerprint, "ServerDeck is locked", "Use your fingerprint, face or screen lock.") { nl.serverhub.ui.PrimaryButton("Unlock", onClick = onUnlock) } }
     }
 }

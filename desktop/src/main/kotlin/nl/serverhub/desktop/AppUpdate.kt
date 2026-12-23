@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -218,7 +219,7 @@ fun AppUpdatePanel(u: AppUpdater) {
         Spacer(Modifier.height(8.dp)); SwitchRow("Install updates by itself", u.auto, "When ServerDeck starts. A version that does not work is undone automatically.") { u.setAutoUpdate(it) }
         GhostButton("Update history") { history = true }
     }
-    if (notes) DeckDialog("New in ${r?.version}", { notes = false }, 600.dp, buttons = { PrimaryButton("Close") { notes = false } }) { Box(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) { Text(plainNotes(r?.notes.orEmpty()).ifBlank { "No description." }) } }
+    if (notes) DeckDialog("New in ${r?.version}", { notes = false }, 600.dp, buttons = { PrimaryButton("Close") { notes = false } }) { Box { Text(plainNotes(r?.notes.orEmpty()).ifBlank { "No description." }) } }
     if (history) DeckDialog("Update history", { history = false }, buttons = { PrimaryButton("Close") { history = false } }) { val h = remember { u.history() }; if (h.isEmpty()) Muted("No updates yet.") else h.forEach { Small(it, color = deck.text) } }
 }
 /** Release-tekst zonder Markdown-tekens en zonder de installatieopdrachten. */

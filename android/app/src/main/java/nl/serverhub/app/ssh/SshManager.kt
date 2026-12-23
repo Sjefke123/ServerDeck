@@ -1,5 +1,6 @@
 package nl.serverhub.app.ssh
 
+import kotlinx.coroutines.flow.first
 import com.jcraft.jsch.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,14 +18,22 @@ class SshManager(private val store: HubStore, private val secrets: SecretStore, 
     val sessions = MutableStateFlow<List<SshSession>>(emptyList())
     private var counter = 0
 
-    fun open(target: SshTarget): SshSession {
+    /** Titel en eerste opdracht per sessie (bv. "console in container"). */
+    val titles = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile var active: String? = null
+
+    fun open(target: SshTarget, title: String? = null, command: String? = null): SshSession {
         val s = SshSession("ssh-${++counter}", target, { store.knownHosts.get() }, { kh -> store.knownHosts.update { l -> l.filterNot { it.hostPort == kh.hostPort && it.type == kh.type } + kh } }, scope)
+        titles[s.id] = title ?: "Terminal $counter"; active = s.id
         sessions.value = sessions.value + s
         s.connect()
+        if (command != null) scope.launch { s.state.first { it is SshState.Connected }; kotlinx.coroutines.delay(900); s.send(command + "\r") }
         return s
     }
 
-    fun close(id: String) { sessions.value.firstOrNull { it.id == id }?.disconnect(); sessions.value = sessions.value.filterNot { it.id == id } }
+    fun close(id: String) { sessions.value.firstOrNull { it.id == id }?.disconnect(); sessions.value = sessions.value.filterNot { it.id == id }; titles.remove(id) }
+
+    fun closeAll() { sessions.value.map { it.id }.forEach(::close) }
 
     suspend fun forgetHost(hostPort: String) { store.knownHosts.update { l -> l.filterNot { it.hostPort == hostPort } } }
 

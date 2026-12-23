@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import com.sun.net.httpserver.HttpServer
 import nl.serverhub.app.appmanager.AppCatalog
 import nl.serverhub.app.appmanager.WebProbe

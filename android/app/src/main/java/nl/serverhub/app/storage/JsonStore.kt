@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
 
 
 private val Context.hubDataStore: DataStore<Preferences> by preferencesDataStore(name = "serverhub")
+private val Context.metricsDataStore: DataStore<Preferences> by preferencesDataStore(name = "serverhub_metrics")
 
 /** Generieke, getypeerde opslag van één JSON-waarde in DataStore. */
 class JsonStore<T>(
@@ -45,3 +46,12 @@ class JsonStore<T>(
 }
 
 internal fun dataStoreOf(context: Context): DataStore<Preferences> = context.applicationContext.hubDataStore
+internal fun metricsStoreOf(context: Context): DataStore<Preferences> = context.applicationContext.metricsDataStore
+
+internal suspend fun eraseStores(vararg stores: DataStore<Preferences>) { stores.forEach { d -> d.edit { it.clear() } } }
+
+/** Eenmalig verhuizen na een update van de app. */
+internal suspend fun moveKeys(from: DataStore<Preferences>, to: DataStore<Preferences>, names: List<String>) {
+    val old = from.data.first(); val keys = names.map { stringPreferencesKey(it) }.filter { old[it] != null }; if (keys.isEmpty()) return
+    to.edit { p -> keys.forEach { k -> if (p[k] == null) p[k] = old[k]!! } }; from.edit { p -> keys.forEach { p.remove(it) } }
+}

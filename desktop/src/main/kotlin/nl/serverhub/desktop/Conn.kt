@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,8 +16,8 @@ import nl.serverhub.app.ssh.*
 import java.io.File
 
 /** Eén verbonden server: gedeelde SSH-verbinding, bewaking, apps en open terminals. Er kunnen er meerdere tegelijk open zijn. */
-class Conn(profile: ServerProfile, private val password: String?, val store: DesktopStore, speed: () -> ServerMonitor.Speed = { ServerMonitor.Speed.NORMAL }, onAlert: (ServerProfile, nl.serverhub.app.monitoring.Alert) -> Unit = { _, _ -> }, fake: HubBackend? = null) {
-    var profile by mutableStateOf(profile); private set
+class Conn(profile: ServerProfile, private val password: String?, val store: DesktopStore, speed: () -> ServerMonitor.Speed = { ServerMonitor.Speed.NORMAL }, onAlert: (ServerProfile, nl.serverhub.app.monitoring.Alert) -> Unit = { _, _ -> }, fake: HubBackend? = null) : ServerLink {
+    override var profile by mutableStateOf(profile); private set
 
     /** Sleutel: bestand op deze computer, of via Google-sync meegekomen van de telefoon. Bij een sleutelbestand is het wachtwoord de passphrase. */
     private fun target(): SshTarget? {
@@ -28,10 +29,12 @@ class Conn(profile: ServerProfile, private val password: String?, val store: Des
     }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val exec = SshExec({ target() }, { store.knownHosts() }, { store.addKnownHost(it) }, { ErrorSink.log("ssh", it) })
-    var backend: HubBackend by mutableStateOf(fake ?: SshBackend(profile, exec, password, store.audit)); private set
+    override var backend: HubBackend by mutableStateOf(fake ?: SshBackend(profile, exec, password, store.audit)); private set
 
     /** Wijzigingen die de verbinding zelf niet raken (naam, extra mappen, eigen back-upopdracht). */
-    fun updateProfile(p: ServerProfile) { profile = p; store.saveProfile(p); if (backend is SshBackend) backend = SshBackend(p, exec, password, store.audit) }
+    override val system get() = monitor.system; override val docker get() = monitor.docker; override val services get() = monitor.services
+    override fun refresh(slow: Boolean) = monitor.refresh(slow)
+    override fun updateProfile(p: ServerProfile) { profile = p; store.saveProfile(p); if (backend is SshBackend) backend = SshBackend(p, exec, password, store.audit) }
 
     val monitor = ServerMonitor(this, speed, onAlert)
     val apps by lazy { AppsModel(this) }
@@ -39,7 +42,7 @@ class Conn(profile: ServerProfile, private val password: String?, val store: Des
     class Term(val session: SshSession, title: String, val firstCommand: String?) { var title by mutableStateOf(title); var sent = false }
     /** Open terminals: blijven lopen als je naar een andere pagina of server gaat. */
     val terminals = mutableStateListOf<Term>(); var activeTerminal by mutableStateOf(0); private var n = 0
-    fun openTerminal(title: String? = null, command: String? = null) {
+    override fun openTerminal(title: String?, command: String?) {
         val t = target() ?: return; val id = ++n
         terminals.add(Term(SshSession("t$id", t, { store.knownHosts() }, { store.addKnownHost(it) }, scope).also { it.connect() }, title ?: "Terminal $id", command)); activeTerminal = terminals.size - 1
     }

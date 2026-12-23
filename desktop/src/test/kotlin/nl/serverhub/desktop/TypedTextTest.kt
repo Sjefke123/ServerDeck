@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import kotlin.test.*
 
 class TypedTextTest {

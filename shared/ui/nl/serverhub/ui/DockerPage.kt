@@ -1,4 +1,4 @@
-package nl.serverhub.desktop
+package nl.serverhub.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,10 +25,10 @@ import nl.serverhub.app.storage.HubJson
 private data class Ask(val title: String, val text: String, val button: String, val danger: Boolean = false, val done: String? = null, val run: suspend () -> String?)
 
 @Composable
-fun DockerPage(conn: Conn) {
-    val app = LocalApp.current; var tab by remember { mutableStateOf(0) }; var ask by remember { mutableStateOf<Ask?>(null) }; val scope = rememberCoroutineScope(); val busy = remember { mutableStateMapOf<String, Boolean>() }
+fun DockerPage(conn: ServerLink) {
+    val app = LocalHost.current; var tab by remember { mutableStateOf(0) }; var ask by remember { mutableStateOf<Ask?>(null) }; val scope = rememberCoroutineScope(); val busy = remember { mutableStateMapOf<String, Boolean>() }
     var version by remember { mutableStateOf(0) }
-    fun perform(key: String, a: Ask) { busy[key] = true; scope.act(app.toasts, a.done, { busy.remove(key); version++; conn.monitor.refresh(true) }) { a.run() } }
+    fun perform(key: String, a: Ask) { busy[key] = true; scope.act(app.toasts, a.done, { busy.remove(key); version++; conn.refresh(true) }) { a.run() } }
     val tabs: @Composable RowScope.() -> Unit = { Segments(listOf("Containers", "Images", "Volumes", "Networks"), tab) { tab = it } }
     when (tab) { 0 -> Containers(conn, version, busy, tabs, { ask = it }, ::perform); 1 -> Images(conn, version, tabs) { ask = it }; 2 -> Volumes(conn, version, tabs) { ask = it }; else -> Networks(conn, version, tabs, { ask = it }) { k, a -> perform(k, a) } }
     ask?.let { a -> ConfirmDialog(a.title, a.text, a.button, a.danger, onYes = { perform("ask", a) }, onDismiss = { ask = null }) }
@@ -36,13 +36,13 @@ fun DockerPage(conn: Conn) {
 
 /** Verbruik en bijwerkstatus, over alle containers. */
 @Composable
-private fun Containers(conn: Conn, version: Int, busy: Map<String, Boolean>, tabs: @Composable RowScope.() -> Unit, confirm: (Ask) -> Unit, perform: (String, Ask) -> Unit) {
-    val app = LocalApp.current; val scope = rememberCoroutineScope(); val b = conn.backend
+private fun Containers(conn: ServerLink, version: Int, busy: Map<String, Boolean>, tabs: @Composable RowScope.() -> Unit, confirm: (Ask) -> Unit, perform: (String, Ask) -> Unit) {
+    val app = LocalHost.current; val scope = rememberCoroutineScope(); val b = conn.backend
     val l = rememberLoader(conn) { b.docker() }; val stats = rememberLoader(conn) { b.dockerStats().associateBy { it.name } }
     var query by remember { mutableStateOf("") }; var details by remember { mutableStateOf<ContainerInfo?>(null) }; var fresh by remember { mutableStateOf<Map<String, Boolean?>?>(null) }; var checking by remember { mutableStateOf(false) }
     LaunchedEffect(version) { if (version > 0) l.reload(true) }
-    LaunchedEffect(conn) { while (true) { delay(if (b.dockerViaSudo) 25_000 else 8_000); if (app.windowVisible) { l.reload(true); stats.reload(true) } } }
-    LaunchedEffect(app.intent) { (app.intent as? AppState.Intent.FindContainer)?.let { query = it.name; app.intent = null } }
+    LaunchedEffect(conn) { while (true) { delay(if (b.dockerViaSudo) 25_000 else 8_000); if (app.visible) { l.reload(true); stats.reload(true) } } }
+    LaunchedEffect(app.intent) { (app.intent as? PageIntent.FindContainer)?.let { query = it.name; app.intent = null } }
     val d = l.state.orNull
     Page("Docker", d?.takeIf { it.available }?.let { "${it.containers.count { c -> c.running }} of ${it.containers.size} containers running" }, {
         SearchBox(query, { query = it }, Modifier.width(200.dp), "Search containers")
@@ -73,21 +73,22 @@ private fun Containers(conn: Conn, version: Int, busy: Map<String, Boolean>, tab
 }
 
 @Composable
-private fun ContainerRow(conn: Conn, c: ContainerInfo, s: ContainerStats?, newer: Boolean?, busy: Boolean, onDetails: () -> Unit, confirm: (Ask) -> Unit, perform: (String, Ask) -> Unit) {
-    val app = LocalApp.current; val b = conn.backend; val (img, tag) = remember(c.image) { SshParsers.splitImage(c.image) }
+private fun ContainerRow(conn: ServerLink, c: ContainerInfo, s: ContainerStats?, newer: Boolean?, busy: Boolean, onDetails: () -> Unit, confirm: (Ask) -> Unit, perform: (String, Ask) -> Unit) {
+    val app = LocalHost.current; val b = conn.backend; val (img, tag) = remember(c.image) { SshParsers.splitImage(c.image) }
+    val phone = isPhone
+    val (text, color) = when { c.state == "restarting" -> "Restarting" to deck.bad; c.health == "unhealthy" -> "Problem" to deck.warn; c.health == "starting" -> "Starting" to deck.info; c.state == "paused" -> "Paused" to deck.warn; c.running -> "Running" to deck.ok; else -> "Stopped" to deck.faint }
     RowItem(onClick = onDetails) {
         ImageIcon(c.image, c.service.ifBlank { c.name }, 34.dp); Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(c.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (newer == true) { Spacer(Modifier.width(8.dp)); Chip("New version", deck.info) } }; Small("${img.substringAfterLast('/')}:$tag", maxLines = 1) }
-        if (s != null && c.running) Row(Modifier.width(150.dp)) { Column(Modifier.weight(1f)) { Small("CPU", color = deck.faint); Small(s.cpu, color = deck.text) }; Column(Modifier.weight(1f)) { Small("Memory", color = deck.faint); Small(s.mem.substringBefore('/').trim().let { if (it == "0B") "–" else it }, color = deck.text, maxLines = 1) } }
-        val (text, color) = when { c.state == "restarting" -> "Restarting" to deck.bad; c.health == "unhealthy" -> "Problem" to deck.warn; c.health == "starting" -> "Starting" to deck.info; c.state == "paused" -> "Paused" to deck.warn; c.running -> "Running" to deck.ok; else -> "Stopped" to deck.faint }
-        Box(Modifier.width(96.dp)) { Tip(c.status) { Chip(text, color) } }
+        Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(c.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (newer == true) { Spacer(Modifier.width(8.dp)); Chip(if (phone) "New" else "New version", deck.info) } }; if (phone) Row(verticalAlignment = Alignment.CenterVertically) { Dot(color, 7.dp); Spacer(Modifier.width(6.dp)); Small(text + (if (s != null && c.running) " · CPU ${s.cpu}" else "") + " · ${img.substringAfterLast('/')}:$tag", maxLines = 1) } else Small("${img.substringAfterLast('/')}:$tag", maxLines = 1) }
+        if (!phone && s != null && c.running) Row(Modifier.width(150.dp)) { Column(Modifier.weight(1f)) { Small("CPU", color = deck.faint); Small(s.cpu, color = deck.text) }; Column(Modifier.weight(1f)) { Small("Memory", color = deck.faint); Small(s.mem.substringBefore('/').trim().let { if (it == "0B") "–" else it }, color = deck.text, maxLines = 1) } }
+        if (!phone) Box(Modifier.width(96.dp)) { Tip(c.status) { Chip(text, color) } }
         if (busy) Box(Modifier.width(68.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp) } else {
             if (c.state == "paused") IconBtn(Icons.Rounded.PlayArrow, "Continue", tint = deck.ok) { perform(c.id, Ask("", "", "", done = "${c.name} continues") { b.dockerAction(c.id, "unpause").message }) }
             else if (c.running || c.state == "restarting") IconBtn(Icons.Rounded.Stop, "Stop") { confirm(Ask("Stop ${c.name}?", "The app is not available until you start it again.", "Stop", true, "${c.name} stopped") { b.dockerAction(c.id, "stop").message }) }
             else IconBtn(Icons.Rounded.PlayArrow, "Start", tint = deck.ok) { perform(c.id, Ask("", "", "", done = "${c.name} started") { b.dockerAction(c.id, "start").message }) }
             MenuBtn { close ->
                 MenuRow("Restart", Icons.Rounded.RestartAlt, enabled = c.running) { close(); perform(c.id, Ask("", "", "", done = "${c.name} restarted") { b.dockerAction(c.id, "restart").message }) }
-                MenuRow("Show log", Icons.Rounded.ReceiptLong) { close(); app.go(PageId.LOGS, AppState.Intent.ShowLog(LogSource.Container(c.id, c.name))) }
+                MenuRow("Show log", Icons.Rounded.ReceiptLong) { close(); app.go(PageId.LOGS, PageIntent.ShowLog(LogSource.Container(c.id, c.name))) }
                 MenuRow("Open a console inside", Icons.Rounded.Terminal, enabled = c.running) { close(); conn.openTerminal(c.name, "docker exec -it ${c.name} sh -c 'command -v bash >/dev/null && exec bash || exec sh'"); app.go(PageId.TERMINAL) }
                 MenuRow("Details", Icons.Rounded.Info) { close(); onDetails() }
                 MenuRow("Update", Icons.Rounded.SystemUpdateAlt) { close(); confirm(Ask("Update ${c.name}?", "The newest image is downloaded and the container is made again. Your data in volumes is kept.", "Update", false) { b.updateContainer(c.id).message }) }
@@ -98,11 +99,11 @@ private fun ContainerRow(conn: Conn, c: ContainerInfo, s: ContainerStats?, newer
 }
 
 @Composable
-private fun ContainerDetails(conn: Conn, c: ContainerInfo, onClose: () -> Unit) {
-    val app = LocalApp.current; var raw by remember { mutableStateOf(false) }
+private fun ContainerDetails(conn: ServerLink, c: ContainerInfo, onClose: () -> Unit) {
+    val app = LocalHost.current; var raw by remember { mutableStateOf(false) }
     val l = rememberLoader(conn, c.id) { conn.backend.dockerInspect(c.id).json }
-    DeckDialog(c.name, onClose, 720.dp, buttons = { GhostButton(if (raw) "Overview" else "Everything (JSON)") { raw = !raw }; Spacer(Modifier.weight(1f)); OutlineButton("Show log", Icons.Rounded.ReceiptLong) { onClose(); app.go(PageId.LOGS, AppState.Intent.ShowLog(LogSource.Container(c.id, c.name))) }; PrimaryButton("Close", onClick = onClose) }) {
-        Box(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { l.Show { json -> SelectionContainer {
+    DeckDialog(c.name, onClose, 720.dp, buttons = { GhostButton(if (raw) "Overview" else "Everything (JSON)") { raw = !raw }; Spacer(Modifier.weight(1f)); OutlineButton("Show log", Icons.Rounded.ReceiptLong) { onClose(); app.go(PageId.LOGS, PageIntent.ShowLog(LogSource.Container(c.id, c.name))) }; PrimaryButton("Close", onClick = onClose) }) {
+        Box { l.Show { json -> SelectionContainer {
             if (raw) Code(json, maxLines = 3000) else Column {
                 val o = remember(json) { runCatching { (HubJson.parseToJsonElement(json) as JsonArray)[0].jsonObject }.getOrNull() }
                 fun s(vararg p: String): String { var e: JsonElement? = o; p.forEach { k -> e = (e as? JsonObject)?.get(k) }; return (e as? JsonPrimitive)?.contentOrNull.orEmpty() }
@@ -120,7 +121,7 @@ private fun ContainerDetails(conn: Conn, c: ContainerInfo, onClose: () -> Unit) 
 }
 
 @Composable
-private fun Images(conn: Conn, version: Int, tabs: @Composable RowScope.() -> Unit, ask: (Ask) -> Unit) {
+private fun Images(conn: ServerLink, version: Int, tabs: @Composable RowScope.() -> Unit, ask: (Ask) -> Unit) {
     val b = conn.backend; val l = rememberLoader(conn, version) { val used = b.docker().containers.map { SshParsers.splitImage(it.image).let { (n, t) -> "$n:$t" } }.toSet(); b.dockerImages().map { it to ("${it.repository}:${it.tag}" in used) } }; var pull by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") }
     Page("Docker", "Images are the packages your containers are made from", { OutlineButton("Download image", Icons.Rounded.Download) { pull = true }; OutlineButton("Remove unused", Icons.Rounded.CleaningServices) { ask(Ask("Remove all unused images?", "Images that no container uses are removed to free up space. They can be downloaded again later.", "Remove", true) { b.dockerPruneImages().message }) } }, header = { Row(Modifier.padding(bottom = 14.dp), content = tabs) }, gap = 2.dp) {
         show(l) { list -> if (list.isEmpty()) item { Empty(Icons.Rounded.Inventory2, "No images", "Docker is not installed, or there are no images.") }
@@ -130,14 +131,14 @@ private fun Images(conn: Conn, version: Int, tabs: @Composable RowScope.() -> Un
 }
 
 @Composable
-private fun Volumes(conn: Conn, version: Int, tabs: @Composable RowScope.() -> Unit, ask: (Ask) -> Unit) {
+private fun Volumes(conn: ServerLink, version: Int, tabs: @Composable RowScope.() -> Unit, ask: (Ask) -> Unit) {
     val b = conn.backend; val l = rememberLoader(conn, version) { b.dockerVolumes() }
     Page("Docker", "Volumes hold the data of your containers", header = { Row(Modifier.padding(bottom = 14.dp), content = tabs) }, gap = 2.dp) { show(l) { list -> if (list.isEmpty()) item { Empty(Icons.Rounded.Storage, "No volumes", "Your containers do not use Docker volumes, or Docker is not installed.") }
         items(list.size, { list[it].name }) { i -> val v = list[i]; RowItem { Icon(Icons.Rounded.Storage, null, Modifier.size(20.dp), tint = deck.accent); Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Text(v.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Small(v.mountpoint, maxLines = 1) }; GhostButton("Remove", danger = true) { ask(Ask("Delete all data in this volume?", "${v.name}\n\nThis cannot be undone. Docker refuses if a container still uses the volume.", "Delete data", true) { b.dockerRemoveVolume(v.name).message }) } } } } }
 }
 
 @Composable
-private fun Networks(conn: Conn, version: Int, tabs: @Composable RowScope.() -> Unit, ask: (Ask) -> Unit, perform: (String, Ask) -> Unit) {
+private fun Networks(conn: ServerLink, version: Int, tabs: @Composable RowScope.() -> Unit, ask: (Ask) -> Unit, perform: (String, Ask) -> Unit) {
     val b = conn.backend; val l = rememberLoader(conn, version) { b.dockerNetworks() }; var add by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") }
     Page("Docker", "Networks let containers talk to each other", { OutlineButton("New network", Icons.Rounded.Add) { add = true } }, header = { Row(Modifier.padding(bottom = 14.dp), content = tabs) }, gap = 2.dp) { show(l) { list ->
         items(list.size, { list[it].id + list[it].name }) { i -> val n = list[i]; RowItem { Icon(Icons.Rounded.Hub, null, Modifier.size(20.dp), tint = deck.accent); Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Text(n.name, fontWeight = FontWeight.Medium); Small("${n.driver} · ${n.scope}") }; if (n.name in setOf("bridge", "host", "none")) Chip("Built in") else GhostButton("Remove", danger = true) { ask(Ask("Remove network ${n.name}?", "Docker refuses if a container still uses it.", "Remove", true) { b.dockerRemoveNetwork(n.name).message }) } } } } }

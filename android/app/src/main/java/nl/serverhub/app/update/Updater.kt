@@ -2,7 +2,9 @@ package nl.serverhub.app.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +19,7 @@ import java.security.MessageDigest
 @Serializable
 data class UpdateInfo(val versionCode: Int, val versionName: String, val apk: String, val sha256: String, val notes: String = "")
 
-/** Zelf-update: haalt `output/update.json` en de APK uit de GitHub-repo (ook privé met token) en installeert na SHA-256-controle. */
+/** Zelf-update: haalt `output/update.json` en de APK uit de GitHub-repo (ook privé met token) en installeert pas na controle van SHA-256 en handtekening. */
 object Updater {
     fun parse(json: String): UpdateInfo? = runCatching { HubJson.decodeFromString(UpdateInfo.serializer(), json) }.getOrNull()
     /** Oude instellingen (repo "homepage", werkbranch claude/…) worden automatisch naar de huidige bron omgezet. */
@@ -38,31 +40,48 @@ object Updater {
         try {
             http.newCall(req(contentsUrl(repo, branch, "output/update.json"), token)).execute().use { r ->
                 when {
-                    r.code == 404 -> throw UpdateException("Not found (404). Check repo and branch (default Sjefke123/ServerDeck, main). Is the repo private? Then enter a GitHub token.")
-                    r.code == 401 || r.code == 403 -> throw UpdateException("GitHub refuses access (${r.code}). Check your token (permission: Contents read) or wait a moment if rate-limited.")
-                    !r.isSuccessful -> throw UpdateException("GitHub error ${r.code}")
+                    r.code == 404 -> throw UpdateException("No update information found. Check the source below. A private source also needs a GitHub token.")
+                    r.code == 401 -> throw UpdateException("GitHub does not accept the token.")
+                    r.code == 403 || r.code == 429 -> throw UpdateException("GitHub gets too many requests from your network right now. Try again in an hour.")
+                    !r.isSuccessful -> throw UpdateException("GitHub gives an error (${r.code}). Try again later.")
                 }
-                parse(r.body?.string().orEmpty()) ?: throw UpdateException("update.json is invalid")
+                parse(r.body?.string().orEmpty()) ?: throw UpdateException("The update information cannot be read.")
             }
-        } catch (e: UpdateException) { throw e } catch (e: java.io.IOException) { throw UpdateException("No connection to GitHub: ${e.message}") }
+        } catch (e: UpdateException) { throw e } catch (e: java.io.IOException) { throw UpdateException("No connection to GitHub. Check your internet connection.") }
     }
 
     /** Downloadt de APK naar de cache en controleert de SHA-256. */
     suspend fun download(ctx: Context, http: OkHttpClient, repo: String, branch: String, token: String?, info: UpdateInfo, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
-        val dir = File(ctx.cacheDir, "update").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val out = File(dir, "serverhub-update.apk")
+        val dir = File(ctx.cacheDir, "update").apply { mkdirs() }; val out = File(dir, "serverdeck-${info.versionCode}.apk")
+        if (out.exists() && sha256(out).equals(info.sha256, true)) return@withContext out   // al gedownload, bv. omdat eerst toestemming nodig was
+        dir.listFiles()?.forEach { it.delete() }
         val client = http.newBuilder().readTimeout(120, java.util.concurrent.TimeUnit.SECONDS).build()
         try {
             client.newCall(req(contentsUrl(repo, branch, info.apk), token)).execute().use { r ->
-                if (!r.isSuccessful) throw UpdateException("Download failed (${r.code})")
-                val body = r.body ?: throw UpdateException("Empty download"); val total = body.contentLength().coerceAtLeast(1)
-                val md = MessageDigest.getInstance("SHA-256"); var done = 0L
-                body.byteStream().use { i -> out.outputStream().use { o -> val buf = ByteArray(32768); while (true) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n); md.update(buf, 0, n); done += n; onProgress((done.toFloat() / total).coerceAtMost(1f)) } } }
-                val hex = md.digest().joinToString("") { "%02x".format(it) }
-                if (!hex.equals(info.sha256, true)) { out.delete(); throw UpdateException("Checksum mismatch: the download is corrupted or modified. Not installed.") }
+                if (!r.isSuccessful) throw UpdateException("The download failed (${r.code}). Try again later.")
+                val body = r.body ?: throw UpdateException("The download is empty."); val total = body.contentLength().coerceAtLeast(1); var done = 0L
+                body.byteStream().use { i -> out.outputStream().use { o -> val buf = ByteArray(32768); while (true) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n); done += n; onProgress((done.toFloat() / total).coerceAtMost(1f)) } } }
             }
-        } catch (e: java.io.IOException) { throw UpdateException("Download interrupted: ${e.message}") }
+        } catch (e: java.io.IOException) { out.delete(); throw UpdateException("The download was interrupted. Try again.") }
+        if (!sha256(out).equals(info.sha256, true)) { out.delete(); throw UpdateException("The download is damaged or was changed. It is not installed.") }
         out
+    }
+    private fun sha256(f: File): String { val md = MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(65536); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }; return md.digest().joinToString("") { "%02x".format(it) } }
+
+    /** Alleen installeren wat echt van dezelfde maker komt. Android controleert dit zelf ook; zo krijg je vooraf een duidelijke uitleg. */
+    fun verify(ctx: Context, apk: File, info: UpdateInfo) {
+        val pm = ctx.packageManager
+        @Suppress("DEPRECATION") val flag = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val p = pm.getPackageArchiveInfo(apk.path, flag) ?: throw UpdateException("The download is not a valid app. It is not installed.")
+        if (p.packageName != ctx.packageName) throw UpdateException("The download is a different app (${p.packageName}). It is not installed.")
+        val theirs = signers(p); val ours = signers(pm.getPackageInfo(ctx.packageName, flag))
+        if (theirs.isEmpty() || theirs.none { it in ours }) throw UpdateException("The download is not signed by the maker of this app. It is not installed.")
+        val code = if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong()
+        if (code != info.versionCode.toLong()) throw UpdateException("The download is another version than announced. It is not installed.")
+    }
+    private fun signers(p: android.content.pm.PackageInfo): Set<String> {
+        val l = if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory } else @Suppress("DEPRECATION") p.signatures
+        return l.orEmpty().filterNotNull().map { it.toCharsString() }.toSet()
     }
 
     /** Opent de systeem-installer. Geeft false als eerst toestemming ("onbekende apps installeren") nodig is. */

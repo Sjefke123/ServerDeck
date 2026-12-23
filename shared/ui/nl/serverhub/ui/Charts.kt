@@ -1,4 +1,4 @@
-package nl.serverhub.desktop
+package nl.serverhub.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,14 +9,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -37,7 +36,6 @@ fun Sparkline(values: List<Double>, max: Double? = null, color: Color = deck.acc
 data class Series(val name: String, val values: List<Double?>, val color: Color)
 
 /** Grafiek met assen; ga er met de muis overheen voor de precieze waarde. [times] hoort bij de punten; null in een reeks = geen gegevens. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TimeChart(times: List<Long>, series: List<Series>, max: Double?, format: (Double) -> String, modifier: Modifier = Modifier, height: Dp = 190.dp) {
     if (times.size < 2) { Box(modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) { Muted("Collecting data…") }; return }
@@ -48,7 +46,7 @@ fun TimeChart(times: List<Long>, series: List<Series>, max: Double?, format: (Do
         Column(Modifier.width(62.dp).height(height).padding(end = 8.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) { listOf(top, top / 2, 0.0).forEach { Text(format(it), color = deck.faint, style = MaterialTheme.typography.labelSmall, maxLines = 1) } }
         Column(Modifier.weight(1f)) {
             Box(Modifier.fillMaxWidth().height(height).onSizeChanged { width = it.width.coerceAtLeast(1) }
-                .onPointerEvent(PointerEventType.Move) { hover = it.changes.first().position.x }.onPointerEvent(PointerEventType.Exit) { hover = null }) {
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); hover = if (e.type == PointerEventType.Exit || e.type == PointerEventType.Release) null else e.changes.firstOrNull()?.position?.x } } }) {
                 val at = hover?.let { h -> val t = from + span * (h / width).coerceIn(0f, 1f); times.indices.minByOrNull { kotlin.math.abs(times[it] - t) } }
                 Canvas(Modifier.fillMaxSize()) {
                     val w = size.width; val h = size.height

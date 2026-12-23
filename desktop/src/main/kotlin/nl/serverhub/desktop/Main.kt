@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +53,7 @@ private fun app(show: State<Int>) = application {
             LaunchedEffect(app.windowVisible, show.value) { if (app.windowVisible) { window.toFront(); app.active?.monitor?.refresh() } }
             DisposableEffect(window) { val l = object : java.awt.event.WindowAdapter() { override fun windowGainedFocus(e: java.awt.event.WindowEvent?) { app.focused = true; app.active?.monitor?.refresh() }; override fun windowLostFocus(e: java.awt.event.WindowEvent?) { app.focused = false } }; window.addWindowFocusListener(l); onDispose { window.removeWindowFocusListener(l) } }
             val d = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(d.density * (if (app.prefs.compact) 0.87f else 1f), d.fontScale)) { ServerDeckTheme(ThemeId.of(app.prefs.theme), app.prefs.accent) { AppRoot(app) } }
+            CompositionLocalProvider(LocalDensity provides Density(d.density * (if (app.prefs.compact) 0.87f else 1f), d.fontScale)) { ThemeId.of(app.prefs.theme).let { t -> ServerDeckTheme(t, accentColor(app.prefs.accent, t)) { AppRoot(app) } } }
         }
     }
 }

@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
@@ -13,11 +14,6 @@ import nl.serverhub.app.model.ServerProfile
 import nl.serverhub.app.monitoring.Alert
 import nl.serverhub.app.ssh.SshState
 
-enum class PageId(val label: String, val icon: ImageVector, val group: String) {
-    DASH("Dashboard", Icons.Rounded.SpaceDashboard, ""), APPS("Apps", Icons.Rounded.Apps, ""),
-    DOCKER("Docker", Icons.Rounded.ViewInAr, "Server"), SERVICES("Services", Icons.Rounded.MiscellaneousServices, "Server"), SYSTEM("System", Icons.Rounded.Memory, "Server"), STORAGE("Storage", Icons.Rounded.Storage, "Server"), FILES("Files", Icons.Rounded.Folder, "Server"), TERMINAL("Terminal", Icons.Rounded.Terminal, "Server"),
-    UPDATES("Updates", Icons.Rounded.SystemUpdateAlt, "Maintenance"), BACKUPS("Backups", Icons.Rounded.Backup, "Maintenance"), LOGS("Logs", Icons.Rounded.ReceiptLong, "Maintenance"),
-}
 enum class Screen { SERVER, SERVERS, CONNECT, SETTINGS, NOTIFICATIONS }
 
 val LocalApp = staticCompositionLocalOf<AppState> { error("Geen app") }
@@ -37,8 +33,8 @@ fun initialTheme(store: DesktopStore): String = store.setting("theme", "").ifBla
 }
 
 /** Alles wat de vensters delen. */
-class AppState(val store: DesktopStore, val log: AppLog, val scope: CoroutineScope, private val notifySystem: (String, String) -> Unit = { _, _ -> }, val trayAvailable: Boolean = false, private val onRestart: () -> Unit = {}) {
-    val prefs = Prefs(store); val toasts = Toasts(scope); val updater = AppUpdater(store, scope, log); val icons = IconStore(java.io.File(store.dir, "icons"))
+class AppState(val store: DesktopStore, val log: AppLog, val scope: CoroutineScope, private val notifySystem: (String, String) -> Unit = { _, _ -> }, val trayAvailable: Boolean = false, private val onRestart: () -> Unit = {}) : DeckHost {
+    val prefs = Prefs(store); override val toasts = Toasts(scope); val updater = AppUpdater(store, scope, log); val icons = IconStore(java.io.File(store.dir, "icons"))
     var profiles by mutableStateOf(store.profiles()); private set
     val conns = mutableStateMapOf<String, Conn>(); var activeId by mutableStateOf<String?>(null); private set
     val active: Conn? get() = activeId?.let { conns[it] }
@@ -50,12 +46,13 @@ class AppState(val store: DesktopStore, val log: AppLog, val scope: CoroutineSco
     var windowVisible by mutableStateOf(true); var focused by mutableStateOf(true); var palette by mutableStateOf(false); var searchApps by mutableStateOf(0)
     var notifications by mutableStateOf(store.notifications()); private set
     val unread get() = notifications.count { !it.read }
-    /** Openstaande opdracht voor een pagina, bv. "toon het log van deze container". */
-    var intent by mutableStateOf<Intent?>(null)
-    sealed interface Intent { data class ShowLog(val source: nl.serverhub.app.serverapi.LogSource) : Intent; data class OpenFolder(val path: String) : Intent; data class FindService(val name: String) : Intent; data class FindContainer(val name: String) : Intent }
+    override var intent by mutableStateOf<PageIntent?>(null)
+    override val visible get() = windowVisible
+    override fun ownLog() = log.lines(3000)
+    override fun openRestore() { screen = Screen.SETTINGS }
 
     fun reloadProfiles() { profiles = store.profiles() }
-    fun go(p: PageId, i: Intent? = null) { intent = i; page = p; screen = if (active != null) Screen.SERVER else Screen.SERVERS; active?.monitor?.refresh() }
+    override fun go(page: PageId, intent: PageIntent?) { this.intent = intent; this.page = page; screen = if (active != null) Screen.SERVER else Screen.SERVERS; active?.monitor?.refresh() }
     fun select(id: String) { if (conns.containsKey(id)) { activeId = id; screen = Screen.SERVER; store.setSetting("lastServer", id); conns[id]?.monitor?.refresh() } else profiles.firstOrNull { it.id == id }?.let { open(it) } }
 
     private fun speed(id: String): ServerMonitor.Speed = when { !windowVisible -> ServerMonitor.Speed.IDLE; id == activeId && screen == Screen.SERVER && page == PageId.DASH && focused -> ServerMonitor.Speed.LIVE; id == activeId || screen == Screen.SERVERS -> ServerMonitor.Speed.NORMAL; else -> ServerMonitor.Speed.IDLE }

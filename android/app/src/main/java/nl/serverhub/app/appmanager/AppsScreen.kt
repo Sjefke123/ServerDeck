@@ -1,222 +1,105 @@
 package nl.serverhub.app.appmanager
 
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
-import nl.serverhub.app.model.*
+import nl.serverhub.app.HubApp
+import nl.serverhub.app.HubHost
+import nl.serverhub.app.dashboard.AppMatch
+import nl.serverhub.app.model.AppCategory
+import nl.serverhub.app.model.AppEntry
+import nl.serverhub.app.monitoring.Snapshot
 import nl.serverhub.app.navigation.Routes
 import nl.serverhub.app.navigation.openApp
-import nl.serverhub.app.ui.*
+import nl.serverhub.app.serverapi.LogSource
+import nl.serverhub.app.ui.rememberActiveProfile
+import nl.serverhub.app.ui.rememberHub
+import nl.serverhub.ui.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppsScreen(nav: NavHostController) {
-    val hub = rememberHub(); val scope = rememberCoroutineScope(); val ctx = LocalContext.current
-    val profile by rememberActiveProfile()
-    val all by hub.store.apps.flow.collectAsState(initial = emptyList())
-    val snap by hub.monitor.snapshot.collectAsState()
-    var query by remember { mutableStateOf("") }
-    var cat by remember { mutableStateOf<AppCategory?>(null) }
-    var onlyFav by remember { mutableStateOf(false) }
-    var showHidden by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(AppCatalog.Sort.MANUAL) }
-    var menuFor by remember { mutableStateOf<AppEntry?>(null) }
-    var removeFor by remember { mutableStateOf<AppEntry?>(null) }
-    var topMenu by remember { mutableStateOf(false) }
-    var grid by rememberSaveable { mutableStateOf(true) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    val mine = all.filter { it.profileId == profile?.id }
-    val list = AppCatalog.sort(AppCatalog.filter(mine, query, cat, onlyFav, showHidden), sort)
-
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(AppCatalog.export(mine).toByteArray()) } }
-            .onSuccess { msg = "${mine.size} apps exported." }.onFailure { msg = "Export failed: ${it.message}" }
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        scope.launch {
-            runCatching {
-                val txt = ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
-                val incoming = AppCatalog.import(txt, profile!!.id)
-                var added = 0
-                hub.store.apps.update { cur -> val (m, n) = AppCatalog.merge(cur, incoming); added = n; m }
-                msg = "$added new apps imported (${incoming.size - added} already existed)."
-            }.onFailure { msg = "Import failed: ${it.message}" }
+fun AppsScreen(nav: NavHostController, host: HubHost) {
+    val hub = rememberHub(); val scope = rememberCoroutineScope(); val ctx = LocalContext.current; val clip = LocalClipboardManager.current; val profile by rememberActiveProfile(); val all by hub.store.apps.flow.collectAsState(initial = null); val snap by hub.monitor.snapshot.collectAsState(); val scan by hub.scan.state.collectAsState()
+    var query by remember { mutableStateOf("") }; var cat by remember { mutableStateOf<AppCategory?>(null) }; var fav by remember { mutableStateOf(false) }; var hidden by remember { mutableStateOf(false) }; var sort by remember { mutableStateOf(AppCatalog.Sort.CATEGORY) }; var remove by remember { mutableStateOf<AppEntry?>(null) }; var test by remember { mutableStateOf<Pair<AppEntry, List<String>>?>(null) }; var details by remember { mutableStateOf(false) }
+    val mine = all.orEmpty().filter { it.profileId == profile?.id }; val list = AppCatalog.sort(AppCatalog.filter(mine, query, cat, fav, hidden).filter { it.hidden == hidden }, sort).sortedByDescending { it.favorite }
+    fun change(a: AppEntry, f: (AppEntry) -> AppEntry) { scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) f(it) else it } } } }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { it.write(AppCatalog.export(mine).toByteArray()) } }.onSuccess { host.toasts.show("${mine.size} apps saved") }.onFailure { host.toasts.error(it) } }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> val p = profile; if (uri != null && p != null) scope.act(host.toasts) { val inc = AppCatalog.import(ctx.contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }, p.id); var n = 0; hub.store.apps.update { cur -> val (m, k) = AppCatalog.merge(cur, inc); n = k; m }; "$n apps added" } }
+    LaunchedEffect(mine.filter { it.favorite }.map { it.id + it.name }) { Shortcuts.publish(ctx, mine.filter { it.favorite }) }
+    BoxWithConstraints(Modifier.fillMaxSize()) { val cols = columnsFor(maxWidth - sidePadding * 2, 290.dp)
+        Page("Apps", when { scan.running -> "Searching… ${scan.progress.done} of ${scan.progress.total} checked"; mine.isEmpty() -> null; else -> "${mine.count { !it.hidden }} apps" }, {
+            if (scan.running) IconBtn(Icons.Rounded.Close, "Stop searching") { hub.scan.cancel() } else IconBtn(Icons.Rounded.Radar, "Search your server for apps", tint = deck.accent) { profile?.let { hub.scan.start(it) } }
+            MenuBtn(Icons.Rounded.MoreVert) { close -> MenuRow("Add an app yourself", Icons.Rounded.Add) { close(); nav.navigate(Routes.appEdit("new")) }; MenuRow(if (hidden) "Back to all apps" else "Show hidden apps", Icons.Rounded.VisibilityOff) { close(); hidden = !hidden }; HorizontalDivider(color = deck.line); AppCatalog.Sort.entries.forEach { s -> MenuRow("Sort: ${s.label.lowercase()}", checked = sort == s) { sort = s; close() } }; HorizontalDivider(color = deck.line); MenuRow("Export list", Icons.Rounded.Upload) { close(); export.launch("serverdeck-apps.json") }; MenuRow("Import list", Icons.Rounded.Download) { close(); import.launch(arrayOf("*/*")) } }
+        }, header = {
+            if (scan.running) { LinearProgressIndicator({ if (scan.progress.total == 0) 0f else scan.progress.done.toFloat() / scan.progress.total }, Modifier.fillMaxWidth(), color = deck.accent, trackColor = deck.line, drawStopIndicator = {}); Spacer(Modifier.height(10.dp)) }
+            if (mine.isNotEmpty()) { SearchBox(query, { query = it }, Modifier.fillMaxWidth(), "Search apps"); Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterPill("All", cat == null && !fav) { cat = null; fav = false }; if (mine.any { it.favorite }) FilterPill("Favourites", fav, Icons.Rounded.Star) { fav = !fav; cat = null }
+                mine.filter { it.hidden == hidden }.groupingBy { it.category }.eachCount().toSortedMap().forEach { (c, n) -> FilterPill(c.label, cat == c, IconCatalog.get(AppCatalog.iconFor(c)), n) { cat = if (cat == c) null else c; fav = false } } } }
+        }, gap = 10.dp) {
+            scan.summary?.takeIf { !scan.running }?.let { t -> item("scan") { val a: @Composable RowScope.() -> Unit = { if (scan.details.isNotBlank()) GhostButton("Details") { details = true }; IconBtn(Icons.Rounded.Close, "Hide", size = 34.dp) { hub.scan.dismiss() } }; if (scan.failed) WarnBox(t, a) else InfoBox(t, a) } }
+            if (all == null) item { Loading() } else if (list.isEmpty() && !scan.running) item { if (mine.isEmpty()) Empty(Icons.Rounded.Apps, "No apps yet", "ServerDeck looks for containers and websites on your server and adds them here.") { PrimaryButton("Search server", Icons.Rounded.Radar) { profile?.let { hub.scan.start(it) } } } else Empty(Icons.Rounded.SearchOff, if (hidden) "No hidden apps" else "Nothing found", if (hidden) "Apps you hide end up here." else "No app matches this search or filter.") }
+            grid(list, cols, { it.id }, 10.dp) { a -> AppCard(a, snap, { openApp(hub, nav, a, host.toasts) }, { change(a) { it.copy(favorite = !it.favorite) } }) { close -> val c = AppMatch.container(a, snap.docker?.containers.orEmpty()); val p = profile
+                fun docker(action: String, done: String) { close(); scope.act(host.toasts, done) { hub.clients.hub(p!!)!!.dockerAction(c!!.id, action); hub.monitor.refreshNow(); null } }
+                if (c != null) { if (c.running) { MenuRow("Restart", Icons.Rounded.RestartAlt) { docker("restart", "${a.name} restarted") }; MenuRow("Stop", Icons.Rounded.Stop) { docker("stop", "${a.name} stopped") } } else MenuRow("Start", Icons.Rounded.PlayArrow) { docker("start", "${a.name} started") }; MenuRow("Show log", Icons.Rounded.ReceiptLong) { close(); host.go(PageId.LOGS, PageIntent.ShowLog(LogSource.Container(c.id, c.name))) }; HorizontalDivider(color = deck.line) }
+                MenuRow("Test connection", Icons.Rounded.NetworkCheck) { close(); test = a to listOf("Testing…"); scope.launch { val r = if (a.tunnel.isNotBlank() && p != null) runCatching { val u = java.net.URI(AppLauncher.resolve(a, p, hub.clients.hub(p))); listOf("✓ This app is opened through your SSH connection") + WebProbe.diagnose("${u.scheme}://127.0.0.1:${u.port}").drop(1) }.getOrElse { listOf("✗ ${friendly(it)}") } else WebProbe.diagnose(a.url); if (test?.first?.id == a.id) test = a to r } }
+                MenuRow("Edit", Icons.Rounded.Edit) { close(); nav.navigate(Routes.appEdit(a.id)) }; MenuRow("Put on home screen", Icons.Rounded.AddToHomeScreen) { close(); host.toasts.show(Shortcuts.pin(ctx, a)) }; MenuRow("Copy address", Icons.Rounded.ContentCopy) { close(); copyText(clip, a.url); host.toasts.show("Address copied") }
+                MenuRow(if (a.hidden) "Show again" else "Hide", if (a.hidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff) { close(); change(a) { it.copy(hidden = !it.hidden) } }; if (sort == AppCatalog.Sort.MANUAL) { MenuRow("Move up", Icons.Rounded.ArrowUpward) { close(); scope.launch { move(hub, a, -1) } }; MenuRow("Move down", Icons.Rounded.ArrowDownward) { close(); scope.launch { move(hub, a, 1) } } }; MenuRow("Remove from list", Icons.Rounded.DeleteOutline, danger = true) { close(); remove = a }
+            } }
         }
     }
-
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Apps", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            IconButton({ grid = !grid }) { Icon(if (grid) Icons.Rounded.ViewList else Icons.Rounded.GridView, if (grid) "List view" else "Grid view") }
-            IconButton({ nav.navigate(Routes.DISCOVER) }) { Icon(Icons.Rounded.Radar, "Discover") }
-            IconButton({ nav.navigate(Routes.appEdit("new")) }) { Icon(Icons.Rounded.Add, "Add") }
-            Box {
-                IconButton({ topMenu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                DropdownMenu(topMenu, { topMenu = false }) {
-                    DropdownMenuItem({ Text(if (showHidden) "Hide hidden apps" else "Show hidden apps") }, { showHidden = !showHidden; topMenu = false })
-                    DropdownMenuItem({ Text("Export (JSON)") }, { topMenu = false; exportLauncher.launch("serverhub-apps.json") })
-                    DropdownMenuItem({ Text("Import (JSON)") }, { topMenu = false; importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
-                    DropdownMenuItem({ Text("Scan everything automatically now") }, { topMenu = false; scope.launch { msg = try { AutoDiscovery.run(hub, profile!!).let { n -> if (n == 0) "No new apps found." else "$n new app(s) added." } } catch (e: Exception) { "Scan failed: ${e.message}" } } })
-                    DropdownMenuItem({ Text("Choose manually…") }, { topMenu = false; nav.navigate(Routes.DISCOVER) })
-                }
-            }
-        }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search apps…") }, singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, null) }, trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Rounded.Close, "Clear") } }, shape = MaterialTheme.shapes.large)
-        CategoryBar(mine.filter { !it.hidden }, cat, onlyFav, { cat = null; onlyFav = false }, { cat = null; onlyFav = !onlyFav }, { c -> onlyFav = false; cat = if (cat == c) null else c })
-        var sortMenu by remember { mutableStateOf(false) }
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${list.size} apps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Box {
-                TextButton({ sortMenu = true }) { Icon(Icons.Rounded.Sort, null); Spacer(Modifier.width(6.dp)); Text(sort.label) }
-                DropdownMenu(sortMenu, { sortMenu = false }) { AppCatalog.Sort.values().forEach { s -> DropdownMenuItem({ Text(s.label) }, { sort = s; sortMenu = false }) } }
-            }
-        }
-        Column(Modifier.weight(1f)) {
-        msg?.let { Box(Modifier.padding(horizontal = 16.dp)) { InfoBanner(it) } }
-        if (list.isEmpty()) EmptyState(Icons.Rounded.Apps, if (mine.isEmpty()) "No apps yet" else "No results", if (mine.isEmpty()) "Discover apps via Docker or add them manually." else "Adjust your search or filters.", "Discover apps") { nav.navigate(Routes.DISCOVER) }
-    val appMenu: @Composable (AppEntry) -> Unit = { a ->
-                    Box {
-                        IconButton({ menuFor = a }, Modifier.size(34.dp)) { Icon(Icons.Rounded.MoreVert, "Options", Modifier.size(20.dp)) }
-                        DropdownMenu(menuFor?.id == a.id, { menuFor = null }) {
-                            DropdownMenuItem({ Text("Edit") }, { menuFor = null; nav.navigate(Routes.appEdit(a.id)) }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
-                            DropdownMenuItem({ Text("Check status") }, { menuFor = null; scope.launch { hub.monitor.refreshNow() } }, leadingIcon = { Icon(Icons.Rounded.MonitorHeart, null) })
-                            DropdownMenuItem({ Text(if (a.hidden) "Show" else "Hide") }, { menuFor = null; scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) it.copy(hidden = !it.hidden) else it } } } }, leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) })
-                            DropdownMenuItem({ Text("Up") }, { menuFor = null; scope.launch { move(hub, a, -1) } }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) })
-                            DropdownMenuItem({ Text("Down") }, { menuFor = null; scope.launch { move(hub, a, 1) } }, leadingIcon = { Icon(Icons.Rounded.ArrowDownward, null) })
-                            DropdownMenuItem({ Text("Shortcut on home screen") }, { menuFor = null; msg = Shortcuts.pin(ctx, a) }, leadingIcon = { Icon(Icons.Rounded.AddHome, null) })
-                            DropdownMenuItem({ Text("Remove from catalog") }, { menuFor = null; removeFor = a }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
-                        }
-                    }
-    }
-    val toggleFav: (AppEntry) -> Unit = { a -> scope.launch { hub.store.apps.update { l -> l.map { if (it.id == a.id) it.copy(favorite = !it.favorite) else it } } } }
-    val cardFor: @Composable (AppEntry) -> Unit = { a -> AppCard(a, appStatus(snap, a), { openApp(hub, nav, a) }, { toggleFav(a) }, onMenu = { appMenu(a) }) }
-    var collapsed by remember { mutableStateOf(setOf<String>()) }
-    val folders = list.filter { it.group.isNotBlank() }.groupBy { it.group }.filter { it.value.size >= 2 }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
-    val loose = list.filter { it.group.isBlank() || it.group !in folders.keys }
-        if (grid) AppGrid(list, favFirst = cat == null && !onlyFav && query.isBlank(), snap = snap, onOpen = { openApp(hub, nav, it) }, onFav = toggleFav, menu = appMenu)
-        else LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            folders.forEach { (g, members) ->
-                item(key = "folder:$g") {
-                    val open = g !in collapsed
-                    val up = members.count { appStatus(snap, it) == Status.OK }; val down = members.count { appStatus(snap, it) == Status.BAD }
-                    HubCard(onClick = { collapsed = if (open) collapsed + g else collapsed - g }, accentBorder = false, contentPadding = PaddingValues(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (open) Icons.Rounded.FolderOpen else Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) { Text(g, style = MaterialTheme.typography.titleMedium); Text("${members.size} apps" + (if (down > 0) " · $down down" else if (up > 0) " · all reachable" else ""), style = MaterialTheme.typography.labelSmall, color = if (down > 0) Palette.bad else MaterialTheme.colorScheme.onSurfaceVariant) }
-                            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-                        }
-                    }
-                }
-                if (g !in collapsed) items(members, key = { it.id }) { a -> Box(Modifier.padding(start = 14.dp)) { cardFor(a) } }
-            }
-            items(loose, key = { it.id }) { a -> cardFor(a) }
-        }
-            }
-    }
-    removeFor?.let { a ->
-        ConfirmDialog("Remove from catalog?", "\"${a.name}\" is only removed from ServerDeck. The real application on your server is left untouched.", "Delete", danger = true,
-            onConfirm = { scope.launch { hub.store.settings.update { it.copy(ignoredUrls = it.ignoredUrls + a.url) }; hub.store.apps.update { l -> l.filter { it.id != a.id } }; hub.tabs.tabs.value.firstOrNull { it.appId == a.id }?.let { hub.tabs.close(it.id) } } }, onDismiss = { removeFor = null })
-    }
-    val favKey = all.filter { it.favorite && it.profileId == profile?.id }.map { it.id + it.name }
-    LaunchedEffect(favKey) { Shortcuts.publish(ctx, all.filter { it.favorite && it.profileId == profile?.id }) }
+    test?.let { (a, l) -> DeckDialog("Connection test: ${a.name}", { test = null }, buttons = { PrimaryButton("Close") { test = null } }) { l.forEach { t -> Row(verticalAlignment = Alignment.CenterVertically) { val ok = t.startsWith("✓"); if (ok || t.startsWith("✗")) Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel, null, Modifier.size(19.dp), tint = if (ok) deck.ok else deck.bad) else CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(11.dp)); Text(t.trimStart('✓', '✗', ' ')) } } } }
+    if (details) DeckDialog("What was found", { details = false }, buttons = { OutlineButton("Copy", Icons.Rounded.ContentCopy) { copyText(clip, scan.details); host.toasts.show("Copied") }; PrimaryButton("Close") { details = false } }) { Box { Code(scan.details, maxLines = 400) } }
+    remove?.let { a -> ConfirmDialog("Remove ${a.name} from this list?", "The app itself keeps running on your server.", "Remove", true, onYes = { scope.launch { hub.store.settings.update { it.copy(ignoredUrls = (it.ignoredUrls + a.url).distinct()) }; hub.store.apps.update { l -> l.filter { it.id != a.id } }; hub.store.widgets.update { l -> l.filter { it.appId != a.id } }; AppIconStore.remove(ctx, a.id); hub.tabs.tabs.value.firstOrNull { it.appId == a.id }?.let { hub.tabs.close(it.id) } } }, onDismiss = { remove = null }) }
 }
 
-private suspend fun move(hub: nl.serverhub.app.HubApp, a: AppEntry, dir: Int) {
-    hub.store.apps.update { all ->
-        val sorted = all.filter { it.profileId == a.profileId }.sortedWith(compareBy({ it.order }, { it.name.lowercase() }))
-        val i = sorted.indexOfFirst { it.id == a.id }; val j = i + dir
-        if (i < 0 || j !in sorted.indices) return@update all
-        val renum = sorted.toMutableList().apply { add(j, removeAt(i)) }.mapIndexed { idx, e -> e.id to idx }.toMap()
-        all.map { if (renum.containsKey(it.id)) it.copy(order = renum[it.id]!!) else it }
-    }
+@Composable
+private fun AppCard(a: AppEntry, snap: Snapshot, open: () -> Unit, favorite: () -> Unit, menu: @Composable ColumnScope.(() -> Unit) -> Unit) {
+    val c = AppMatch.container(a, snap.docker?.containers.orEmpty()); val up = snap.appHealth[a.id]
+    val (color, text) = when { c != null && !c.running -> deck.faint to "Stopped"; c?.health == "unhealthy" -> deck.warn to "Has a problem"; c?.health == "starting" -> deck.info to "Starting"; up == true -> deck.ok to "Online"; up == false -> deck.bad to "Not answering"; else -> deck.faint to "Checking…" }
+    Panel(Modifier.fillMaxWidth(), onClick = open, padding = PaddingValues(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(a, 48.dp); Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { Text(a.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); Small(AppCatalog.subtitle(a), maxLines = 1); Spacer(Modifier.height(3.dp)); Row(verticalAlignment = Alignment.CenterVertically) { Dot(color, 7.dp); Spacer(Modifier.width(6.dp)); Text(text, color = deck.muted, style = MaterialTheme.typography.labelSmall); if (a.tunnel.isNotBlank()) { Spacer(Modifier.width(8.dp)); Icon(Icons.Rounded.Lock, "Through your SSH connection", Modifier.size(12.dp), tint = deck.faint) } } }
+        IconBtn(if (a.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (a.favorite) "Remove from favourites" else "Add to favourites", tint = if (a.favorite) deck.warn else deck.faint, onClick = favorite); MenuBtn(Icons.Rounded.MoreVert, items = menu)
+    } }
 }
 
-/** Android-snelkoppelingen (lange druk op icoon + vastzetten op startscherm). */
+private suspend fun move(hub: HubApp, a: AppEntry, dir: Int) = hub.store.apps.update { all ->
+    val sorted = all.filter { it.profileId == a.profileId }.sortedWith(compareBy({ it.order }, { it.name.lowercase() })); val i = sorted.indexOfFirst { it.id == a.id }; val j = i + dir
+    if (i < 0 || j !in sorted.indices) return@update all
+    val order = sorted.toMutableList().apply { add(j, removeAt(i)) }.mapIndexed { n, e -> e.id to n }.toMap(); all.map { x -> order[x.id]?.let { x.copy(order = it) } ?: x }
+}
+
+/** Android-snelkoppelingen (lange druk op het app-icoon, en vastzetten op het startscherm) met het logo van de app zelf. */
 object Shortcuts {
-    private fun build(ctx: android.content.Context, a: AppEntry) =
-        androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, a.id).setShortLabel(a.name.take(24)).setLongLabel(a.name)
-            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, nl.serverhub.app.R.mipmap.ic_launcher))
-            .setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("serverhub://app/${a.id}"), ctx, nl.serverhub.app.MainActivity::class.java)).build()
-
-    fun publish(ctx: android.content.Context, favs: List<AppEntry>) = runCatching {
-        androidx.core.content.pm.ShortcutManagerCompat.setDynamicShortcuts(ctx, favs.take(4).map { build(ctx, it) })
-    }
-
-    fun pin(ctx: android.content.Context, a: AppEntry): String {
-        if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) return "Your launcher does not support pinning shortcuts."
-        return if (androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, build(ctx, a), null)) "Confirm the shortcut in your launcher's window." else "Shortcut could not be created."
-    }
+    private fun icon(ctx: Context, a: AppEntry): IconCompat { val bmp = AppIconStore.cached(ctx, a.id)?.takeIf { AppIconStore.isOwn(ctx, a.id) || nl.serverhub.ui.brandOf(a) == null }; return if (bmp != null) IconCompat.createWithBitmap(bmp) else BrandBitmap.of(a)?.let { IconCompat.createWithBitmap(it) } ?: IconCompat.createWithResource(ctx, nl.serverhub.app.R.mipmap.ic_launcher) }
+    private fun build(ctx: Context, a: AppEntry) = ShortcutInfoCompat.Builder(ctx, a.id).setShortLabel(a.name.take(24)).setLongLabel(a.name).setIcon(icon(ctx, a)).setIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("serverhub://app/${a.id}"), ctx, nl.serverhub.app.MainActivity::class.java)).build()
+    fun publish(ctx: Context, favs: List<AppEntry>) { runCatching { ShortcutManagerCompat.setDynamicShortcuts(ctx, favs.take(4).map { build(ctx, it) }) } }
+    fun pin(ctx: Context, a: AppEntry): String = if (!ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)) "Your launcher does not support this." else if (ShortcutManagerCompat.requestPinShortcut(ctx, build(ctx, a), null)) "Confirm it in the window of your launcher." else "The shortcut could not be made."
 }
-
-/** Compacte categoriebalk bovenaan: Alles, Favorieten en alleen categorieën met apps (icoon + naam + aantal). */
-@Composable
-private fun CategoryBar(apps: List<AppEntry>, selected: AppCategory?, onlyFav: Boolean, onAll: () -> Unit, onFav: () -> Unit, onCat: (AppCategory) -> Unit) {
-    val counts = apps.groupingBy { it.category }.eachCount()
-    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { BarPill(Icons.Rounded.Apps, "All", apps.size, selected == null && !onlyFav, onAll) }
-        item { BarPill(Icons.Rounded.Star, "Favorites", apps.count { it.favorite }, onlyFav, onFav) }
-        items(AppCategory.values().filter { (counts[it] ?: 0) > 0 || it == selected }) { c -> BarPill(IconCatalog.get(AppCatalog.iconFor(c)), shortLabel(c), counts[c] ?: 0, selected == c) { onCat(c) } }
-    }
-}
-
-@Composable
-private fun BarPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
-    val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.clip(RoundedCornerShape(50)).background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
-        .clickable(onClick = onClick).padding(start = 10.dp, end = 11.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(16.dp), tint = fg); Spacer(Modifier.width(5.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
-        Spacer(Modifier.width(5.dp)); Text("$count", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.75f))
-    }
-}
-
-private fun shortLabel(c: AppCategory) = when (c) {
-    AppCategory.SERVER -> "Server"; AppCategory.MONITORING -> "Monitor"; AppCategory.AUTOMATION -> "Automate"; AppCategory.DEVELOPMENT -> "Dev"
-    AppCategory.PRODUCTIVITY -> "Docs"; else -> c.label
-}
-
-/** Rasterweergave: tegels, per categorie gegroepeerd (favorieten eerst) als er geen filter actief is. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun AppGrid(
-    list: List<AppEntry>, favFirst: Boolean, snap: nl.serverhub.app.monitoring.Snapshot,
-    onOpen: (AppEntry) -> Unit, onFav: (AppEntry) -> Unit, menu: @Composable (AppEntry) -> Unit,
-) {
-    val favs = if (favFirst) list.filter { it.favorite } else emptyList()
-    val rest = list.filter { it !in favs }
-    val sections: List<Pair<String?, List<AppEntry>>> =
-        (if (favs.isNotEmpty()) listOf("Favorites" to favs) else emptyList()) +
-        (if (favFirst) rest.groupBy { it.category }.toSortedMap().map { (c, l) -> c.label to l } else listOf(null to rest))
-    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-        androidx.compose.foundation.lazy.grid.GridCells.Adaptive(108.dp), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        sections.forEach { (title, apps) ->
-            if (title != null) item(key = "h:$title", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 0.dp)) }
-            items(apps.size, key = { i -> (title ?: "") + apps[i].id }) { i -> val a = apps[i]; AppTile(a, appStatus(snap, a), { onOpen(a) }, { onFav(a) }) { menu(a) } }
-        }
-    }
+/** Merklogo als plaatje, voor snelkoppelingen buiten de app. */
+object BrandBitmap {
+    fun of(a: AppEntry, size: Int = 192): android.graphics.Bitmap? { val b = brandOf(a) ?: return null
+        val path = androidx.core.graphics.PathParser.createPathFromPathData(b.path) ?: return null; val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp); val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.color = if (b.luminance < 0.16) 0xFF2A2F2D.toInt() else 0xFF000000.toInt() or b.rgb; c.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * 0.26f, size * 0.26f, p); p.color = if (b.luminance > 0.72) 0xFF111413.toInt() else android.graphics.Color.WHITE
+        c.translate(size * 0.22f, size * 0.22f); c.scale(size * 0.56f / 24, size * 0.56f / 24); c.drawPath(path, p); return bmp }
 }

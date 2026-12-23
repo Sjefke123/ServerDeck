@@ -3,6 +3,7 @@ package nl.serverhub.app.monitoring
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import nl.serverhub.app.Clients
+import nl.serverhub.app.appmanager.AppHealth
 import nl.serverhub.app.model.*
 import nl.serverhub.app.serverapi.ApiException
 import okhttp3.Request
@@ -19,24 +20,19 @@ class SnapshotFetcher(private val clients: Clients) {
         val svcD = async { if (withSlow) runCatching { hub.services() }.getOrNull() else null }
         val backupD = async { if (withSlow) runCatching { hub.backups() }.getOrNull() else null }
         val updD = async { if (withUpdates) runCatching { hub.updates() }.getOrNull() else null }
+        val rebootD = async { if (withSlow) runCatching { hub.upgradeStatus().rebootRequired }.getOrDefault(false) else false }
         val monitored = apps.filter { it.monitoring && !it.hidden && it.profileId == profile.id }
-        val healthD = monitored.map { a -> a.id to async { checkUrl(clients, profile, a) } }
 
         val sys = sysD.await()
         val reachable = sys.isSuccess
         val err = sys.exceptionOrNull()?.let { (it as? ApiException)?.message ?: it.message }
+        val docker = dockerD.await()
+        // appstatus kost één verbinding per app: alleen in de trage ronde
+        val health = if (withSlow && reachable) AppHealth.check(monitored, docker?.takeIf { it.available }?.containers, true) else emptyMap()
         Snapshot(
             time = now, serverReachable = reachable, error = err, system = sys.getOrNull(),
-            docker = dockerD.await(), services = svcD.await(), backup = backupD.await(), updates = updD.await(),
-            appHealth = healthD.associate { it.first to it.second.await() }, appNames = monitored.associate { it.id to it.name },
+            docker = docker, reboot = rebootD.await(), services = svcD.await(), backup = backupD.await(), updates = updD.await(),
+            appHealth = health, appNames = monitored.associate { it.id to it.name },
         )
-    }
-
-    /** Health-check: elke HTTP-respons < 500 telt als "bereikbaar" (login-redirects/401 zijn ook levend). */
-    suspend fun checkUrl(clients: Clients, profile: ServerProfile, app: AppEntry): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        try {
-            val http = clients.http(profile).newBuilder().followRedirects(true).callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build()
-            http.newCall(Request.Builder().url(app.healthUrl()).get().build()).execute().use { it.code < 500 }
-        } catch (e: Exception) { false }
     }
 }

@@ -1,4 +1,4 @@
-package nl.serverhub.desktop
+package nl.serverhub.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
@@ -7,6 +7,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,21 +102,23 @@ fun <T> LazyListScope.show(l: Loader<T>, content: LazyListScope.(T) -> Unit) {
 @Composable fun Muted(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium, maxLines: Int = Int.MAX_VALUE) = Text(text, modifier, color = deck.muted, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 @Composable fun Small(text: String, modifier: Modifier = Modifier, color: Color = deck.muted, maxLines: Int = Int.MAX_VALUE) = Text(text, modifier, color = color, style = MaterialTheme.typography.bodySmall, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 @Composable fun Title(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) = Text(text, modifier, style = MaterialTheme.typography.titleMedium, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-@Composable fun Code(text: String, modifier: Modifier = Modifier, color: Color = deck.text, maxLines: Int = 1) = Text(text, modifier, color = color, fontFamily = Mono, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = PLAIN), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+@Composable fun Code(text: String, modifier: Modifier = Modifier, color: Color = deck.text, maxLines: Int = 1) = Text(text, modifier, color = color, fontFamily = monoFont, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = PLAIN), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 @Composable fun Section(title: String, modifier: Modifier = Modifier, action: @Composable RowScope.() -> Unit = {}) = Row(modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = deck.muted); action()
 }
 @Composable fun KV(k: String, v: String, mono: Boolean = false) = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-    Muted(k, Modifier.weight(0.38f), maxLines = 1); Text(v.ifBlank { "–" }, Modifier.weight(0.62f), fontFamily = if (mono) Mono else null, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Muted(k, Modifier.weight(0.38f), maxLines = 1); Text(v.ifBlank { "–" }, Modifier.weight(0.62f), fontFamily = if (mono) monoFont else null, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
+/** Muis erboven (computer) of vinger erop (telefoon): laat zien dat iets reageert. */
+@Composable fun MutableInteractionSource.hot(): State<Boolean> { val h = collectIsHoveredAsState(); val p = collectIsPressedAsState(); return remember(this) { derivedStateOf { h.value || p.value } } }
 /** Focus tonen we alleen als iemand met Tab door de app gaat, niet na een muisklik. */
 @Composable fun MutableInteractionSource.keyboardFocus(): Boolean { val f by collectIsFocusedAsState(); return f && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard }
 
 // ---------- Vlakken ----------
 @Composable
 fun Panel(modifier: Modifier = Modifier, accent: Boolean = false, onClick: (() -> Unit)? = null, padding: PaddingValues = PaddingValues(18.dp), content: @Composable ColumnScope.() -> Unit) {
-    val src = remember { MutableInteractionSource() }; val hover by src.collectIsHoveredAsState(); val focus = src.keyboardFocus(); val d = deck
+    val src = remember { MutableInteractionSource() }; val hover by src.hot(); val focus = src.keyboardFocus(); val d = deck
     val live = onClick != null && (hover || focus)
     val border by animateColorAsState(if (accent) d.accent.copy(alpha = 0.55f) else if (live) d.lineStrong else d.line, tween(120)); val bg by animateColorAsState(if (live) d.cardHover else d.card, tween(120))
     val shape = RoundedCornerShape(16.dp)
@@ -149,9 +153,9 @@ fun Empty(icon: ImageVector, title: String, text: String, action: @Composable ()
 // ---------- Knoppen ----------
 @Composable
 private fun BaseButton(text: String, icon: ImageVector?, enabled: Boolean, modifier: Modifier, bg: Color, fg: Color, border: Color?, busy: Boolean, small: Boolean, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }; val hover by src.collectIsHoveredAsState(); val focus = src.keyboardFocus(); val shape = RoundedCornerShape(10.dp); val on = enabled && !busy
+    val src = remember { MutableInteractionSource() }; val hover by src.hot(); val focus = src.keyboardFocus(); val shape = RoundedCornerShape(10.dp); val on = enabled && !busy
     val tint = if (hover && on) deck.text.copy(alpha = 0.08f) else Color.Transparent
-    Row(modifier.height(if (small) 30.dp else 36.dp).clip(shape).background(if (on) bg else if (bg == Color.Transparent) bg else deck.line).background(tint).then(if (border != null || focus) Modifier.border(1.dp, if (focus) deck.accent else border!!, shape) else Modifier)
+    Row(modifier.height((if (small) 30.dp else 36.dp) + if (isPhone) 7.dp else 0.dp).clip(shape).background(if (on) bg else if (bg == Color.Transparent) bg else deck.line).background(tint).then(if (border != null || focus) Modifier.border(1.dp, if (focus) deck.accent else border!!, shape) else Modifier)
         .hoverable(src).then(if (on) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(src, null, on, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 10.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         val c = if (on) fg else deck.faint
@@ -164,18 +168,12 @@ private fun BaseButton(text: String, icon: ImageVector?, enabled: Boolean, modif
 @Composable fun GhostButton(text: String, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) = BaseButton(text, icon, enabled, modifier, Color.Transparent, if (danger) deck.bad else deck.accentText, null, busy, true, onClick)
 @Composable fun DangerButton(text: String, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) = BaseButton(text, icon, enabled, Modifier, deck.bad, Color.White, null, false, false, onClick)
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Tip(text: String, content: @Composable () -> Unit) = if (text.isBlank()) content() else TooltipArea({
-    Box(Modifier.background(deck.text, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp)) { Text(text, color = if (deck.dark) Color(0xFF0A0D0B) else Color.White, style = MaterialTheme.typography.labelMedium) }
-}, delayMillis = 450, content = content)
-
-@Composable
-fun IconBtn(icon: ImageVector, tip: String, enabled: Boolean = true, tint: Color = deck.muted, size: Dp = 34.dp, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }; val hover by src.collectIsHoveredAsState(); val focus = src.keyboardFocus()
+fun IconBtn(icon: ImageVector, tip: String, enabled: Boolean = true, tint: Color = deck.muted, size: Dp = if (isPhone) 42.dp else 34.dp, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }; val hover by src.hot(); val focus = src.keyboardFocus()
     Tip(tip) {
         Box(Modifier.size(size).clip(RoundedCornerShape(9.dp)).background(if (hover && enabled) deck.line else Color.Transparent).then(if (focus) Modifier.border(1.dp, deck.accent, RoundedCornerShape(9.dp)) else Modifier).hoverable(src)
-            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(src, null, enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, tip, Modifier.size(size * 0.56f), tint = if (enabled) tint else deck.line) }
+            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(src, null, enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, tip, Modifier.size(if (isPhone) size * 0.5f else size * 0.56f), tint = if (enabled) tint else deck.line) }
     }
 }
 
@@ -187,7 +185,7 @@ fun MenuBtn(icon: ImageVector = Icons.Rounded.MoreHoriz, tip: String = "More", i
 }
 @Composable fun DeckMenu(open: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) = DropdownMenu(open, onDismiss, Modifier.widthIn(min = 200.dp), shape = RoundedCornerShape(12.dp), containerColor = deck.card, border = BorderStroke(1.dp, deck.lineStrong), content = content)
 @Composable fun MenuRow(text: String, icon: ImageVector? = null, danger: Boolean = false, checked: Boolean? = null, enabled: Boolean = true, admin: Boolean = false, onClick: () -> Unit) = DropdownMenuItem(
-    { Text(text, style = MaterialTheme.typography.bodyMedium) }, onClick, enabled = enabled, colors = MenuDefaults.itemColors(textColor = if (danger) deck.bad else deck.text, leadingIconColor = if (danger) deck.bad else deck.muted), contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(38.dp),
+    { Text(text, style = MaterialTheme.typography.bodyMedium) }, onClick, enabled = enabled, colors = MenuDefaults.itemColors(textColor = if (danger) deck.bad else deck.text, leadingIconColor = if (danger) deck.bad else deck.muted), contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(if (isPhone) 46.dp else 38.dp),
     leadingIcon = if (icon != null || checked != null) ({ if (checked != null) { if (checked) Icon(Icons.Rounded.Check, null, Modifier.size(17.dp), tint = deck.accent) else Spacer(Modifier.size(17.dp)) } else Icon(icon!!, null, Modifier.size(17.dp)) }) else null,
     trailingIcon = if (admin) ({ AdminBadge() }) else null)
 /** Schildje bij acties die beheerdersrechten op de server gebruiken. */
@@ -195,19 +193,19 @@ fun MenuBtn(icon: ImageVector = Icons.Rounded.MoreHoriz, tip: String = "More", i
 
 /** Keuze uit een paar mogelijkheden. */
 @Composable
-fun Segments(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) = Row(modifier.clip(RoundedCornerShape(11.dp)).background(deck.field).border(1.dp, deck.line, RoundedCornerShape(11.dp)).padding(3.dp)) {
+fun Segments(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) = Row(modifier.then(if (isPhone) Modifier.horizontalScroll(rememberScrollState()) else Modifier).clip(RoundedCornerShape(11.dp)).background(deck.field).border(1.dp, deck.line, RoundedCornerShape(11.dp)).padding(3.dp)) {
     labels.forEachIndexed { i, l ->
-        val on = i == selected; val src = remember { MutableInteractionSource() }; val hover by src.collectIsHoveredAsState(); val focus = src.keyboardFocus()
+        val on = i == selected; val src = remember { MutableInteractionSource() }; val hover by src.hot(); val focus = src.keyboardFocus()
         val bg by animateColorAsState(if (on) deck.accentSoft else if (hover) deck.line else Color.Transparent, tween(120))
-        Box(Modifier.height(28.dp).clip(RoundedCornerShape(8.dp)).background(bg).then(if (focus) Modifier.border(1.dp, deck.accent, RoundedCornerShape(8.dp)) else Modifier).hoverable(src).pointerHoverIcon(PointerIcon.Hand).clickable(src, null, role = Role.Tab) { onSelect(i) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(if (isPhone) 34.dp else 28.dp).clip(RoundedCornerShape(8.dp)).background(bg).then(if (focus) Modifier.border(1.dp, deck.accent, RoundedCornerShape(8.dp)) else Modifier).hoverable(src).pointerHoverIcon(PointerIcon.Hand).clickable(src, null, role = Role.Tab) { onSelect(i) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Text(l, color = if (on) deck.accentText else deck.muted, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }
 @Composable
 fun FilterPill(text: String, on: Boolean, icon: ImageVector? = null, count: Int? = null, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }; val hover by src.collectIsHoveredAsState(); val focus = src.keyboardFocus(); val shape = RoundedCornerShape(50); val c = if (on) deck.accentText else deck.muted
-    Row(Modifier.height(30.dp).clip(shape).background(if (on) deck.accentSoft else if (hover) deck.line else Color.Transparent).border(1.dp, if (on || focus) deck.accent.copy(alpha = 0.5f) else deck.line, shape).hoverable(src).pointerHoverIcon(PointerIcon.Hand).clickable(src, null, role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val src = remember { MutableInteractionSource() }; val hover by src.hot(); val focus = src.keyboardFocus(); val shape = RoundedCornerShape(50); val c = if (on) deck.accentText else deck.muted
+    Row(Modifier.height(if (isPhone) 36.dp else 30.dp).clip(shape).background(if (on) deck.accentSoft else if (hover) deck.line else Color.Transparent).border(1.dp, if (on || focus) deck.accent.copy(alpha = 0.5f) else deck.line, shape).hoverable(src).pointerHoverIcon(PointerIcon.Hand).clickable(src, null, role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Icon(icon, null, Modifier.size(15.dp), tint = c); Spacer(Modifier.width(6.dp)) }
         Text(text, color = c, style = MaterialTheme.typography.labelMedium, maxLines = 1); if (count != null) { Spacer(Modifier.width(6.dp)); Text("$count", color = deck.faint, style = MaterialTheme.typography.labelSmall) }
     }
@@ -215,12 +213,12 @@ fun FilterPill(text: String, on: Boolean, icon: ImageVector? = null, count: Int?
 
 // ---------- Invoer ----------
 @Composable
-private fun BoxedInput(value: String, onChange: (String) -> Unit, modifier: Modifier, placeholder: String, secret: Boolean, mono: Boolean, singleLine: Boolean, error: Boolean, height: Dp, icon: ImageVector?, focus: FocusRequester?, enabled: Boolean, name: String, onEnter: (() -> Unit)?, trailing: @Composable (() -> Unit)?) {
+private fun BoxedInput(value: String, onChange: (String) -> Unit, modifier: Modifier, keyboard: KeyboardType, placeholder: String, secret: Boolean, mono: Boolean, singleLine: Boolean, error: Boolean, height: Dp, icon: ImageVector?, focus: FocusRequester?, enabled: Boolean, name: String, onEnter: (() -> Unit)?, trailing: @Composable (() -> Unit)?) {
     val src = remember { MutableInteractionSource() }; val on by src.collectIsFocusedAsState(); val shape = RoundedCornerShape(10.dp)
-    val style = LocalTextStyle.current.copy(color = if (enabled) deck.text else deck.faint, fontFamily = if (mono) Mono else Sans)
+    val style = LocalTextStyle.current.copy(color = if (enabled) deck.text else deck.faint, fontFamily = if (mono) monoFont else sansFont)
     BasicTextField(value, onChange, modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = name }
         .onPreviewKeyEvent { e -> if (onEnter != null && singleLine && e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter)) { onEnter(); true } else false },
-        enabled = enabled, textStyle = style, singleLine = singleLine, cursorBrush = SolidColor(deck.accent), interactionSource = src, visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        enabled = enabled, textStyle = style, singleLine = singleLine, keyboardOptions = KeyboardOptions(autoCorrectEnabled = keyboard == KeyboardType.Text && !mono && !secret, keyboardType = keyboard, imeAction = if (!singleLine) ImeAction.Default else if (onEnter != null) ImeAction.Done else ImeAction.Next), keyboardActions = KeyboardActions(onDone = { onEnter?.invoke() }), cursorBrush = SolidColor(deck.accent), interactionSource = src, visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         decorationBox = { inner ->
             Row(Modifier.heightIn(min = height).clip(shape).background(deck.field).border(1.dp, if (error) deck.bad else if (on) deck.accent else deck.line, shape).padding(horizontal = 12.dp, vertical = if (singleLine) 0.dp else 10.dp), verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top) {
                 if (icon != null) { Icon(icon, null, Modifier.size(17.dp), tint = deck.faint); Spacer(Modifier.width(9.dp)) }
@@ -231,21 +229,21 @@ private fun BoxedInput(value: String, onChange: (String) -> Unit, modifier: Modi
 }
 /** Invoerveld met label erboven. */
 @Composable
-fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), placeholder: String = "", secret: Boolean = false, mono: Boolean = false, error: String? = null, hint: String? = null, enabled: Boolean = true, focus: FocusRequester? = null, singleLine: Boolean = true, onEnter: (() -> Unit)? = null) {
+fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), placeholder: String = "", secret: Boolean = false, mono: Boolean = false, error: String? = null, hint: String? = null, enabled: Boolean = true, focus: FocusRequester? = null, singleLine: Boolean = true, keyboard: KeyboardType = KeyboardType.Text, onEnter: (() -> Unit)? = null) {
     var visible by remember { mutableStateOf(false) }
     Column(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = deck.muted); Spacer(Modifier.height(5.dp))
-        BoxedInput(value, onChange, Modifier.fillMaxWidth(), placeholder, secret && !visible, mono, singleLine, error != null, 38.dp, null, focus, enabled, label, onEnter, if (secret) ({ IconBtn(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Hide" else "Show", size = 28.dp) { visible = !visible } }) else null)
+        BoxedInput(value, onChange, Modifier.fillMaxWidth(), if (secret) KeyboardType.Password else keyboard, placeholder, secret && !visible, mono, singleLine, error != null, if (isPhone) 48.dp else 38.dp, null, focus, enabled, label, onEnter, if (secret) ({ IconBtn(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (visible) "Hide" else "Show", size = 28.dp) { visible = !visible } }) else null)
         (error ?: hint)?.let { Spacer(Modifier.height(4.dp)); Small(it, color = if (error != null) deck.bad else deck.faint) }
     }
 }
 @Composable
 fun SearchBox(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier.width(260.dp), placeholder: String = "Search…", focus: FocusRequester? = null, onEnter: (() -> Unit)? = null) =
-    BoxedInput(value, onChange, modifier, placeholder, false, false, true, false, 36.dp, Icons.Rounded.Search, focus, true, placeholder, onEnter, if (value.isNotEmpty()) ({ IconBtn(Icons.Rounded.Close, "Clear", size = 24.dp) { onChange("") } }) else null)
+    BoxedInput(value, onChange, modifier, KeyboardType.Text, placeholder, false, false, true, false, if (isPhone) 44.dp else 36.dp, Icons.Rounded.Search, focus, true, placeholder, onEnter, if (value.isNotEmpty()) ({ IconBtn(Icons.Rounded.Close, "Clear", size = 24.dp) { onChange("") } }) else null)
 
 @Composable
 fun CheckRow(text: String, on: Boolean, enabled: Boolean = true, hint: String? = null, trailing: @Composable (() -> Unit)? = null, onChange: (Boolean) -> Unit) {
-    val src = remember { MutableInteractionSource() }; val hover by src.collectIsHoveredAsState()
+    val src = remember { MutableInteractionSource() }; val hover by src.hot()
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (hover && enabled) deck.cardHover else Color.Transparent).hoverable(src).clickable(src, null, enabled, role = Role.Checkbox) { onChange(!on) }.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         val shape = RoundedCornerShape(5.dp)
         Box(Modifier.size(18.dp).clip(shape).background(if (on) deck.accent else Color.Transparent).border(1.5.dp, if (on) deck.accent else deck.lineStrong, shape), contentAlignment = Alignment.Center) { if (on) Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = deck.onAccent) }
@@ -260,14 +258,16 @@ fun SwitchRow(text: String, on: Boolean, hint: String? = null, enabled: Boolean 
 }
 
 // ---------- Vensters ----------
+/** [scroll] = false als de inhoud zelf al een scrollende lijst is. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DeckDialog(title: String, onDismiss: () -> Unit, width: Dp = 480.dp, buttons: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+fun DeckDialog(title: String, onDismiss: () -> Unit, width: Dp = 480.dp, buttons: @Composable RowScope.() -> Unit = {}, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.padding(24.dp).widthIn(max = width).fillMaxWidth().clip(shape).background(deck.card).border(1.dp, deck.lineStrong, shape).padding(22.dp)) {
+    Column(Modifier.padding(if (isPhone) 14.dp else 24.dp).widthIn(max = width).fillMaxWidth().clip(shape).background(deck.card).border(1.dp, deck.lineStrong, shape).padding(if (isPhone) 18.dp else 22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall); IconBtn(Icons.Rounded.Close, "Close", onClick = onDismiss) }
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-        Spacer(Modifier.height(20.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = buttons)
+        Column(Modifier.weight(1f, fill = false).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Spacer(Modifier.height(20.dp)); FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
     }
 }
 /** [typeToConfirm]: bij onomkeerbare acties moet dit woord overgetypt worden. */
@@ -308,21 +308,41 @@ fun CoroutineScope.act(t: Toasts, done: String? = null, after: () -> Unit = {}, 
 }
 
 // ---------- Pagina's ----------
+/** Pijl terug in de kop; null = geen (hoofdpagina of computer). */
+val LocalBack = staticCompositionLocalOf<(() -> Unit)?> { null }
+val sidePadding: Dp @Composable get() = if (isPhone) 16.dp else 28.dp
+
 @Composable
-fun PageHeader(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 22.dp, top = 20.dp, bottom = 14.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (!subtitle.isNullOrBlank()) Muted(subtitle, maxLines = 1) }
-    Spacer(Modifier.width(12.dp)); Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions)
+private fun PageTitle(title: String, subtitle: String?) = Column { Text(title, style = if (isPhone) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); if (!subtitle.isNullOrBlank()) Muted(subtitle, maxLines = 1, style = if (isPhone) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium) }
+
+/** Op een smal scherm komen brede knoppen onder de titel, een los pictogram blijft ernaast. */
+@Composable
+fun PageHeader(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    val back = LocalBack.current
+    if (!isPhone) { Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 22.dp, top = 20.dp, bottom = 14.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { PageTitle(title, subtitle) }; Spacer(Modifier.width(12.dp)); Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions) }; return }
+    androidx.compose.ui.layout.Layout({
+        Row(Modifier.padding(start = if (back != null) 4.dp else 16.dp, end = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) { if (back != null) IconBtn(Icons.Rounded.ArrowBack, "Back", tint = deck.text, onClick = back); PageTitle(title, subtitle) }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+    }, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) { m, c ->
+        val w = c.maxWidth; val want = m[1].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity); val inline = want <= 118.dp.roundToPx(); val loose = c.copy(minWidth = 0, minHeight = 0)
+        val act = m[1].measure(loose.copy(maxWidth = if (inline) want else w)); val head = m[0].measure(loose.copy(maxWidth = if (inline) (w - act.width).coerceAtLeast(0) else w))
+        val h = if (inline) maxOf(head.height, act.height) else head.height + act.height
+        layout(w, h) { head.place(0, if (inline) (h - head.height) / 2 else 0); if (inline) act.place(w - act.width, (h - act.height) / 2) else act.place(0, head.height) }
+    }
 }
+/** Tekst links met knoppen rechts; op een smal scherm staan de knoppen eronder. */
+@Composable
+fun WithActions(actions: @Composable RowScope.() -> Unit, content: @Composable RowScope.() -> Unit) = if (isPhone) Column { Row(verticalAlignment = Alignment.CenterVertically, content = content); Spacer(Modifier.height(14.dp)); Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = actions) }
+else Row(verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = content); Spacer(Modifier.width(12.dp)); Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, content = actions) }
 /** Lange lijsten worden pas opgebouwd als je erheen scrolt; ook duizenden regels blijven zo vloeiend. */
 @Composable
-fun ScrollList(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), padding: PaddingValues = PaddingValues(start = 28.dp, end = 28.dp, bottom = 28.dp), gap: Dp = 12.dp, content: LazyListScope.() -> Unit) = Box(modifier.fillMaxSize()) {
+fun ScrollList(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), padding: PaddingValues = PaddingValues(start = sidePadding, end = sidePadding, bottom = 28.dp), gap: Dp = 12.dp, content: LazyListScope.() -> Unit) = Box(modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), state, padding, verticalArrangement = Arrangement.spacedBy(gap), content = content)
-    ScrollBar(rememberScrollbarAdapter(state), Modifier.align(Alignment.CenterEnd))
+    ListScrollBar(state, Modifier.align(Alignment.CenterEnd))
 }
-@Composable fun ScrollBar(adapter: androidx.compose.foundation.v2.ScrollbarAdapter, modifier: Modifier) = VerticalScrollbar(adapter, modifier.fillMaxHeight().padding(end = 3.dp, top = 2.dp, bottom = 2.dp), style = ScrollbarStyle(40.dp, 7.dp, CircleShape, 200, deck.lineStrong.copy(alpha = 0.6f), deck.muted))
 @Composable
 fun Page(title: String, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}, header: @Composable ColumnScope.() -> Unit = {}, state: LazyListState = rememberLazyListState(), gap: Dp = 12.dp, content: LazyListScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
-    PageHeader(title, subtitle, actions); Column(Modifier.padding(horizontal = 28.dp)) { header() }; ScrollList(Modifier.weight(1f), state, gap = gap, content = content)
+    PageHeader(title, subtitle, actions); Column(Modifier.padding(horizontal = sidePadding)) { header() }; ScrollList(Modifier.weight(1f), state, gap = gap, content = content)
 }
 /** Raster dat zich aan de breedte aanpast; elke rij is een apart lijstonderdeel. */
 fun <T> LazyListScope.grid(items: List<T>, columns: Int, key: (T) -> Any, gap: Dp = 12.dp, cell: @Composable (T) -> Unit) {
@@ -336,9 +356,9 @@ fun columnsFor(width: Dp, min: Dp, gap: Dp = 12.dp): Int = ((width + gap) / (min
 /** Regel in een tabelachtige lijst. */
 @Composable
 fun RowItem(modifier: Modifier = Modifier, selected: Boolean = false, onClick: (() -> Unit)? = null, onDouble: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
-    val src = remember { MutableInteractionSource() }; val hover by src.collectIsHoveredAsState()
+    val src = remember { MutableInteractionSource() }; val hover by src.hot()
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (selected) deck.accentSoft else if (hover) deck.cardHover else Color.Transparent).hoverable(src)
-        .then(if (onClick != null) Modifier.clickable(src, null, onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+        .then(if (onClick != null) Modifier.clickable(src, null, onClick = onClick) else Modifier).padding(horizontal = 10.dp, vertical = if (isPhone) 10.dp else 7.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 @Composable fun Bar(percent: Double, modifier: Modifier = Modifier, color: Color = levelColor(percent), height: Dp = 7.dp) {

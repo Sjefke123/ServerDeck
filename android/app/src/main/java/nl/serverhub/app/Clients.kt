@@ -31,7 +31,7 @@ class Clients(private val store: HubStore, private val secrets: SecretStore) {
     /** Eén gedeelde SSH-verbinding per profiel (ook voor de verbindingstest in de editor). */
     @Synchronized fun sshBackend(p: ServerProfile): SshBackend? {
         val t = sshTarget(p) ?: return null
-        val sig = "${t.host}|${t.port}|${t.user}|${t.password?.hashCode()}|${t.privateKey?.hashCode()}|${p.backupDir}|${p.backupCommand}|${p.fileRoots}"
+        val sig = "${t.host}|${t.port}|${t.user}|${t.password?.hashCode()}|${t.privateKey?.hashCode()}|${p.backupDir}|${p.backupCommand}|${p.fileRoots}|${p.sshKeyId}"
         sshCache[p.id]?.let { if (it.first == sig) return it.second else it.second.exec.close() }
         val exec = SshExec({ sshTarget(p) }, { store.knownHosts.get() }, { kh -> store.knownHosts.update { l -> l.filterNot { it.hostPort == kh.hostPort && it.type == kh.type } + kh } }, { nl.serverhub.app.diagnostics.ErrorSink.log("ssh", it) })
         return SshBackend(p, exec, secrets.get(SecretStore.sshPassword(p.id)), object : nl.serverhub.app.serverapi.AuditStore {
@@ -52,6 +52,9 @@ class Clients(private val store: HubStore, private val secrets: SecretStore) {
 
     /** Gewone HTTP-client (voor GitHub); niet aan een serverprofiel gebonden. */
     fun plainHttp(): OkHttpClient = nl.serverhub.app.serverapi.Tls.client(null)
+
+    /** Sluit ongebruikte SSH-verbindingen; bij de volgende opdracht (of open tunnel) worden ze vanzelf weer gemaakt. */
+    fun closeIdle(busy: Boolean) { if (!busy) synchronized(this) { sshCache.values.forEach { it.second.exec.close() } } }
 
     fun invalidate() { synchronized(this) { httpCache.clear(); sshCache.values.forEach { it.second.exec.close() }; sshCache.clear() } }
 }

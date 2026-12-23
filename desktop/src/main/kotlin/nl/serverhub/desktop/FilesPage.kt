@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
@@ -24,7 +25,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
@@ -45,10 +45,6 @@ import nl.serverhub.app.serverapi.*
 import java.io.File
 import java.net.URI
 
-private val IMAGES = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "ico"); private val VIDEO = setOf("mp4", "mkv", "mov", "avi", "webm"); private val AUDIO = setOf("mp3", "flac", "ogg", "wav", "m4a"); private val ARCHIVE = setOf("zip", "gz", "tgz", "tar", "xz", "7z", "rar", "bz2", "zst"); private val CODE = setOf("yml", "yaml", "json", "conf", "ini", "sh", "py", "js", "ts", "kt", "html", "css", "xml", "toml", "env", "service", "php", "sql", "lua")
-private val String.ext get() = substringAfterLast('.', "").lowercase()
-private fun iconOf(e: FileEntry): ImageVector = when { e.isDir -> if (e.link) Icons.Rounded.DriveFileMove else Icons.Rounded.Folder; e.name.ext in IMAGES -> Icons.Rounded.Image; e.name.ext in VIDEO -> Icons.Rounded.Movie; e.name.ext in AUDIO -> Icons.Rounded.MusicNote; e.name.ext in ARCHIVE -> Icons.Rounded.FolderZip; e.name.ext in CODE -> Icons.Rounded.Code; e.name.ext == "pdf" -> Icons.Rounded.PictureAsPdf; else -> Icons.Rounded.InsertDriveFile }
-
 private class Transfer(val name: String, val total: Long) { var done by mutableStateOf(0L); var job: Job? = null }
 private data class Clip(val root: String, val paths: List<String>, val cut: Boolean)
 
@@ -64,7 +60,7 @@ fun FilesPage(conn: Conn) {
     fun go(r: String, p: String, remember: Boolean = true) { if (remember && (r != root || p != path)) back.add(root to path); root = r; path = p; sel.clear(); anchor = null; query = ""; hits = null }
     LaunchedEffect(version) { if (version > 0) listing.reload(true) }
     LaunchedEffect(root, path) { list.scrollToItem(0) }
-    LaunchedEffect(app.intent, roots.state) { val i = app.intent as? AppState.Intent.OpenFolder; val r = roots.state.orNull; if (i != null && r != null) { r.filter { i.path == it.path || i.path.startsWith(it.path.trimEnd('/') + "/") }.maxByOrNull { it.path.length }?.let { go(it.name, i.path.removePrefix(it.path.trimEnd('/')).trimStart('/')) }; app.intent = null } }
+    LaunchedEffect(app.intent, roots.state) { val i = app.intent as? PageIntent.OpenFolder; val r = roots.state.orNull; if (i != null && r != null) { r.filter { i.path == it.path || i.path.startsWith(it.path.trimEnd('/') + "/") }.maxByOrNull { it.path.length }?.let { go(it.name, i.path.removePrefix(it.path.trimEnd('/')).trimStart('/')) }; app.intent = null } }
     val entries = remember(listing.state, sort, desc, app.prefs.filesHidden, hits) {
         val src = hits?.orNull ?: listing.state.orNull?.entries.orEmpty().filter { app.prefs.filesHidden || !it.name.startsWith(".") }
         val c: Comparator<FileEntry> = when (sort) { 1 -> compareBy { it.size }; 2 -> compareBy { it.mtime }; else -> compareBy(nl.serverhub.app.ssh.NaturalOrder) { it.name } }
@@ -103,7 +99,7 @@ fun FilesPage(conn: Conn) {
                             fun click() { val now = System.currentTimeMillis(); if (now - last < 380 && on) { last = 0; openEntry(e) } else { last = now; val k = window.keyboardModifiers; if (k.isShiftPressed && anchor != null) { sel.clear(); (minOf(anchor!!, i)..maxOf(anchor!!, i)).forEach { sel.add(entries[it].path) } } else if (k.isCtrlPressed || k.isMetaPressed) { if (on) sel.remove(e.path) else sel.add(e.path); anchor = i } else { sel.clear(); sel.add(e.path); anchor = i } }; runCatching { focus.requestFocus() } }
                             ContextMenuArea({ if (!on) { sel.clear(); sel.add(e.path) }; listOf(ContextMenuItem("Open") { openEntry(e) }, ContextMenuItem("Download") { download(e) }, ContextMenuItem("Copy") { clip = Clip(root, sel.toList(), false) }, ContextMenuItem("Cut") { clip = Clip(root, sel.toList(), true) }, ContextMenuItem("Rename") { dialog = "rename" to e }, ContextMenuItem("Delete") { dialog = "delete" to null }) }) {
                                 RowItem(selected = on, onClick = ::click) {
-                                    Icon(iconOf(e), null, Modifier.size(20.dp), tint = if (e.isDir) deck.accent else deck.muted); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (hits != null) Small(e.path.substringBeforeLast('/', ""), maxLines = 1) }
+                                    Icon(fileIcon(e), null, Modifier.size(20.dp), tint = if (e.isDir) deck.accent else deck.muted); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis); if (hits != null) Small(e.path.substringBeforeLast('/', ""), maxLines = 1) }
                                     Text(if (e.isDir) "" else Fmt.bytes(e.size), Modifier.width(100.dp), color = deck.muted); Text(Fmt.date((e.mtime * 1000).toLong()), Modifier.width(166.dp), color = deck.muted, maxLines = 1)
                                     MenuBtn { close -> MenuRow("Open", if (e.isDir) Icons.Rounded.FolderOpen else Icons.Rounded.OpenInNew) { close(); openEntry(e) }; MenuRow(if (e.isDir) "Download as .tar.gz" else "Download", Icons.Rounded.Download) { close(); download(e) }; MenuRow("Copy", Icons.Rounded.ContentCopy) { close(); clip = Clip(root, listOf(e.path), false); app.toasts.show("Copied. Go to a folder and paste.") }; MenuRow("Move", Icons.Rounded.ContentCut) { close(); clip = Clip(root, listOf(e.path), true); app.toasts.show("Go to the new folder and paste.") }; MenuRow("Rename", Icons.Rounded.Edit) { close(); dialog = "rename" to e }; MenuRow("Delete", Icons.Rounded.DeleteOutline, danger = true) { close(); sel.clear(); sel.add(e.path); dialog = "delete" to null } }
                                 }
@@ -130,12 +126,12 @@ fun FilesPage(conn: Conn) {
 @Composable
 private fun Viewer(conn: Conn, root: String, e: FileEntry, onDownload: () -> Unit, onClose: () -> Unit) {
     val app = LocalApp.current; val scope = rememberCoroutineScope()
-    if (e.name.ext in IMAGES && e.size < 60_000_000) {
+    if (FileKind.of(e.name) == FileKind.IMAGE && e.size < 60_000_000) {
         val img = rememberLoader(e.path) { val f = File.createTempFile("serverdeck", ".img"); try { conn.backend.download(root, e.path, f); withContext(Dispatchers.Default) { org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() } } finally { f.delete() } }
         DeckDialog(e.name, onClose, 1000.dp, buttons = { img.state.orNull?.let { i: ImageBitmap -> Small("${i.width} × ${i.height} · ${Fmt.bytes(e.size)}"); Spacer(Modifier.weight(1f)) }; OutlineButton("Download", Icons.Rounded.Download, onClick = onDownload); PrimaryButton("Close", onClick = onClose) }) { Box(Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 640.dp), contentAlignment = Alignment.Center) { img.Show { Image(it, e.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } } }
         return
     }
-    if (e.name.ext in VIDEO + AUDIO + ARCHIVE || e.name.ext == "pdf") { DeckDialog(e.name, onClose, buttons = { OutlineButton("Close", onClick = onClose); PrimaryButton("Download", Icons.Rounded.Download) { onDownload(); onClose() } }) { Muted("${Fmt.bytes(e.size)}. This kind of file cannot be shown here. Download it to open it on your computer.") }; return }
+    if (!FileKind.of(e.name).editable) { DeckDialog(e.name, onClose, buttons = { OutlineButton("Close", onClick = onClose); PrimaryButton("Download", Icons.Rounded.Download) { onDownload(); onClose() } }) { Muted("${Fmt.bytes(e.size)}. This kind of file cannot be shown here. Download it to open it on your computer.") }; return }
     var file by remember { mutableStateOf<Load<TextFile>>(Load.Loading) }; var text by remember { mutableStateOf(TextFieldValue("")) }; var saving by remember { mutableStateOf(false) }; var leave by remember { mutableStateOf(false) }
     LaunchedEffect(e.path) { file = try { Load.Ok(conn.backend.readText(root, e.path)).also { text = TextFieldValue(it.value.text, TextRange.Zero) } } catch (x: CancellationException) { throw x } catch (x: Exception) { Load.Err(friendly(x)) } }
     val f = file.orNull; val dirty = f != null && text.text != f.text
@@ -143,7 +139,7 @@ private fun Viewer(conn: Conn, root: String, e: FileEntry, onDownload: () -> Uni
     DeckDialog(e.name + if (dirty) " •" else "", { if (dirty) leave = true else onClose() }, 1000.dp, buttons = { if (f != null) { Small("${text.text.count { it == '\n' } + 1} lines · ${Fmt.bytes(f.size)}" + if (f.admin) " · opened with administrator rights" else ""); Spacer(Modifier.weight(1f)) }; OutlineButton("Download", Icons.Rounded.Download, onClick = onDownload); if (f != null) PrimaryButton("Save", Icons.Rounded.Save, enabled = dirty, busy = saving) { save() } }) {
         when (val x = file) { is Load.Loading -> Loading(); is Load.Err -> ErrorBox(x.message); is Load.Ok -> { val v = rememberScrollState(); val shape = RoundedCornerShape(12.dp)
             Box(Modifier.fillMaxWidth().height(560.dp).clip(shape).background(deck.terminal).border(1.dp, deck.line, shape).onPreviewKeyEvent { k -> if (k.type == KeyEventType.KeyDown && (k.isCtrlPressed || k.isMetaPressed) && k.key == Key.S) { save(); true } else false }) {
-                BasicTextField(text, { text = it }, Modifier.fillMaxSize().verticalScroll(v).padding(16.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono, fontFeatureSettings = PLAIN, color = androidx.compose.ui.graphics.Color(0xFFDDE5E1)), cursorBrush = SolidColor(deck.accent)); ScrollBar(rememberScrollbarAdapter(v), Modifier.align(Alignment.CenterEnd)) } } }
+                BasicTextField(text, { text = it }, Modifier.fillMaxSize().verticalScroll(v).padding(16.dp), textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = monoFont, fontFeatureSettings = PLAIN, color = TERMINAL_TEXT), cursorBrush = SolidColor(deck.accent)); ScrollBar(rememberScrollbarAdapter(v), Modifier.align(Alignment.CenterEnd)) } } }
     }
     if (leave) ConfirmDialog("Close without saving?", "Your changes to ${e.name} are lost.", "Close anyway", true, onYes = onClose, onDismiss = { leave = false })
 }

@@ -32,14 +32,15 @@ class Notifier(private val ctx: Context, private val store: HubStore) {
     }
 
     /** Evalueert een snapshot, bewaart de nieuwe alert-status, schrijft geschiedenis en toont Android-notificaties. */
-    suspend fun process(snap: Snapshot): List<Alert> {
+    suspend fun process(profile: nl.serverhub.app.model.ServerProfile, snap: Snapshot): List<Alert> {
         if (snap.fromCache) return emptyList()
-        val rules = store.notifRules.get()
-        val prev = store.alertState.get()
-        val res = AlertEvaluator.evaluate(prev, snap, rules)
-        store.alertState.set(res.newState)
-        res.alerts.forEach { post(it) }
-        return res.alerts
+        val tag = profile.id + "|"; val all = store.alertState.get(); val prev = all.filterKeys { it.startsWith(tag) }.mapKeys { it.key.removePrefix(tag) }
+        val res = AlertEvaluator.evaluate(prev, snap, store.notifRules.get())
+        if (res.newState != prev) store.alertState.update { m -> m.filterKeys { "|" in it && !it.startsWith(tag) } + res.newState.mapKeys { tag + it.key } }
+        // de allereerste keer alleen onthouden hoe het erbij staat, niet alles als nieuws melden
+        val news = if (prev.isEmpty()) emptyList() else res.alerts; val several = store.profiles.get().size > 1
+        news.forEach { post(if (several) it.copy(title = "${profile.name}: ${it.title}") else it) }
+        return news
     }
 
     suspend fun post(a: Alert) {

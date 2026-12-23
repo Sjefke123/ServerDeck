@@ -1,5 +1,7 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
+import nl.serverhub.app.ssh.LanSearch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -69,7 +71,7 @@ fun ConnectPage(app: AppState) {
         val saved = remember { old?.let { runCatching { app.store.secretGet("pw:${it.id}") }.getOrNull() } }; val synced = remember { old?.sshKeyId?.isNotBlank() == true && runCatching { app.store.secretGet("ssh_key:${old.sshKeyId}") }.getOrNull() != null }
         var pw by remember { mutableStateOf(saved.orEmpty()) }; var useKey by remember { mutableStateOf(old?.sshKeyId?.isNotBlank() == true) }; var keyFile by remember { mutableStateOf(if (synced) "" else old?.sshKeyId.orEmpty()) }
         var keep by remember { mutableStateOf(old == null || saved != null) }; var error by remember { mutableStateOf<String?>(null) }; var tried by remember { mutableStateOf(false) }
-        var finding by remember { mutableStateOf(false) }; var found by remember { mutableStateOf<List<Net.Found>?>(null) }; val first = remember { FocusRequester() }
+        var finding by remember { mutableStateOf(false) }; var found by remember { mutableStateOf<List<LanSearch.Found>?>(null) }; val first = remember { FocusRequester() }
         val profile = remember { old ?: ServerProfile(name = "") }; val busy = profile.id in app.connecting; val portOk = port.toIntOrNull() in 1..65535
         LaunchedEffect(Unit) { if (old == null) first.requestFocus() }
         fun go() {
@@ -86,7 +88,7 @@ fun ConnectPage(app: AppState) {
                         Field("Address", host, { host = it }, Modifier.weight(1f), "100.x.y.z, name.ts.net or 192.168.x.y", error = if (tried && host.isBlank()) "Enter the address of your server" else null, focus = first, onEnter = ::go)
                         Field("SSH port", port, { port = it.filter(Char::isDigit).take(5) }, Modifier.width(110.dp), error = if (!portOk) "1–65535" else null, onEnter = ::go)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) { GhostButton(if (finding) "Searching your network…" else "Find servers on my network", Icons.Rounded.Radar, busy = finding) { finding = true; found = null; scope.launch { found = runCatching { Net.findSsh(Net.localCandidates()) }.getOrDefault(emptyList()); finding = false } }; if (found?.isEmpty() == true) Small("No SSH server found on this network. A Tailscale server is not on your own network: enter its address yourself.") }
+                    Row(verticalAlignment = Alignment.CenterVertically) { GhostButton(if (finding) "Searching your network…" else "Find servers on my network", Icons.Rounded.Radar, busy = finding) { finding = true; found = null; scope.launch { found = runCatching { LanSearch.findSsh(LanSearch.localCandidates()) }.getOrDefault(emptyList()); finding = false } }; if (found?.isEmpty() == true) Small("No SSH server found on this network. A Tailscale server is not on your own network: enter its address yourself.") }
                     found?.forEach { f -> RowItem(onClick = { host = f.address; port = "22"; found = null }) { Icon(Icons.Rounded.Dns, null, Modifier.size(18.dp), tint = deck.accent); Spacer(Modifier.width(10.dp)); Text(f.address, Modifier.weight(1f)); Small(f.banner) } }
                     Field("Username", user, { user = it }, placeholder = "The name you log in with on the server", error = if (tried && user.isBlank()) "Enter your username" else null, onEnter = ::go)
                     Segments(listOf("Password", "SSH key"), if (useKey) 1 else 0) { useKey = it == 1 }

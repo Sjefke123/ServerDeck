@@ -1,4 +1,4 @@
-package nl.serverhub.desktop
+package nl.serverhub.app.ssh
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -7,10 +7,12 @@ import kotlinx.coroutines.coroutineScope
 import java.net.*
 
 /** Zoekt SSH-servers op het eigen netwerk. */
-object Net {
+object LanSearch {
     data class Found(val address: String, val banner: String)
+    /** Virtuele netwerken, VPN's en het mobiele netwerk: daar zoeken heeft geen zin, of het zijn andermans apparaten. */
+    private val SKIP = listOf("docker", "br-", "veth", "virbr", "tun", "tap", "ppp", "wg", "tailscale", "rmnet", "ccmni", "pdp", "v4-")
     /** IPv4-adressen van de eigen /24-netwerken (alleen privéreeksen). */
-    fun localCandidates(): List<String> = NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.name.startsWith("docker") && !it.name.startsWith("br-") && !it.name.startsWith("veth") }
+    fun localCandidates(): List<String> = NetworkInterface.getNetworkInterfaces().asSequence().filter { n -> n.isUp && !n.isLoopback && SKIP.none { n.name.startsWith(it) } }
         .flatMap { it.interfaceAddresses.asSequence() }.mapNotNull { it.address as? Inet4Address }.filter { it.isSiteLocalAddress }
         .flatMap { a -> val base = a.hostAddress.substringBeforeLast('.'); (1..254).asSequence().map { "$base.$it" } }.distinct().take(1016).toList()
 

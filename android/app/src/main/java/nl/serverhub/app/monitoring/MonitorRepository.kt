@@ -1,5 +1,6 @@
 package nl.serverhub.app.monitoring
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -23,6 +24,11 @@ class MonitorRepository(
     private val fetcher = SnapshotFetcher(clients)
     private val _snapshot = MutableStateFlow(Snapshot())
     val snapshot: StateFlow<Snapshot> = _snapshot
+    /** Laatste minuten, voor de live grafiek. */
+    val live = MutableStateFlow<List<nl.serverhub.app.serverapi.MetricSample>>(emptyList())
+    private val round = kotlinx.coroutines.sync.Mutex()
+    private var shownProfile: String? = null
+    private var slowAt = 0L
     private val _conn = MutableStateFlow(ConnState.CONNECTING)
     val conn: StateFlow<ConnState> = _conn
     /** Laatste 90 metingen, voor grafieken. */
@@ -48,11 +54,9 @@ class MonitorRepository(
 
     private suspend fun loop() {
         var backoff = 2_000L
-        var tick = 0
         while (currentCoroutineContext().isActive) {
             val s = store.settings.get()
-            val ok = runOnce(withSlow = tick % 4 == 0)
-            tick++
+            val ok = runOnce(withSlow = false)
             if (ok) { backoff = 2_000L; ensureWs(); }
             else { _conn.value = ConnState.OFFLINE }
             val wait = if (ok) s.monitorIntervalSec * 1000L else backoff.also { backoff = (backoff * 2).coerceAtMost(60_000L) }.coerceAtLeast(s.monitorIntervalSec * 1000L / 2)
@@ -60,27 +64,33 @@ class MonitorRepository(
         }
     }
 
-    private suspend fun runOnce(withSlow: Boolean): Boolean {
+    private suspend fun runOnce(withSlow: Boolean): Boolean = round.withLock { measure(withSlow) }
+    private suspend fun measure(force: Boolean): Boolean {
         val profile = store.activeProfile()
         if (profile == null) { _conn.value = ConnState.NO_PROFILE; return false }
+        // andere server gekozen: geen gegevens van de vorige laten staan
+        if (shownProfile != profile.id) { shownProfile = profile.id; _snapshot.value = Snapshot(); _history.value = emptyList(); live.value = emptyList(); _conn.value = ConnState.CONNECTING; slowAt = 0; lastUpdatesAt = 0; lastConnOk = null }
+        val withSlow = force || System.currentTimeMillis() - slowAt > 60_000
         val apps = store.apps.get()
         val wantUpdates = withSlow && System.currentTimeMillis() - lastUpdatesAt > 30 * 60_000L
         val snap = fetcher.fetch(profile, apps, withSlow, wantUpdates).let { s ->
             // Houd de trage onderdelen van de vorige snapshot vast bij een 'snelle' ronde
             val prev = _snapshot.value
             if (s.serverReachable && s.updates != null) lastUpdatesAt = System.currentTimeMillis()
-            if (!withSlow && s.serverReachable) s.copy(docker = prev.docker, services = prev.services, backup = prev.backup, updates = prev.updates)
+            if (s.serverReachable && withSlow) slowAt = System.currentTimeMillis()
+            if (!withSlow && s.serverReachable) s.copy(docker = prev.docker, services = prev.services, backup = prev.backup, updates = prev.updates, reboot = prev.reboot, appHealth = prev.appHealth, appNames = prev.appNames)
             else if (s.serverReachable && s.updates == null) s.copy(updates = prev.updates) else s
         }
         _snapshot.value = snap
         _conn.value = if (snap.serverReachable) ConnState.ONLINE else ConnState.OFFLINE
         snap.system?.let { pushHistory(it) }
         recordConnection(profile, snap)
-        recordMetric(profile.id, HistoryMath.sample(System.currentTimeMillis(), if (snap.serverReachable) snap.system else null))
+        val sample = HistoryMath.sample(System.currentTimeMillis(), if (snap.serverReachable) snap.system else null)
+        live.value = (live.value + sample).filter { sample.t - it.t < 10 * 60_000L }.takeLast(200); recordMetric(profile.id, sample)
         if (snap.serverReachable && store.settings.get().offlineCache) cache(profile, snap)
         if (!snap.serverReachable) loadCache(profile)
-        notifier.process(snap)
-        if (snap.serverReachable && profile.backend == nl.serverhub.app.model.Backend.SSH && scanned.add(profile.id)) scope.launch { runCatching { nl.serverhub.app.appmanager.AutoDiscovery.run(ctx.applicationContext as nl.serverhub.app.HubApp, profile) } }
+        notifier.process(profile, snap)
+        if (snap.serverReachable && scanned.add(profile.id)) (ctx.applicationContext as nl.serverhub.app.HubApp).scan.once(profile)
         return snap.serverReachable
     }
 
@@ -106,8 +116,9 @@ class MonitorRepository(
         if (!snap.serverReachable) store.log("WARN", "monitor", "Server unreachable: ${snap.error}")
     }
 
+    private var cachedAt = 0L
     private suspend fun cache(p: ServerProfile, snap: Snapshot) {
-        val sys = snap.system ?: return
+        val sys = snap.system ?: return; if (System.currentTimeMillis() - cachedAt < 5 * 60_000L) return; cachedAt = System.currentTimeMillis()
         store.statusCache.update { it + (p.id to HubJson.encodeToString(CachedStatus.serializer(), CachedStatus(snap.time, sys))) }
     }
 

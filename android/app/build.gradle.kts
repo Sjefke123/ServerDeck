@@ -51,8 +51,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     // Gedeeld met de computer-app: SSH, terminal, herkenning van apps, back-ups
-    sourceSets["main"].java.srcDir("../../shared/kotlin")
+    sourceSets["main"].java.srcDirs("../../shared/kotlin", "../../shared/ui")
     sourceSets["main"].resources.srcDir("../../shared/resources")
+    sourceSets["main"].assets.srcDir("../../shared/assets")
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += setOf("META-INF/versions/**", "META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST") }

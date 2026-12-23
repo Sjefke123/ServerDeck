@@ -18,7 +18,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.BrokenImage
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -81,7 +82,7 @@ object PhotoCache {
 fun GalleryView(api: HubBackend, root: String, images: List<FileEntry>) {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf<Int?>(null) }
-    if (images.isEmpty()) { Text("No photos in this folder.", Modifier.padding(16.dp)); return }
+    if (images.isEmpty()) { nl.serverhub.ui.Empty(Icons.Rounded.PhotoLibrary, "No photos here", "This folder has no photos to show."); return }
     LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(images, key = { _, e -> e.path }) { i, e ->
             val bmp by produceState<Bitmap?>(null, e.path) { value = PhotoCache.load(ctx, api, root, e, 256) }
@@ -95,7 +96,7 @@ fun GalleryView(api: HubBackend, root: String, images: List<FileEntry>) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PhotoViewer(api: HubBackend, root: String, images: List<FileEntry>, start: Int, onClose: () -> Unit) {
+fun PhotoViewer(api: HubBackend, root: String, images: List<FileEntry>, start: Int, onShare: ((FileEntry) -> Unit)? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(start) { images.size }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -112,6 +113,7 @@ private fun PhotoViewer(api: HubBackend, root: String, images: List<FileEntry>, 
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${pager.currentPage + 1}/${images.size}  ${images[pager.currentPage].name}", color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
+                if (onShare != null) IconButton({ onShare(images[pager.currentPage]) }) { Icon(Icons.Rounded.Share, "Share", tint = Color.White) }
                 IconButton(onClose) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
             }
         }

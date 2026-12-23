@@ -100,6 +100,8 @@ interface HubBackend {
 
     /** Maakt een poort van de server bereikbaar op 127.0.0.1 van dit apparaat, via de bestaande SSH-verbinding. Geeft de lokale poort. */
     suspend fun forward(remoteHost: String, remotePort: Int): Int = unsupported()
+    /** "adres:poort" op de server achter een poort van [forward], of null als die niet van ons is. */
+    fun forwardedTo(localPort: Int): String? = null
 }
 
 private fun unsupported(): Nothing = throw ApiException(501, "Not supported in this mode")

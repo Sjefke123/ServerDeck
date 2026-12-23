@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -47,7 +48,7 @@ fun DashboardPage(conn: Conn) {
                 val cols = columnsFor(w, 230.dp).coerceAtMost(4).let { if (it == 3) 2 else it }
                 tiles.chunked(cols).forEach { row -> Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) { row.forEach { t -> Box(Modifier.weight(1f).fillMaxHeight(), propagateMinConstraints = true) { StatTile(t) { app.go(t.page) } } } } }
             } }
-            if (shows(Card.CHART)) item("chart") { ChartCard(conn) }
+            if (shows(Card.CHART)) item("chart") { ChartCard(m.live, m.history, app.prefs.dashChart.toIntOrNull() ?: 0) { app.prefs.dashChart = "$it" } }
             val favs = conn.apps.apps.filter { !it.hidden }.sortedWith(compareBy({ !it.favorite }, { -it.lastOpened })).take(12)
             val cards = buildList<@Composable () -> Unit> {
                 if (shows(Card.APPS)) add { DashCard("Apps", Icons.Rounded.Apps, "All apps", { app.go(PageId.APPS) }) {
@@ -72,46 +73,6 @@ fun DashboardPage(conn: Conn) {
 /** Twee kolommen naast elkaar. */
 private fun androidx.compose.foundation.lazy.LazyListScope.items2(cards: List<@Composable () -> Unit>) = item("columns") {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(0, 1).forEach { side -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { cards.filterIndexed { i, _ -> i % 2 == side }.forEach { it() } } } }
-}
-
-@Composable
-fun DashCard(title: String, icon: ImageVector, more: String?, onMore: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Panel(Modifier.fillMaxWidth()) {
-    Row(Modifier.heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, Modifier.size(18.dp), tint = deck.accent); Spacer(Modifier.width(9.dp)); Title(title, Modifier.weight(1f)); if (more != null) GhostButton(more, onClick = onMore) }
-    Spacer(Modifier.height(8.dp)); content()
-}
-
-@Composable
-private fun ProblemsCard(l: List<ServerMonitor.Problem>, go: (PageId) -> Unit) = Panel(Modifier.fillMaxWidth(), padding = PaddingValues(10.dp)) {
-    l.take(6).forEach { p -> RowItem(onClick = { go(p.page) }) { Icon(if (p.severe) Icons.Rounded.ErrorOutline else Icons.Rounded.Info, null, Modifier.size(18.dp), tint = if (p.severe) deck.bad else deck.warn); Spacer(Modifier.width(11.dp)); Text(p.text, Modifier.weight(1f)); Small(p.page.label); Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = deck.faint) } }
-    if (l.size > 6) Small("and ${l.size - 6} more", Modifier.padding(start = 40.dp, bottom = 4.dp))
-}
-
-private data class Stat(val icon: ImageVector, val label: String, val value: String, val sub: String, val spark: List<Double>?, val max: Double?, val percent: Double?, val page: PageId)
-@Composable
-private fun StatTile(s: Stat, onClick: () -> Unit) = Panel(onClick = onClick, padding = PaddingValues(16.dp)) {
-    val c = s.percent?.let { levelColor(it) } ?: deck.accent
-    Row(verticalAlignment = Alignment.CenterVertically) { Icon(s.icon, null, Modifier.size(17.dp), tint = deck.muted); Spacer(Modifier.width(8.dp)); Text(s.label, color = deck.muted, style = MaterialTheme.typography.labelLarge) }
-    Spacer(Modifier.height(8.dp)); Text(s.value, style = MaterialTheme.typography.headlineMedium, color = if (c == deck.accent) deck.text else c, maxLines = 1); Small(s.sub, maxLines = 1); Spacer(Modifier.height(10.dp))
-    if (s.spark != null) Sparkline(s.spark, s.max, c) else { Spacer(Modifier.height(20.dp)); Bar(s.percent ?: 0.0); Spacer(Modifier.height(7.dp)) }
-}
-
-@Composable
-private fun ChartCard(conn: Conn) {
-    val app = LocalApp.current; val m = conn.monitor; var range by remember { mutableStateOf(0) }; val kind = app.prefs.dashChart.toIntOrNull()?.coerceIn(0, 2) ?: 0
-    val since = System.currentTimeMillis() - listOf(10 * 60_000L, 3600_000L, 24 * 3600_000L, 7 * 86400_000L)[range]
-    val raw = if (range == 0) m.live.toList() else m.history.filter { it.t >= since }; val pts = HistoryMath.downsample(raw, 360)
-    Panel(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Segments(listOf("Processor & memory", "Network", "Storage"), kind) { app.prefs.dashChart = "$it" }; Spacer(Modifier.weight(1f))
-            if (range > 0) HistoryMath.uptimePercent(raw)?.let { u -> Small("Available ${String.format(java.util.Locale.US, if (u >= 99.95) "%.0f" else "%.1f", u)}%"); Spacer(Modifier.width(12.dp)) }
-            Segments(listOf("Live", "1 h", "24 h", "7 d"), range) { range = it }
-        }
-        Spacer(Modifier.height(16.dp))
-        fun v(f: (MetricSample) -> Double) = pts.map { p -> if (p.up) f(p) else null }
-        val series = when (kind) { 0 -> listOf(Series("Processor", v { it.cpu }, deck.accent), Series("Memory", v { it.ram }, deck.info)); 1 -> listOf(Series("Received", v { it.rx }, deck.accent), Series("Sent", v { it.tx }, deck.info)); else -> listOf(Series("Fullest disk", v { it.disk }, deck.accent)) }
-        TimeChart(pts.map { it.t }, series, if (kind == 1) null else 100.0, if (kind == 1) Fmt::rate else Fmt::percent)
-        Spacer(Modifier.height(8.dp)); Row { series.forEach { Dot(it.color, 8.dp, Modifier.padding(top = 5.dp)); Spacer(Modifier.width(7.dp)); Small(it.name); Spacer(Modifier.width(18.dp)) }; if (range > 0 && raw.size < 5) Small("History fills up while ServerDeck is running.") }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

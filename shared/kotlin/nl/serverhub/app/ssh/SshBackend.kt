@@ -182,6 +182,7 @@ class SshBackend(
             "${address.removePrefix("[").removeSuffix("]").substringBefore('%').let { if (it in ANY) "127.0.0.1" else it }}:$port", localOnly, known?.brand.orEmpty())
 
     override suspend fun forward(remoteHost: String, remotePort: Int): Int = exec.forward(remoteHost, remotePort)
+    override fun forwardedTo(localPort: Int): String? = exec.remoteOf(localPort)
 
     // ---------- Docker ----------
     override val dockerViaSudo get() = sh.dockerNeedsSudo

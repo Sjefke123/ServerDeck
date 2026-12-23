@@ -23,7 +23,12 @@ import java.net.URI
 class AppScanner(private val backend: HubBackend, private val profile: ServerProfile, private val probe: suspend (String, Int, Long) -> WebProbe.Hit? = WebProbe::probe, private val reachable: suspend (String, Int) -> Boolean = { h, p -> WebProbe.reachable(h, p) }) {
     data class Progress(val done: Int, val total: Int, val found: Int)
     /** [silent] = containers die (nog) niet antwoorden. [details] = volledig verslag om door te sturen bij problemen. */
-    data class Report(val found: Int, val added: Int, val viaTunnel: Int, val silent: List<String>, val note: String, val details: String)
+    data class Report(val found: Int, val added: Int, val viaTunnel: Int, val silent: List<String>, val note: String, val details: String) {
+        /** [device] = "computer" of "phone". */
+        fun summary(device: String): String = (if (found == 0) "No apps found." else "$found ${if (found == 1) "app" else "apps"} found" + (if (added > 0) ", $added new" else "") + ".") +
+            (if (viaTunnel > 0) " $viaTunnel ${if (viaTunnel == 1) "opens" else "open"} through your secure SSH connection, because this $device cannot reach ${if (viaTunnel == 1) "it" else "them"} directly." else "") +
+            (if (silent.isNotEmpty()) " Not answering right now: ${silent.joinToString(", ")}." else "") + (if (found == 0 || note.contains("access") || note.contains("not running")) " $note" else "")
+    }
 
     private data class Result(val app: DiscoveredApp, val hit: WebProbe.Hit?, val direct: Boolean, val open: Boolean)
 
@@ -80,22 +85,37 @@ class AppScanner(private val backend: HubBackend, private val profile: ServerPro
     }
 }
 
-/** Bepaalt het adres waarmee een app nu echt te openen is. */
+/** Is een app nu bereikbaar? Elke app apart, dus één trage app houdt niets op. */
+object AppHealth {
+    suspend fun check(apps: List<AppEntry>, containers: List<nl.serverhub.app.serverapi.ContainerInfo>?, serverOnline: Boolean): Map<String, Boolean> = coroutineScope {
+        val byName = containers?.associateBy { it.name }
+        apps.map { a -> async {
+            val c = byName?.get(a.container)
+            a.id to when { c != null && !c.running -> false; a.tunnel.isNotBlank() -> c?.running ?: serverOnline; a.healthPath.isNotBlank() -> WebProbe.answers(a.healthUrl()); else -> AppLauncher.hostPort(a.url)?.let { (h, p) -> WebProbe.reachable(h, p, 3000) } ?: false }
+        } }.awaitAll().toMap()
+    }
+}
+
+/**
+ * Bepaalt het adres waarmee een app nu echt te openen is. [isolate]: elke app een eigen naam (immich.localhost), zodat apps die via
+ * SSH lopen elkaars inlogcookies niet overschrijven; browsers sturen *.localhost altijd naar dit apparaat zelf.
+ */
 object AppLauncher {
-    private fun hostPort(url: String): Pair<String, Int>? = runCatching { val u = URI(url); u.host!! to (if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80) }.getOrNull()
+    internal fun hostPort(url: String): Pair<String, Int>? = runCatching { val u = URI(url); u.host!! to (if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80) }.getOrNull()
     private fun rest(url: String) = runCatching { val u = URI(url); u.rawPath.orEmpty() + (u.rawQuery?.let { "?$it" } ?: "") + (u.rawFragment?.let { "#$it" } ?: "") }.getOrDefault("")
 
-    private suspend fun through(app: AppEntry, target: String, backend: HubBackend): String {
+    private fun slug(name: String) = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifBlank { "app" }
+    private suspend fun through(app: AppEntry, target: String, backend: HubBackend, isolate: Boolean): String {
         val local = backend.forward(target.substringBeforeLast(':'), target.substringAfterLast(':').toInt())
-        return "${app.url.substringBefore("://")}://127.0.0.1:$local${rest(app.url)}"
+        return "${app.url.substringBefore("://")}://${if (isolate) slug(app.name) + ".localhost" else "127.0.0.1"}:$local${rest(app.url)}"
     }
 
     /** Rechtstreeks als dat kan. Anders via SSH, ook als een app die normaal bereikbaar is nu geblokkeerd wordt. */
-    suspend fun resolve(app: AppEntry, profile: ServerProfile, backend: HubBackend?): String {
+    suspend fun resolve(app: AppEntry, profile: ServerProfile, backend: HubBackend?, isolate: Boolean = false): String {
         if (backend == null) return app.url
-        if (app.tunnel.isNotBlank()) return through(app, app.tunnel, backend)
+        if (app.tunnel.isNotBlank()) return through(app, app.tunnel, backend, isolate)
         val (host, port) = hostPort(app.url) ?: return app.url
         if (!host.equals(profile.sshHost.trim(), true) || WebProbe.reachable(host, port, 2000)) return app.url
-        return runCatching { val url = through(app, "127.0.0.1:$port", backend); if (WebProbe.probe("127.0.0.1", URI(url).port, 4000) != null) url else app.url }.getOrDefault(app.url)
+        return runCatching { val url = through(app, "127.0.0.1:$port", backend, isolate); if (WebProbe.probe("127.0.0.1", URI(url).port, 4000) != null) url else app.url }.getOrDefault(app.url)
     }
 }

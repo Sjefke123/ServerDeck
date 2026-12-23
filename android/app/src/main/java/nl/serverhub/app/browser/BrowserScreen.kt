@@ -1,8 +1,6 @@
 package nl.serverhub.app.browser
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,10 +13,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -27,151 +24,117 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.navigation.NavHostController
-import nl.serverhub.app.model.*
+import kotlinx.coroutines.launch
+import nl.serverhub.app.model.AppAuthMode
 import nl.serverhub.app.navigation.Routes
 import nl.serverhub.app.security.SecretStore
-import nl.serverhub.app.ui.*
+import nl.serverhub.app.ui.rememberActiveProfile
+import nl.serverhub.app.ui.rememberHub
+import nl.serverhub.ui.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrowserScreen(nav: NavHostController) {
-    val hub = rememberHub(); val ctx = LocalContext.current; val tabsMgr = hub.tabs
-    val tabs by tabsMgr.tabs.collectAsState()
-    val settings by hub.store.settings.flow.collectAsState(initial = AppSettings())
-    val apps by hub.store.apps.flow.collectAsState(initial = emptyList())
-    val profile by rememberActiveProfile()
-    val tab = tabs.firstOrNull { it.id == tabsMgr.activeId }
-    var fullscreen by remember { mutableStateOf(false) }
-    var customView by remember { mutableStateOf<View?>(null) }
-    var customCb by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    var editUrl by remember { mutableStateOf(false) }
-    var newTabDialog by remember { mutableStateOf(false) }
-    var info by remember { mutableStateOf<String?>(null) }
-    var pendingFile by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val cb = pendingFile; pendingFile = null
-        cb?.onReceiveValue(if (r.resultCode == Activity.RESULT_OK) android.webkit.WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data) else null)
-    }
+    val hub = rememberHub(); val ctx = LocalContext.current; val host = LocalHost.current; val mgr = hub.tabs; val clip = LocalClipboardManager.current; val tabs by mgr.tabs.collectAsState(); val apps by hub.store.apps.flow.collectAsState(initial = emptyList()); val profile by rememberActiveProfile()
+    val tab = tabs.firstOrNull { it.id == mgr.activeId }; var full by remember { mutableStateOf(false) }; var custom by remember { mutableStateOf<View?>(null) }; var customCb by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }; var address by remember { mutableStateOf<Boolean?>(null) }; var pending by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val cb = pending; pending = null; cb?.onReceiveValue(if (r.resultCode == Activity.RESULT_OK) WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data) else null) }
+    fun leave() { if (!nav.popBackStack()) nav.navigate(Routes.HOME) }
 
     DisposableEffect(Unit) {
-        tabsMgr.host = object : BrowserHost {
+        mgr.toast = { text, bad -> host.toasts.show(text, bad) }
+        mgr.host = object : BrowserHost {
             override fun pickFile(params: WebChromeClient.FileChooserParams, cb: ValueCallback<Array<Uri>>): Boolean {
-                pendingFile?.onReceiveValue(null); pendingFile = cb
-                return try { picker.launch(params.createIntent()); true } catch (e: Exception) { pendingFile = null; cb.onReceiveValue(null); false }
+                pending?.onReceiveValue(null); pending = cb
+                return try { picker.launch(params.createIntent()); true } catch (e: Exception) { pending = null; cb.onReceiveValue(null); false }
             }
-            override fun showCustomView(view: View, cb: WebChromeClient.CustomViewCallback) { customView = view; customCb = cb; fullscreen = true }
-            override fun hideCustomView() { customView = null; customCb?.onCustomViewHidden(); customCb = null }
+            override fun showCustomView(view: View, cb: WebChromeClient.CustomViewCallback) { custom = view; customCb = cb }
+            override fun hideCustomView() { custom = null; customCb?.onCustomViewHidden(); customCb = null }
         }
-        onDispose { tabsMgr.host = null }
+        onDispose { mgr.host = null }
     }
-    LaunchedEffect(settings, apps) {
-        tabsMgr.settings = settings
-        tabsMgr.basicCredentials = { appId -> apps.firstOrNull { it.id == appId && it.authMode == AppAuthMode.BASIC }?.let { a -> hub.secrets.get(SecretStore.appBasicPassword(a.id))?.let { pw -> a.basicUser to pw } } }
+    LaunchedEffect(apps) { mgr.basicCredentials = { id -> apps.firstOrNull { it.id == id && it.authMode == AppAuthMode.BASIC }?.let { a -> hub.secrets.get(SecretStore.appBasicPassword(a.id))?.let { a.basicUser to it } } } }
+    val hide = full || custom != null
+    DisposableEffect(hide) {
+        val w = (ctx as? Activity)?.window; val c = w?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        c?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; if (hide) c?.hide(WindowInsetsCompat.Type.systemBars()) else c?.show(WindowInsetsCompat.Type.systemBars())
+        onDispose { c?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    // Systeembalken verbergen in fullscreen
-    DisposableEffect(fullscreen) {
-        val w = (ctx as? Activity)?.window
-        if (w != null) WindowCompat.getInsetsController(w, w.decorView).apply {
-            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (fullscreen) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
-        }
-        onDispose { if (w != null) WindowCompat.getInsetsController(w, w.decorView).show(WindowInsetsCompat.Type.systemBars()) }
-    }
+    BackHandler { when { custom != null -> mgr.host?.hideCustomView(); full -> full = false; tab?.webView?.canGoBack() == true -> tab.webView!!.goBack(); else -> leave() } }
 
-    BackHandler {
-        when {
-            customView != null -> tabsMgr.host?.hideCustomView()
-            fullscreen -> fullscreen = false
-            tab?.webView?.canGoBack() == true -> tab.webView!!.goBack()
-            else -> nav.popBackStack()
-        }
-    }
-
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).then(if (fullscreen) Modifier else Modifier.statusBarsPadding())) {
-        if (!fullscreen) {
-            // Tab-strip
-            LazyRow(contentPadding = PaddingValues(8.dp, 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                items(tabs, key = { it.id }) { t ->
-                    val sel = t.id == tab?.id
-                    Row(Modifier.clip(RoundedCornerShape(50)).background(if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable { tabsMgr.select(t.id) }.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.title.ifBlank { t.url }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp), style = MaterialTheme.typography.labelLarge)
-                        IconButton({ tabsMgr.close(t.id) }, Modifier.size(28.dp)) { Icon(Icons.Rounded.Close, "Close tab", Modifier.size(16.dp)) }
-                    }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (!hide) Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Icons.Rounded.Close, "Back to ServerDeck", tint = deck.text) { leave() }
+            if (tab == null) Title("Browser", Modifier.weight(1f)) else AddressBar(tab, apps.firstOrNull { it.id == tab.appId }?.name, Modifier.weight(1f)) { address = false }
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)).clickable(onClickLabel = "Show open tabs") { nav.navigate(Routes.SWITCHER) }, contentAlignment = Alignment.Center) { Box(Modifier.size(21.dp).border(1.6.dp, deck.muted, RoundedCornerShape(6.dp)).semantics { contentDescription = "${tabs.size} tabs" }, contentAlignment = Alignment.Center) { Text("${tabs.size}", style = MaterialTheme.typography.labelSmall, color = deck.muted, maxLines = 1) } }
+            MenuBtn(Icons.Rounded.MoreVert) { close ->
+                MenuRow("New tab", Icons.Rounded.Add) { close(); address = true }
+                if (tab != null) {
+                    MenuRow("Computer version of this page", checked = tab.desktop) { close(); mgr.setDesktop(tab, !tab.desktop) }; HorizontalDivider(color = deck.line)
+                    MenuRow("Open in your own browser", Icons.Rounded.OpenInBrowser) { close(); if (!openExternal(ctx, tab.url)) host.toasts.show("No browser found on this phone.", true) }
+                    MenuRow("Open in Firefox (with extensions)", Icons.Rounded.Extension) { close(); if (!openExternal(ctx, tab.url, "org.mozilla.firefox")) host.toasts.show("Firefox is not installed.", true) }
+                    MenuRow("Open in a Chrome tab", Icons.Rounded.Launch) { close(); runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(ctx, Uri.parse(tab.url)) }.onFailure { host.toasts.show("No browser found on this phone.", true) } }
+                    MenuRow("Copy address", Icons.Rounded.ContentCopy) { close(); copyText(clip, tab.url); host.toasts.show("Address copied") }; HorizontalDivider(color = deck.line)
+                    MenuRow("Close tab", Icons.Rounded.Close) { close(); mgr.close(tab.id); if (mgr.tabs.value.isEmpty()) leave() }
                 }
-                item { IconButton({ newTabDialog = true }) { Icon(Icons.Rounded.Add, "New tab") } }
             }
-            // URL-balk
-            if (tab != null) Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { editUrl = true }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (tab.url.startsWith("https")) Icons.Rounded.Lock else Icons.Rounded.LockOpen, null, Modifier.size(16.dp), tint = if (tab.url.startsWith("https")) Palette.ok else Palette.warn)
-                Spacer(Modifier.width(8.dp)); Text(tab.url, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (tab?.loading == true) LinearProgressIndicator(progress = { tab.progress / 100f }, Modifier.fillMaxWidth().height(2.dp))
         }
-
+        if (!hide) Box(Modifier.fillMaxWidth().height(2.dp)) { if (tab?.loading == true) LinearProgressIndicator({ tab.progress / 100f }, Modifier.fillMaxSize(), color = deck.accent, trackColor = deck.line, drawStopIndicator = {}) else HorizontalDivider(color = deck.line) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (tab == null) {
-                Column(Modifier.align(Alignment.Center)) {
-                    EmptyState(Icons.Rounded.Public, "No open tabs", "Open an app from Home or Apps, or enter a URL.", "New tab") { newTabDialog = true }
-                    TextButton({ nav.navigate(Routes.HOME) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Go to Home") }
-                }
-            } else {
+            if (tab == null) Empty(Icons.Rounded.Public, "No open tabs", "Open one of your apps, or enter an address yourself.") { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { OutlineButton("Enter an address") { address = true }; PrimaryButton("Go to apps", Icons.Rounded.Apps) { host.go(PageId.APPS) } } }
+            else {
                 key(tab.id) {
-                    val container = remember { FrameLayout(ctx).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES } }
-                    AndroidView({ container }, Modifier.fillMaxSize(), update = { c ->
-                        val wv = tabsMgr.webViewFor(tab, ctx)
-                        (wv.context as? android.content.MutableContextWrapper)?.baseContext = ctx
+                    val box = remember { FrameLayout(ctx).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES } }
+                    AndroidView({ box }, Modifier.fillMaxSize(), update = { c ->
+                        val wv = mgr.webViewFor(tab, ctx); (wv.context as? android.content.MutableContextWrapper)?.baseContext = ctx
                         if (wv.parent !== c) { (wv.parent as? ViewGroup)?.removeView(wv); c.removeAllViews(); c.addView(wv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
                         wv.onResume()
                     })
                     DisposableEffect(tab.id) { onDispose { tab.webView?.let { w -> (w.parent as? ViewGroup)?.removeView(w); (w.context as? android.content.MutableContextWrapper)?.baseContext = ctx.applicationContext; w.onPause() } } }
                 }
-                tab.error?.let { e ->
-                    Column(Modifier.align(Alignment.Center).padding(24.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp)).padding(16.dp)) {
-                        ErrorBanner(e)
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button({ tab.error = null; tab.webView?.reload() }) { Text("Retry") }
-                            OutlinedButton({ openExternal(ctx, tab.url) }) { Text("External browser") }
-                        }
-                    }
-                }
+                tab.error?.let { e -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { Empty(Icons.Rounded.CloudOff, "This page does not open", e) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { OutlineButton("Own browser", Icons.Rounded.OpenInBrowser) { openExternal(ctx, tab.url) }; PrimaryButton("Try again", Icons.Rounded.Refresh) { mgr.retry(tab) } } } } }
             }
-            customView?.let { v -> AndroidView({ FrameLayout(it).apply { setBackgroundColor(android.graphics.Color.BLACK); addView(v) } }, Modifier.fillMaxSize()) }
+            custom?.let { v -> AndroidView({ FrameLayout(it).apply { setBackgroundColor(android.graphics.Color.BLACK); (v.parent as? ViewGroup)?.removeView(v); addView(v) } }, Modifier.fillMaxSize()) }
+            if (full && custom == null) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(deck.card.copy(alpha = 0.85f))) { IconBtn(Icons.Rounded.FullscreenExit, "Leave full screen", tint = deck.text) { full = false } }
         }
-
-        if (!fullscreen) BottomAppBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.height(56.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-            IconButton({ tab?.webView?.goBack() }, enabled = tab?.canGoBack == true) { Icon(Icons.Rounded.ArrowBack, "Back") }
-            IconButton({ tab?.webView?.goForward() }, enabled = tab?.canGoForward == true) { Icon(Icons.Rounded.ArrowForward, "Forward") }
-            IconButton({ if (tab?.loading == true) tab.webView?.stopLoading() else tab?.webView?.reload() }, enabled = tab != null) { Icon(if (tab?.loading == true) Icons.Rounded.Close else Icons.Rounded.Refresh, if (tab?.loading == true) "Stop loading" else "Refresh") }
-            IconButton({ nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false }; launchSingleTop = true } }) { Icon(Icons.Rounded.Home, "Home") }
-            IconButton({ nav.navigate(Routes.SWITCHER) }) { BadgedBox({ Badge { Text("${tabs.size}") } }) { Icon(Icons.Rounded.Tab, "Tabs") } }
-            IconButton({ fullscreen = true }, enabled = tab != null) { Icon(Icons.Rounded.Fullscreen, "Fullscreen") }
-            Box {
-                IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Open in external browser") }, { menu = false; tab?.let { openExternal(ctx, it.url) } }, leadingIcon = { Icon(Icons.Rounded.OpenInBrowser, null) })
-                    DropdownMenuItem({ Text("Open in Firefox (extensions)") }, { menu = false; tab?.let { t -> val i = Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).setPackage("org.mozilla.firefox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (runCatching { ctx.startActivity(i) }.isFailure) info = "Firefox is not installed" } }, leadingIcon = { Icon(Icons.Rounded.Extension, null) })
-                    DropdownMenuItem({ Text("Open in Custom Tab") }, { menu = false; tab?.let { runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(ctx, Uri.parse(it.url)) } } }, leadingIcon = { Icon(Icons.Rounded.Launch, null) })
-                    DropdownMenuItem({ Text("Copy URL") }, { menu = false; tab?.let { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("url", it.url)); info = "URL copied" } }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
-                    DropdownMenuItem({ Text("Close tab") }, { menu = false; tab?.let { tabsMgr.close(it.id) } }, leadingIcon = { Icon(Icons.Rounded.Close, null) })
-                }
-            }
-        }
+        if (!hide && !WindowInsets.isImeVisible) { HorizontalDivider(color = deck.line); Row(Modifier.fillMaxWidth().background(deck.sidebar).padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            IconBtn(Icons.Rounded.ArrowBack, "Back", tab?.canGoBack == true, size = 46.dp) { tab?.webView?.goBack() }; IconBtn(Icons.Rounded.ArrowForward, "Forward", tab?.canGoForward == true, size = 46.dp) { tab?.webView?.goForward() }
+            IconBtn(if (tab?.loading == true) Icons.Rounded.Close else Icons.Rounded.Refresh, if (tab?.loading == true) "Stop loading" else "Refresh", tab != null, size = 46.dp) { if (tab?.loading == true) tab.webView?.stopLoading() else tab?.let(mgr::retry) }
+            IconBtn(Icons.Rounded.Home, "Home", size = 46.dp) { nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = false }; launchSingleTop = true } }; IconBtn(Icons.Rounded.Fullscreen, "Full screen", tab != null, size = 46.dp) { full = true }
+        } }
     }
-    if (fullscreen && customView == null) FilledTonalIconButton({ fullscreen = false }, Modifier.padding(12.dp).statusBarsPadding()) { Icon(Icons.Rounded.FullscreenExit, "Exit fullscreen") }
-
-    if (editUrl && tab != null) InputDialog("Address", "URL", tab.url, "Ga", { tabsMgr.openUrl(it, newTab = false) }, { editUrl = false })
-    if (newTabDialog) InputDialog("New tab", "URL", profile?.homeUrl ?: "", "Open", { tabsMgr.openUrl(it, it, null, true) }, { newTabDialog = false })
-    info?.let { LaunchedEffect(it) { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show(); info = null } }
+    address?.let { new -> var v by remember { mutableStateOf(if (new) profile?.homeUrl.orEmpty() else tab?.url.orEmpty()) }; fun go() { if (v.isNotBlank()) { address = null; mgr.openUrl(v, v, null, newTab = new) } }
+        DeckDialog(if (new) "New tab" else "Go to an address", { address = null }, buttons = { OutlineButton("Cancel") { address = null }; PrimaryButton("Open", onClick = ::go) }) { Field("Address", v, { v = it }, placeholder = "https://", keyboard = KeyboardType.Uri, onEnter = ::go) } }
+    tab?.login?.let { a -> LoginDialog(tab, a) }
 }
 
-private fun openExternal(ctx: Context, url: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+@Composable
+private fun AddressBar(tab: BrowserTab, app: String?, modifier: Modifier, onClick: () -> Unit) = Row(modifier.clip(RoundedCornerShape(11.dp)).background(deck.field).border(1.dp, deck.line, RoundedCornerShape(11.dp)).clickable(onClickLabel = "Change address", onClick = onClick).padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val tunnel = ".localhost" in tab.url; val safe = tunnel || tab.url.startsWith("https://")
+    Icon(if (safe) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (tunnel) "Runs safely through SSH" else if (safe) "Encrypted" else "Not encrypted", Modifier.size(15.dp), tint = if (safe) deck.ok else deck.warn); Spacer(Modifier.width(9.dp))
+    Column(Modifier.weight(1f)) { Text(app ?: tab.title.ifBlank { tab.url }, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(if (tunnel) "through SSH" else tab.url.substringAfter("://").trimEnd('/'), style = MaterialTheme.typography.labelSmall, color = deck.faint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
+
+/** Een site die zelf om een naam en wachtwoord vraagt (HTTP Basic). */
+@Composable
+private fun LoginDialog(tab: BrowserTab, a: LoginAsk) {
+    val hub = rememberHub(); val scope = rememberCoroutineScope(); var user by remember(a) { mutableStateOf(a.user) }; var pw by remember(a) { mutableStateOf("") }; var keep by remember(a) { mutableStateOf(true) }
+    fun cancel() { tab.login = null; a.handler.cancel() }
+    fun go() { if (user.isBlank()) return; tab.login = null; a.handler.proceed(user.trim(), pw); val id = tab.appId; if (keep && id != null) scope.launch { hub.secrets.put(SecretStore.appBasicPassword(id), pw); hub.store.apps.update { l -> l.map { if (it.id == id) it.copy(authMode = AppAuthMode.BASIC, basicUser = user.trim()) else it } } } }
+    DeckDialog("Log in", ::cancel, buttons = { OutlineButton("Cancel", onClick = ::cancel); PrimaryButton("Log in", onClick = ::go) }) {
+        Muted("${a.host} asks for a name and password."); if (a.wrong) ErrorBox("That name or password is not right."); Field("User name", user, { user = it }); Field("Password", pw, { pw = it }, secret = true, onEnter = ::go)
+        if (tab.appId != null) CheckRow("Remember on this phone", keep) { keep = it }
+    }
+}
+
+private fun openExternal(ctx: Context, url: String, pkg: String? = null) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess

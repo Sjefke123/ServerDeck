@@ -96,6 +96,7 @@ data class AppSettings(
     val activeProfileId: String = "",
     val onboardingDone: Boolean = false,
     val startPage: String = "home",
+    val terminalFontSize: Int = 12,
     val updateRepo: String = "Sjefke123/ServerDeck",
     val updateBranch: String = "main",
     /** URL's die de gebruiker bewust uit de catalogus verwijderde; automatisch scannen voegt ze niet opnieuw toe. */
@@ -104,7 +105,7 @@ data class AppSettings(
 
 enum class WidgetType(val label: String) {
     CPU("CPU"), RAM("RAM"), STORAGE("Storage"), NETWORK("Network"), UPTIME("Uptime"), DOCKER("Docker"), BACKUPS("Backups"),
-    NOTIFICATIONS("Notifications"), RECENT("Recently opened"), APP("App/container")
+    NOTIFICATIONS("Notifications"), RECENT("Recently opened"), APP("App/container"), CHART("Live chart")
 }
 
 @Serializable

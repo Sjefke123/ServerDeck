@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -35,7 +36,7 @@ import androidx.compose.ui.window.DialogProperties
 import nl.serverhub.app.appmanager.Brands
 
 @Composable
-fun AppRoot(app: AppState) = CompositionLocalProvider(LocalApp provides app) {
+fun AppRoot(app: AppState) = CompositionLocalProvider(LocalApp provides app, LocalHost provides app) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val narrow = app.prefs.narrow || maxWidth < 1000.dp
@@ -115,7 +116,6 @@ private fun NavItem(icon: ImageVector, label: String, on: Boolean, narrow: Boole
     if (narrow) Tip(label, body) else body()
 }
 
-@Composable fun OsIcon(os: String, size: androidx.compose.ui.unit.Dp) { val b = remember(os) { Brands.os(os) }; if (b != null && os.isNotBlank()) BrandTile(b, size) else Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.26f)).background(deck.accentSoft), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Dns, null, Modifier.size(size * 0.55f), tint = deck.accent) } }
 @Composable fun statusColor(c: Conn?): Color = when (c?.monitor?.online) { true -> if (c.monitor.problems.any { it.severe }) deck.warn else deck.ok; false -> deck.bad; null -> deck.faint }
 
 @Composable
@@ -152,9 +152,9 @@ private fun Palette(app: AppState, onClose: () -> Unit) {
     val all = remember(c, app.profiles, c?.apps?.apps, c?.monitor?.docker) { buildList {
         c?.apps?.apps.orEmpty().filter { !it.hidden }.sortedByDescending { it.lastOpened }.forEach { a -> add(Command(a.name, "Open app · ${a.category.label}", { AppIcon(a, c, 30.dp) }, a.url) { c!!.apps.open(a, app.toasts) }) }
         if (c != null) PageId.entries.forEachIndexed { i, p -> add(Command(p.label, "Go to page" + if (i < 10) " · Ctrl+${(i + 1) % 10}" else "", ic(p.icon)) { app.go(p) }) }
-        c?.monitor?.docker?.containers.orEmpty().forEach { x -> add(Command(x.name, "Container · ${x.status}", { ImageIcon(x.image, x.name, 30.dp) }, x.image) { app.go(PageId.DOCKER, AppState.Intent.FindContainer(x.name)) }) }
+        c?.monitor?.docker?.containers.orEmpty().forEach { x -> add(Command(x.name, "Container · ${x.status}", { ImageIcon(x.image, x.name, 30.dp) }, x.image) { app.go(PageId.DOCKER, PageIntent.FindContainer(x.name)) }) }
         app.profiles.forEach { p -> add(Command(p.name, "Switch to server · ${p.sshHost}", { OsIcon(app.conns[p.id]?.monitor?.system?.os.orEmpty(), 30.dp) }) { app.select(p.id) }) }
-        c?.monitor?.services.orEmpty().filter { it.active != "inactive" }.forEach { s -> add(Command(s.name, "Service · ${s.active}", ic(Icons.Rounded.MiscellaneousServices), s.description) { app.go(PageId.SERVICES, AppState.Intent.FindService(s.name)) }) }
+        c?.monitor?.services.orEmpty().filter { it.active != "inactive" }.forEach { s -> add(Command(s.name, "Service · ${s.active}", ic(Icons.Rounded.MiscellaneousServices), s.description) { app.go(PageId.SERVICES, PageIntent.FindService(s.name)) }) }
         if (c != null) { add(Command("Search for apps again", "Action", ic(Icons.Rounded.Radar), "scan discover") { app.go(PageId.APPS); c.apps.scan() }); add(Command("New terminal", "Action", ic(Icons.Rounded.Terminal), "ssh shell") { c.openTerminal(); app.go(PageId.TERMINAL) }) }
         add(Command("Settings", "ServerDeck", ic(Icons.Rounded.Settings), "theme appearance") { app.screen = Screen.SETTINGS }); add(Command("Add a server", "ServerDeck", ic(Icons.Rounded.Add)) { app.editing = null; app.screen = Screen.CONNECT })
         add(Command("Check for updates", "ServerDeck", ic(Icons.Rounded.SystemUpdateAlt)) { app.screen = Screen.SETTINGS; app.updater.check() })

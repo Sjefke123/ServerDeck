@@ -1,23 +1,24 @@
 package nl.serverhub.app.diagnostics
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavHostController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import nl.serverhub.app.ui.*
+import kotlinx.coroutines.withContext
+import nl.serverhub.app.ui.rememberActiveProfile
+import nl.serverhub.app.ui.rememberHub
+import nl.serverhub.ui.*
 import java.io.File
 
 object Diagnostics {
@@ -49,61 +50,46 @@ object Diagnostics {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private class Check(val name: String, val ok: Boolean?, val text: String)
+
 @Composable
-fun DiagnosticsScreen(nav: NavHostController) {
-    val hub = rememberHub(); val scope = rememberCoroutineScope(); val ctx = LocalContext.current; val profile by rememberActiveProfile()
-    val log by hub.store.errorLog.flow.collectAsState(initial = emptyList())
-    val conn by hub.store.connHistory.flow.collectAsState(initial = emptyList())
-    var result by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var running by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopAppBar(title = { Text("Diagnostics") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button({ scope.launch {
-                running = true
-                val out = mutableListOf<Pair<String, String>>()
-                val p = profile
-                if (p == null) out += "Profile" to "NO PROFILE" else {
-                    out += "Profile" to "OK (${p.name})"
-                    val b = hub.clients.backend(p)
-                    out += "Backend" to if (b == null) "NOT AVAILABLE: login details missing" else "OK (${p.backend})"
-                    if (b != null) {
-                        out += "System data" to runCatching { b.system().let { "OK ${it.hostname}, cpu ${"%.0f".format(it.cpuPercent)}%" } }.getOrElse { "FAILED: ${it.message}" }
-                        out += "Docker" to runCatching { b.docker().let { if (it.available) "OK ${it.containers.size} containers" else "NOT AVAILABLE: ${it.error}" } }.getOrElse { "FAILED: ${it.message}" }
-                        out += "Services" to runCatching { "OK ${b.services().size}" }.getOrElse { "FAILED: ${it.message}" }
-                    }
-                }
-                result = out; running = false
-            } }, Modifier.fillMaxWidth(), enabled = !running) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(if (running) "Working…" else "Test all connections") }
-            result.forEach { (k, v) -> HubCard(contentPadding = PaddingValues(12.dp)) { Row { StatusDot(if (v.startsWith("OK")) Status.OK else if (v.startsWith("NOT")) Status.UNKNOWN else Status.BAD); Spacer(Modifier.width(10.dp)); Column { Text(k, style = MaterialTheme.typography.titleMedium); Text(v, style = MaterialTheme.typography.bodyMedium) } } } }
-            SectionHeader("Error log (${log.size})")
-            if (log.isEmpty()) Text("No errors logged.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            log.takeLast(60).reversed().forEach { Text("${Fmt.time(it.time)} ${it.level}/${it.tag}: ${it.message}", style = MonoStyle) }
-            SectionHeader("Connection history")
-            conn.takeLast(10).reversed().forEach { Text("${Fmt.time(it.time)} ${if (it.ok) "OK" else "FOUT"} ${it.detail}", style = MonoStyle) }
-            SectionHeader("Report a problem")
-            HubCard {
-                Text("Errors are saved on this device automatically, so you can come back later. Describe what went wrong, copy the report and paste it to Claude — it contains no passwords, IP addresses or usernames.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                HubTextField(note, { note = it }, "What went wrong? (optional)", singleLine = false)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ scope.launch {
-                        val txt = Diagnostics.report(hub, note)
-                        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("ServerDeck report", txt))
-                        android.widget.Toast.makeText(ctx, "Report copied — paste it to Claude", android.widget.Toast.LENGTH_LONG).show()
-                    } }) { Icon(Icons.Rounded.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy report") }
-                    OutlinedButton({ scope.launch {
-                        val txt = Diagnostics.report(hub, note); val f = File(ctx.cacheDir, "open").apply { mkdirs() }.let { File(it, "serverdeck-report.txt") }; f.writeText(txt)
-                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
-                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share report"))
-                    } }) { Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(6.dp)); Text("Share") }
-                    TextButton({ scope.launch { hub.store.errorLog.set(emptyList()) } }) { Text("Clear log") }
-                }
+fun DiagnosticsScreen(back: () -> Unit) {
+    val hub = rememberHub(); val scope = rememberCoroutineScope(); val ctx = LocalContext.current; val clip = LocalClipboardManager.current; val toasts = LocalHost.current.toasts; val profile by rememberActiveProfile()
+    val log by hub.store.errorLog.flow.collectAsState(initial = emptyList()); var checks by remember { mutableStateOf<List<Check>>(emptyList()) }; var running by remember { mutableStateOf(false) }; var note by remember { mutableStateOf("") }
+
+    fun test() { running = true; checks = emptyList(); scope.launch {
+        fun add(c: Check) { checks = checks + c }
+        suspend fun run(name: String, f: suspend () -> Check) = add(try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { Check(name, false, friendly(e)) })
+        val p = profile; val b = p?.let { hub.clients.backend(it) }
+        if (p == null) add(Check("Server", false, "No server added yet")) else if (b == null) add(Check("Login", false, "The login of ${p.name} is not saved")) else {
+            run("Connection") { val t = System.nanoTime(); val s = b.system(); Check("Connection", true, "${s.hostname.ifBlank { p.name }} answers in ${(System.nanoTime() - t) / 1_000_000} ms") }
+            if (checks.last().ok == true) {
+                run("Docker") { val d = b.docker(); Check("Docker", if (d.available) true else null, if (d.available) "${d.containers.size} containers" else d.error.ifNullOrBlank("Not installed")) }
+                run("Services") { val l = b.services(); Check("Services", true, "${l.size} services") }
+                run("Files") { val roots = hub.clients.hub(p)?.fileRoots().orEmpty(); Check("Files", roots.isNotEmpty(), if (roots.isEmpty()) "No folder can be opened" else "${roots.size} folders") }
             }
-            Spacer(Modifier.height(24.dp))
         }
-    }
+        running = false
+    } }
+
+    CompositionLocalProvider(LocalBack provides back) { Page("Help and diagnostics") {
+        item("test") { Panel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(26.dp), tint = deck.accent); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Title("Test the connection"); Small("Checks the login, Docker, services and files of ${profile?.name ?: "your server"}.") } }
+            checks.forEach { c -> Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) { Icon(when (c.ok) { true -> Icons.Rounded.CheckCircle; false -> Icons.Rounded.ErrorOutline; null -> Icons.Rounded.RemoveCircleOutline }, null, Modifier.size(19.dp), tint = when (c.ok) { true -> deck.ok; false -> deck.bad; null -> deck.faint }); Spacer(Modifier.width(12.dp)); Column { Text(c.name); Small(c.text) } } }
+            Spacer(Modifier.height(14.dp)); OutlineButton(if (running) "Testing…" else "Start test", Icons.Rounded.PlayArrow, busy = running, onClick = ::test)
+        } }
+        item("report") { Panel(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.BugReport, null, Modifier.size(26.dp), tint = deck.accent); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Title("Report a problem"); Small("The report holds no passwords, addresses or user names.") } }
+            Spacer(Modifier.height(14.dp)); Field("What went wrong?", note, { note = it }, placeholder = "Optional", singleLine = false); Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("Copy report", Icons.Rounded.ContentCopy) { scope.launch { copyText(clip, Diagnostics.report(hub, note)); toasts.show("Report copied") } }
+                OutlineButton("Share", Icons.Rounded.Share) { scope.act(toasts) { val txt = Diagnostics.report(hub, note); withContext(Dispatchers.IO) { val f = File(File(ctx.cacheDir, "open").apply { mkdirs() }, "serverdeck-report.txt"); f.writeText(txt); val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share the report")) }; null } }
+            }
+        } }
+        item("h") { Section("Errors on this phone") { if (log.isNotEmpty()) GhostButton("Clear") { scope.launch { hub.store.errorLog.set(emptyList()) } } } }
+        if (log.isEmpty()) item("none") { Muted("No errors. Everything went well.") }
+        else item("log") { Panel(Modifier.fillMaxWidth(), padding = PaddingValues(8.dp)) { log.takeLast(60).reversed().forEach { e -> RowItem { Column(Modifier.weight(1f)) { Row { Small(e.tag, Modifier.weight(1f), color = deck.accentText); Small(Fmt.ago(e.time), color = deck.faint) }; Code(e.message, maxLines = 6) } } } } }
+    } }
 }
+private fun String?.ifNullOrBlank(other: String) = if (isNullOrBlank()) other else this

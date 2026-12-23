@@ -1,19 +1,17 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import nl.serverhub.app.appmanager.AppCatalog
+import nl.serverhub.app.appmanager.AppHealth
 import nl.serverhub.app.appmanager.AppLauncher
 import nl.serverhub.app.appmanager.AppScanner
-import nl.serverhub.app.appmanager.WebProbe
 import nl.serverhub.app.model.AppEntry
 import java.net.URI
 
@@ -62,8 +60,7 @@ class AppsModel(private val conn: Conn) {
                 val r = AppScanner(conn.backend, conn.profile).scan({ progress = it }) { found -> synchronized(this@AppsModel) { val (m, n) = AppCatalog.merge(apps, found); save(AppCatalog.recategorize(m)); online = online + apps.filter { a -> found.any { AppCatalog.sameApp(a, it) } }.associate { it.id to true }; n } }
                 lastScan = System.currentTimeMillis(); conn.store.setSetting("lastScan:$pid", lastScan.toString()); conn.store.setSetting("scanner:$pid", SCANNER)
                 details = "ServerDeck ${Updates.version}, ${System.getProperty("os.name")}\n${r.details}"
-                summary = (if (r.found == 0) "No apps found." else "${r.found} apps found" + (if (r.added > 0) ", ${r.added} new" else "") + ".") + (if (r.viaTunnel > 0) " ${r.viaTunnel} open through your secure SSH connection, because this computer cannot reach them directly." else "") +
-                    (if (r.silent.isNotEmpty()) " Not answering right now: ${r.silent.joinToString(", ")}." else "") + (if (r.found == 0 || r.note.contains("access") || r.note.contains("not running")) " ${r.note}" else "")
+                summary = r.summary("computer")
                 refreshStatus()
             } catch (e: TimeoutCancellationException) { failed = true; summary = "The server took too long to answer. Try again." }
             catch (e: CancellationException) { summary = "Search stopped. The apps found so far are kept."; throw e }
@@ -72,21 +69,13 @@ class AppsModel(private val conn: Conn) {
         }
     }
 
-    /** Containers: draait hij? Overige apps: antwoordt de poort? Elke app apart, dus één trage app houdt niets op. */
-    suspend fun refreshStatus() = coroutineScope {
-        val containers = conn.monitor.docker?.takeIf { it.available }?.containers?.associateBy { it.name }
-        val r = apps.filter { !it.hidden }.map { a -> async {
-            val c = containers?.get(a.container)
-            if (c != null && !c.running) a.id to false
-            else if (a.tunnel.isNotBlank()) a.id to (c?.running ?: (conn.monitor.online == true))
-            else a.id to (runCatching { val u = URI(a.url); WebProbe.reachable(u.host, if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80, 3000) }.getOrDefault(false))
-        } }.awaitAll()
-        online = r.toMap()
-    }
+    suspend fun refreshStatus() { online = AppHealth.check(apps.filter { !it.hidden }, conn.monitor.docker?.takeIf { it.available }?.containers, conn.monitor.online == true) }
     suspend fun resolve(a: AppEntry): String = AppLauncher.resolve(a, conn.profile, conn.backend)
+    /** Voor de browser; Safari kent geen *.localhost. */
+    private suspend fun browserUrl(a: AppEntry) = AppLauncher.resolve(a, conn.profile, conn.backend, isolate = !isMac)
     fun open(a: AppEntry, toasts: Toasts) = scope.launch {
         change(a.id) { it.copy(lastOpened = System.currentTimeMillis()) }
-        try { val url = resolve(a); if (!openUrl(url)) toasts.show("Could not open a browser. The address is $url", true) } catch (e: CancellationException) { throw e } catch (e: Exception) { toasts.error(e) }
+        try { val url = browserUrl(a); if (!openUrl(url)) toasts.show("Could not open a browser. The address is $url", true) } catch (e: CancellationException) { throw e } catch (e: Exception) { toasts.error(e) }
     }
     companion object { const val STALE_MS = 24 * 3600_000L; private const val SCANNER = "2" }
 }

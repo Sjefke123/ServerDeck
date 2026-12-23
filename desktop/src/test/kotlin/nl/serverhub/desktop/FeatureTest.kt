@@ -1,5 +1,7 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
+import nl.serverhub.app.ssh.LanSearch
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import nl.serverhub.app.appmanager.WebProbe
@@ -73,7 +75,7 @@ class NetTest {
     @Test fun findsOnlySshServers() = runBlocking<Unit> {
         fun server(greeting: String) = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).also { s -> Thread { runCatching { while (true) s.accept().use { c -> c.getOutputStream().write(greeting.toByteArray()); c.getOutputStream().flush(); Thread.sleep(100) } } }.apply { isDaemon = true }.start() }
         val ssh = server("SSH-2.0-OpenSSH_9.6\r\n"); val other = server("220 mail\r\n")
-        assertEquals("OpenSSH_9.6", Net.findSsh(listOf("127.0.0.1"), ssh.localPort).single().banner); assertTrue(Net.findSsh(listOf("127.0.0.1"), other.localPort).isEmpty()); ssh.close(); other.close()
+        assertEquals("OpenSSH_9.6", LanSearch.findSsh(listOf("127.0.0.1"), ssh.localPort).single().banner); assertTrue(LanSearch.findSsh(listOf("127.0.0.1"), other.localPort).isEmpty()); ssh.close(); other.close()
     }
 }
 

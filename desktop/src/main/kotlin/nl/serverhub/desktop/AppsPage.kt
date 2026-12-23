@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import nl.serverhub.ui.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -72,10 +73,10 @@ fun AppsPage(conn: Conn) {
             if (model.lastScan > 0 && !model.scanning) item("last") { Small("Last searched ${Fmt.ago(model.lastScan)}", color = deck.faint) }
         }
     }
-    test?.let { (a, l) -> DeckDialog("Connection test: ${a.name}", { test = null }, buttons = { if (a.container.isNotBlank()) OutlineButton("Show log", Icons.Rounded.ReceiptLong) { test = null; app.go(PageId.LOGS, AppState.Intent.ShowLog(LogSource.Container(a.container))) }; PrimaryButton("Close") { test = null } }) {
+    test?.let { (a, l) -> DeckDialog("Connection test: ${a.name}", { test = null }, buttons = { if (a.container.isNotBlank()) OutlineButton("Show log", Icons.Rounded.ReceiptLong) { test = null; app.go(PageId.LOGS, PageIntent.ShowLog(LogSource.Container(a.container))) }; PrimaryButton("Close") { test = null } }) {
         l.forEach { t -> Row(verticalAlignment = Alignment.CenterVertically) { val ok = t.startsWith("✓"); val bad = t.startsWith("✗"); if (ok || bad) { Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel, null, Modifier.size(18.dp), tint = if (ok) deck.ok else deck.bad); Spacer(Modifier.width(10.dp)) } else { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }; Text(t.trimStart('✓', '✗', ' ')) } }
     } }
-    if (report) { val clip = LocalClipboardManager.current; DeckDialog("What was found", { report = false }, 640.dp, buttons = { OutlineButton("Copy", Icons.Rounded.ContentCopy) { copyText(clip, model.details); app.toasts.show("Copied") }; PrimaryButton("Close") { report = false } }) { Box(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) { Code(model.details, maxLines = 400) } } }
+    if (report) { val clip = LocalClipboardManager.current; DeckDialog("What was found", { report = false }, 640.dp, buttons = { OutlineButton("Copy", Icons.Rounded.ContentCopy) { copyText(clip, model.details); app.toasts.show("Copied") }; PrimaryButton("Close") { report = false } }) { Box { Code(model.details, maxLines = 400) } } }
     edit?.let { e -> AppEditor(conn, e) { edit = null } }
     remove?.let { a -> ConfirmDialog("Remove ${a.name} from this list?", "The app itself keeps running on your server. It comes back the next time you search, unless you hide it instead.", "Remove", true, onYes = { model.remove(a.id); app.icons.clear(a.id) }, onDismiss = { remove = null }) }
 }
@@ -101,7 +102,7 @@ private fun AppCard(conn: Conn, a: AppEntry, onEdit: () -> Unit, onRemove: () ->
                         if (c != null) {
                             if (c.running) { MenuRow("Restart", Icons.Rounded.RestartAlt) { close(); scope.act(app.toasts, "${a.name} is restarting", { conn.monitor.refresh(true) }) { conn.backend.dockerAction(c.id, "restart").message } }; MenuRow("Stop", Icons.Rounded.Stop) { close(); scope.act(app.toasts, "${a.name} stopped", { conn.monitor.refresh(true) }) { conn.backend.dockerAction(c.id, "stop").message } } }
                             else MenuRow("Start", Icons.Rounded.PlayArrow) { close(); scope.act(app.toasts, "${a.name} started", { conn.monitor.refresh(true) }) { conn.backend.dockerAction(c.id, "start").message } }
-                            MenuRow("Show log", Icons.Rounded.ReceiptLong) { close(); app.go(PageId.LOGS, AppState.Intent.ShowLog(LogSource.Container(c.id, c.name))) }; HorizontalDivider(color = deck.line)
+                            MenuRow("Show log", Icons.Rounded.ReceiptLong) { close(); app.go(PageId.LOGS, PageIntent.ShowLog(LogSource.Container(c.id, c.name))) }; HorizontalDivider(color = deck.line)
                         }
                         MenuRow("Test connection", Icons.Rounded.NetworkCheck) { close(); onTest() }
                         MenuRow("Copy address", Icons.Rounded.ContentCopy) { close(); copyText(clip, a.url); app.toasts.show("Address copied") }
@@ -118,17 +119,22 @@ private fun AppCard(conn: Conn, a: AppEntry, onEdit: () -> Unit, onRemove: () ->
 @Composable
 private fun AppEditor(conn: Conn, e: AppEntry, onClose: () -> Unit) {
     val app = LocalApp.current; val isNew = conn.apps.apps.none { it.id == e.id }
-    var name by remember { mutableStateOf(e.name) }; var url by remember { mutableStateOf(e.url) }; var cat by remember { mutableStateOf(e.category) }; var desc by remember { mutableStateOf(e.description) }; var tunnel by remember { mutableStateOf(e.tunnel.isNotBlank()) }; var err by remember { mutableStateOf<String?>(null) }; var pick by remember { mutableStateOf(false) }; var v by remember { mutableStateOf(0) }
+    var name by remember { mutableStateOf(e.name) }; var url by remember { mutableStateOf(e.url) }; var cat by remember { mutableStateOf(e.category) }; var desc by remember { mutableStateOf(e.description) }; var tunnel by remember { mutableStateOf(e.tunnel.isNotBlank()) }; var err by remember { mutableStateOf<String?>(null) }; var pick by remember { mutableStateOf(false) }; var v by remember { mutableStateOf(0) }; var icon by remember { mutableStateOf(e.icon) }; var picking by remember { mutableStateOf(false) }; var health by remember { mutableStateOf(e.healthPath) }; var watch by remember { mutableStateOf(e.monitoring) }; var more by remember { mutableStateOf(false) }
     fun save() {
         val u = url.trim().let { if (it.isNotEmpty() && "://" !in it) "http://$it" else it }; err = if (name.isBlank()) "Enter a name." else AppCatalog.validateUrl(u); if (err != null) return
         val port = runCatching { java.net.URI(u).let { if (it.port > 0) it.port else if (it.scheme == "https") 443 else 80 } }.getOrDefault(80)
-        conn.apps.put(e.copy(name = name.trim(), url = u, port = port, category = cat, description = desc.trim(), tunnel = if (tunnel) e.tunnel.ifBlank { "127.0.0.1:$port" } else "", source = if (isNew || u != e.url || tunnel != e.tunnel.isNotBlank()) "manual" else e.source)); onClose()
+        conn.apps.put(e.copy(name = name.trim(), url = u, port = port, category = cat, icon = if (icon.startsWith("!")) icon else AppCatalog.iconFor(cat), monitoring = watch, healthPath = health.trim(), description = desc.trim(), tunnel = if (tunnel) e.tunnel.ifBlank { "127.0.0.1:$port" } else "", source = if (isNew || u != e.url || tunnel != e.tunnel.isNotBlank()) "manual" else e.source)); onClose()
     }
     DeckDialog(if (isNew) "Add an app" else "Edit ${e.name}", onClose, buttons = { OutlineButton("Cancel", onClick = onClose); PrimaryButton("Save", onClick = ::save) }) {
         err?.let { ErrorBox(it) }
-        if (!isNew) Row(verticalAlignment = Alignment.CenterVertically) { key(v) { AppIcon(e, conn, 52.dp) }; Spacer(Modifier.width(14.dp)); OutlineButton("Choose picture…", Icons.Rounded.Image) { pickFile("Choose a picture")?.let { if (app.icons.setOwn(e.id, it)) v++ else err = "This file is not a picture ServerDeck can read (use PNG, JPG or WebP)." } }; if (app.icons.hasOwn(e.id)) { Spacer(Modifier.width(8.dp)); GhostButton("Use standard logo") { app.icons.clear(e.id); v++ } } }
+        Row(verticalAlignment = Alignment.CenterVertically) { val own = remember(v) { app.icons.hasOwn(e.id) }
+            key(v) { AppIcon(e.copy(name = name.ifBlank { "?" }, icon = icon), conn, 52.dp) }; Spacer(Modifier.width(14.dp)); OutlineButton("Picture…", Icons.Rounded.Image, small = true) { pickFile("Choose a picture")?.let { if (app.icons.setOwn(e.id, it)) { icon = icon.removePrefix("!"); v++ } else err = "This file is not a picture ServerDeck can read (use PNG, JPG or WebP)." } }; Spacer(Modifier.width(8.dp)); OutlineButton("Icon…", Icons.Rounded.EmojiSymbols, small = true) { picking = true }
+            if (own || icon.startsWith("!")) { Spacer(Modifier.width(8.dp)); GhostButton("Use standard logo") { app.icons.clear(e.id); icon = icon.removePrefix("!"); v++ } } else if (!isNew) { Spacer(Modifier.width(8.dp)); GhostButton("Get logo again") { app.icons.clear(e.id); v++ } } }
         Field("Name", name, { name = it }, onEnter = ::save); Field("Address", url, { url = it }, placeholder = "http://192.168.1.10:8080", onEnter = ::save); Field("Description", desc, { desc = it }, onEnter = ::save)
         Column { Text("Category", style = MaterialTheme.typography.labelMedium, color = deck.muted); Spacer(Modifier.height(5.dp)); Box { OutlineButton(cat.label, categoryIcon(cat)) { pick = true }; DeckMenu(pick, { pick = false }) { AppCategory.entries.forEach { c -> MenuRow(c.label, categoryIcon(c)) { cat = c; pick = false } } } } }
         SwitchRow("Open through SSH", tunnel, "For apps this computer cannot reach directly. The connection then runs safely through your SSH login.") { tunnel = it }
+        GhostButton(if (more) "Fewer options" else "More options", if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { more = !more }
+        if (more) { SwitchRow("Watch this app", watch, "Shows whether it answers.") { watch = it }; if (watch) Field("Address to check", health, { health = it }, placeholder = "/api/health", hint = "Only if the app has a special page for this. Leave empty to check the app itself.") }
     }
+    if (picking) IconPicker(icon, { picking = false }) { icon = it; picking = false; if (app.icons.hasOwn(e.id)) app.icons.clear(e.id); v++ }
 }

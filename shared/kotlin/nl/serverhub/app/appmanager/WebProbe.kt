@@ -36,6 +36,13 @@ object WebProbe {
     /** Alleen verbinden: is de poort vanaf dit apparaat bereikbaar? */
     suspend fun reachable(host: String, port: Int, timeoutMs: Int = 2500): Boolean = withContext(io) { runCatching { Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs) } }.isSuccess }
 
+    /** Antwoordt dit adres zonder serverfout? Een eigen certificaat of een vraag om in te loggen telt ook als antwoord. */
+    suspend fun answers(url: String, timeoutMs: Int = 4000): Boolean = withContext(io) {
+        val c = runCatching { URL(url).openConnection(Proxy.NO_PROXY) as HttpURLConnection }.getOrNull() ?: return@withContext false
+        try { c.instanceFollowRedirects = false; c.connectTimeout = timeoutMs; c.readTimeout = timeoutMs; c.setRequestProperty("User-Agent", "Mozilla/5.0 (ServerDeck)"); c.responseCode in 100..499 && c.responseCode != 404 }
+        catch (e: Exception) { certificateProblem(e) } finally { c.disconnect() }
+    }
+
     /** Probeert http en https tegelijk; http wint als beide antwoorden. */
     suspend fun probe(host: String, port: Int, limitMs: Long = 5000): Hit? = coroutineScope {
         val s = async(io) { one("https", host, port, limitMs) }

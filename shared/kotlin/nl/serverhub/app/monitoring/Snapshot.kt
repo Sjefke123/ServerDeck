@@ -12,6 +12,8 @@ data class Snapshot(
     val services: List<ServiceInfo>? = null,
     val backup: BackupOverview? = null,
     val updates: UpdatesInfo? = null,
+    /** De server moet herstarten om updates af te ronden. */
+    val reboot: Boolean = false,
     /** appId -> bereikbaar */
     val appHealth: Map<String, Boolean> = emptyMap(),
     val appNames: Map<String, String> = emptyMap(),

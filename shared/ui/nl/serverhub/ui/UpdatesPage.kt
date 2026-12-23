@@ -1,4 +1,4 @@
-package nl.serverhub.desktop
+package nl.serverhub.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -13,17 +13,16 @@ import kotlinx.coroutines.delay
 import nl.serverhub.app.serverapi.*
 
 @Composable
-fun UpdatesPage(conn: Conn) {
-    val app = LocalApp.current; val scope = rememberCoroutineScope(); val b = conn.backend; val l = rememberLoader(conn) { b.versions() }; val u = rememberLoader(conn) { b.updates() }
+fun UpdatesPage(conn: ServerLink) {
+    val app = LocalHost.current; val phone = isPhone; val scope = rememberCoroutineScope(); val b = conn.backend; val l = rememberLoader(conn) { b.versions() }; val u = rememberLoader(conn) { b.updates() }
     var up by remember { mutableStateOf(UpgradeStatus()) }; var tick by remember { mutableStateOf(0) }; var containers by remember { mutableStateOf(false) }; var starting by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf<String?>(null) }; var all by remember { mutableStateOf(false) }
-    LaunchedEffect(conn, tick) { while (true) { val st = runCatching { b.upgradeStatus() }.getOrNull(); if (st == null) { if (up.state == "running") { delay(5000); continue } else break }; if (up.state == "running" && st.state != "running") { u.reload(true); l.reload(true); conn.monitor.refresh(true) }; up = st; if (st.state != "running") break; delay(2000) } }
+    LaunchedEffect(conn, tick) { while (true) { val st = runCatching { b.upgradeStatus() }.getOrNull(); if (st == null) { if (up.state == "running") { delay(5000); continue } else break }; if (up.state == "running" && st.state != "running") { u.reload(true); l.reload(true); conn.refresh(true) }; up = st; if (st.state != "running") break; delay(2000) } }
     val info = u.state.orNull; val running = up.state == "running"
     Page("Updates", info?.let { if (it.checkedAt > 0) "Package list checked ${Fmt.ago((it.checkedAt * 1000).toLong())}" else null }, { IconBtn(Icons.Rounded.Refresh, "Refresh") { u.reload(); l.reload() } }) {
         item("main") { Panel(Modifier.fillMaxWidth(), accent = info != null && info.count > 0) { u.Show { i ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            WithActions({ PrimaryButton(if (running) "Updating…" else "Update server", Icons.Rounded.SystemUpdateAlt, enabled = !running, busy = starting || running) { ask = "upgrade" } }) {
                 Icon(if (i.count == 0) Icons.Rounded.CheckCircle else Icons.Rounded.SystemUpdateAlt, null, Modifier.size(34.dp), tint = if (i.count == 0) deck.ok else deck.accent); Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) { Text(if (i.count == 0) "Your server is up to date" else "${i.count} ${if (i.count == 1) "update" else "updates"} for your server", style = MaterialTheme.typography.titleLarge); Muted(if (i.security > 0) "${i.security} of them fix security problems" else if (i.count == 0) "All packages have the newest version." else "No security updates among them.") }
-                PrimaryButton(if (running) "Updating…" else "Update server", Icons.Rounded.SystemUpdateAlt, enabled = !running, busy = starting || running) { ask = "upgrade" }
             }
             Spacer(Modifier.height(10.dp)); CheckRow("Also update Docker apps", containers, hint = "Downloads newer images and restarts apps made with Docker Compose. Apps you stopped stay stopped.") { containers = it }
         } } }
@@ -33,11 +32,11 @@ fun UpdatesPage(conn: Conn) {
             if (!running && up.state == "ok") GhostButton(if (all) "Hide log" else "Show log") { all = !all }
         } }
         show(l) { v ->
-            if (v.upgrades.isNotEmpty()) { item { Section("Waiting updates") }; item { Panel(Modifier.fillMaxWidth(), padding = PaddingValues(8.dp)) { v.upgrades.sortedByDescending { it.security }.take(200).forEach { p -> RowItem { Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1); if (p.security) { Chip("Security", deck.warn, Icons.Rounded.Shield); Spacer(Modifier.width(12.dp)) }; Small("${p.from} → ${p.to}", maxLines = 1) } } } } }
+            if (v.upgrades.isNotEmpty()) { item { Section("Waiting updates") }; item { Panel(Modifier.fillMaxWidth(), padding = PaddingValues(8.dp)) { v.upgrades.sortedByDescending { it.security }.take(200).forEach { p -> RowItem { if (phone) Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Medium, maxLines = 1); Small("${p.from} → ${p.to}", maxLines = 1) } else Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1); if (p.security) Chip("Security", deck.warn, Icons.Rounded.Shield); if (!phone) { Spacer(Modifier.width(12.dp)); Small("${p.from} → ${p.to}", maxLines = 1) } } } } } }
             item { Section("Versions") }; item { Panel(Modifier.fillMaxWidth()) { KV("Operating system", v.os); KV("Kernel", v.kernel); if (v.docker.isNotBlank()) KV("Docker", v.docker); if (v.compose.isNotBlank()) KV("Docker Compose", v.compose) } }
         }
         item { Section("Server") }
-        item { Panel(Modifier.fillMaxWidth()) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Column(Modifier.weight(1f)) { Title("Restart or shut down"); Small("Everything on the server stops for a moment. Uses administrator rights.") }; OutlineButton("Restart", Icons.Rounded.RestartAlt) { ask = "reboot" }; OutlineButton("Shut down", Icons.Rounded.PowerSettingsNew, danger = true) { ask = "shutdown" } } } }
+        item { Panel(Modifier.fillMaxWidth()) { WithActions({ OutlineButton("Restart", Icons.Rounded.RestartAlt) { ask = "reboot" }; OutlineButton("Shut down", Icons.Rounded.PowerSettingsNew, danger = true) { ask = "shutdown" } }) { Column(Modifier.weight(1f)) { Title("Restart or shut down"); Small("Everything on the server stops for a moment. Uses administrator rights.") } } } }
     }
     when (ask) {
         "upgrade" -> ConfirmDialog("Update your server?", "All waiting updates are installed${if (containers) ", and your Docker apps get their newest version" else ""}. Services can restart for a moment. The update runs on the server itself, so it continues if you close ServerDeck.", "Update", false, onYes = { starting = true; scope.act(app.toasts, null, { starting = false; tick++ }) { b.upgradeServer(containers).message } }, onDismiss = { ask = null })

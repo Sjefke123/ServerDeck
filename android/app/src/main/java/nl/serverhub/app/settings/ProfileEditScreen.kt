@@ -1,11 +1,13 @@
 package nl.serverhub.app.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,219 +16,120 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import androidx.activity.compose.rememberLauncherForActivityResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.serverhub.app.appmanager.Dropdown
 import nl.serverhub.app.model.*
 import nl.serverhub.app.navigation.Routes
 import nl.serverhub.app.security.SecretStore
-import nl.serverhub.app.serverapi.*
-import nl.serverhub.app.ui.*
+import nl.serverhub.app.serverapi.ApiException
+import nl.serverhub.app.serverapi.HubApi
+import nl.serverhub.app.serverapi.Tls
+import nl.serverhub.app.ssh.*
+import nl.serverhub.app.ui.rememberHub
+import nl.serverhub.ui.*
 
-private sealed interface TestState {
-    data object Idle : TestState; data object Running : TestState
-    data class Ok(val text: String) : TestState
-    data class Fail(val text: String, val tls: Boolean = false) : TestState
-}
-
-/** Verbindingswizard + profieleditor in één. wizard=true: eerste opstart (met uitleg). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Server toevoegen of aanpassen. wizard = eerste keer: dan mag je het ook overslaan. */
 @Composable
 fun ProfileEditScreen(nav: NavHostController, id: String, wizard: Boolean) {
-    val hub = rememberHub(); val scope = rememberCoroutineScope()
-    val profiles by hub.store.profiles.flow.collectAsState(initial = null)
-    val existing = profiles?.firstOrNull { it.id == id }
-    if (profiles == null || (id != "new" && existing == null)) { LoadingBox(); return }
+    val hub = rememberHub(); val profiles by hub.store.profiles.flow.collectAsState(initial = null); val all = profiles ?: return Loading()
+    val old = remember(id) { all.firstOrNull { it.id == id } }
+    CompositionLocalProvider(LocalBack provides if (wizard) null else ({ nav.popBackStack(); Unit })) { if (id != "new" && old == null) Empty(Icons.Rounded.Dns, "This server is gone", "It was removed from ServerDeck.") else ServerForm(nav, old, wizard) }
+}
 
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var type by remember { mutableStateOf(existing?.connectionType ?: ConnectionType.LAN) }
-    val split = remember(existing) { existing?.apiUrl?.let(ProfileUtil::splitApiUrl) }
-    var host by remember { mutableStateOf(split?.first ?: "") }
-    var port by remember { mutableStateOf(split?.second ?: "") }
-    var https by remember { mutableStateOf(split?.third ?: true) }
-    var token by remember { mutableStateOf("") }
-    var pin by remember { mutableStateOf(existing?.pinnedCertSha256) }
-    var backend by remember { mutableStateOf(existing?.backend ?: Backend.SSH) }
-    var sshPw by remember { mutableStateOf("") }
-    var sshKeyId by remember { mutableStateOf(existing?.sshKeyId ?: "") }
-    var backupDir by remember { mutableStateOf(existing?.backupDir ?: "") }
-    var backupCmd by remember { mutableStateOf(existing?.backupCommand ?: "") }
-    var fileRoots by remember { mutableStateOf(existing?.fileRoots ?: "") }
-    val keys by hub.store.sshKeys.flow.collectAsState(initial = emptyList())
-    var homeUrl by remember { mutableStateOf(existing?.homeUrl ?: "") }
-    var sshHost by remember { mutableStateOf(existing?.sshHost ?: "") }
-    var sshPort by remember { mutableStateOf((existing?.sshPort ?: 22).toString()) }
-    var sshUser by remember { mutableStateOf(existing?.sshUser ?: "") }
-    var test by remember { mutableStateOf<TestState>(TestState.Idle) }
-    var fingerprintOffer by remember { mutableStateOf<String?>(null) }
-    var sshFingerprint by remember { mutableStateOf<nl.serverhub.app.ssh.SshState.UnknownHost?>(null) }
-    var advanced by remember { mutableStateOf(!wizard) }
-    var error by remember { mutableStateOf<String?>(null) }
+@Composable
+private fun ServerForm(nav: NavHostController, old: ServerProfile?, wizard: Boolean) {
+    val hub = rememberHub(); val host = LocalHost.current; val scope = rememberCoroutineScope(); val profile = remember { old ?: ServerProfile(name = "") }; val keys by hub.store.sshKeys.flow.collectAsState(initial = emptyList())
+    var api by remember { mutableStateOf(profile.backend == Backend.API) }; var name by remember { mutableStateOf(profile.name) }; var address by remember { mutableStateOf(profile.sshHost) }; var port by remember { mutableStateOf(profile.sshPort.toString()) }; var user by remember { mutableStateOf(profile.sshUser) }
+    val savedPw = remember { old != null && hub.secrets.get(SecretStore.sshPassword(old.id)) != null }; var pw by remember { mutableStateOf("") }; var keyId by remember { mutableStateOf(profile.sshKeyId) }; var useKey by remember { mutableStateOf(profile.sshKeyId.isNotBlank()) }
+    var homeUrl by remember { mutableStateOf(profile.homeUrl) }; var roots by remember { mutableStateOf(profile.fileRoots) }; var more by remember { mutableStateOf(false) }; var trusted by remember { mutableStateOf<List<String>>(emptyList()) }
+    // server-API (alleen voor wie dat ooit zo heeft ingesteld, of een koppelcode scant)
+    val split = remember { ProfileUtil.splitApiUrl(profile.apiUrl) }; var apiHost by remember { mutableStateOf(split.first) }; var apiPort by remember { mutableStateOf(split.second) }; var https by remember { mutableStateOf(profile.apiUrl.isBlank() || split.third) }; var token by remember { mutableStateOf("") }; var pin by remember { mutableStateOf(profile.pinnedCertSha256) }; var offer by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }; var tried by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }; var tls by remember { mutableStateOf(false) }; var trust by remember { mutableStateOf<SshState.UnknownHost?>(null) }; var changed by remember { mutableStateOf<SshState.HostKeyChanged?>(null) }
+    var finding by remember { mutableStateOf(false) }; var found by remember { mutableStateOf<List<LanSearch.Found>?>(null) }; var keysOpen by remember { mutableStateOf(false) }; var skipTest by remember { mutableStateOf(false) }
+    val portOk = port.toIntOrNull() in 1..65535; val apiUrl = ProfileUtil.buildApiUrl(apiHost, apiPort, https)
+    val haveLogin = if (useKey) keys.any { it.id == keyId } else pw.isNotEmpty() || savedPw
 
-    val apiUrl = ProfileUtil.buildApiUrl(host, port, https)
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
-        val txt = r.contents ?: return@rememberLauncherForActivityResult
-        val p = ProfileUtil.parsePairing(txt)
-        if (p == null) { error = "This QR code is not a ServerDeck pairing code."; return@rememberLauncherForActivityResult }
-        name = name.ifBlank { p.name }; ProfileUtil.splitApiUrl(p.url).let { host = it.first; port = it.second; https = it.third }; token = p.token; pin = p.pin ?: pin; error = null; test = TestState.Idle
+        val t = r.contents ?: return@rememberLauncherForActivityResult; val s = ProfileShare.parse(t); val p = ProfileUtil.parsePairing(t); error = null
+        when {
+            s != null -> { api = false; name = s.name; address = s.host; port = s.port.toString(); user = s.user; trusted = s.keys; useKey = false; s.password?.let { pw = it }; host.toasts.show(if (s.password == null) "Only the password is left to fill in." else "Everything is filled in. Tap Connect.") }
+            p != null -> { api = true; name = name.ifBlank { p.name }; ProfileUtil.splitApiUrl(p.url).let { apiHost = it.first; apiPort = it.second; https = it.third }; token = p.token; pin = p.pin ?: pin }
+            else -> error = "This is not a ServerDeck code. On your computer: Servers, then the menu of your server, then Show QR code."
+        }
     }
 
-    fun runSshTest(trust: String? = null) {
-        val pw = sshPw.ifBlank { existing?.let { hub.secrets.get(SecretStore.sshPassword(it.id)) } }
-        if (sshHost.isBlank() || sshUser.isBlank()) { test = TestState.Fail("Enter IP/host and username."); return }
-        if (sshKeyId.isBlank() && pw.isNullOrEmpty()) { test = TestState.Fail("Enter the password (or choose an SSH key)."); return }
-        val tmp = ServerProfile(id = existing?.id ?: "tmp", name = name, backend = Backend.SSH, sshHost = sshHost.trim(), sshPort = sshPort.toIntOrNull() ?: 22, sshUser = sshUser.trim(), sshKeyId = sshKeyId)
-        val target = nl.serverhub.app.ssh.SshTarget(tmp.sshHost, tmp.sshPort, tmp.sshUser, if (sshKeyId.isBlank()) pw else null,
-            sshKeyId.takeIf { it.isNotBlank() }?.let { hub.secrets.get(SecretStore.sshPrivateKey(it)) }, sshKeyId.takeIf { it.isNotBlank() }?.let { hub.secrets.get(SecretStore.sshPassphrase(it)) }, "test")
-        test = TestState.Running
+    fun built(): ServerProfile { val h = address.trim().removePrefix("ssh://").substringAfter('@').trimEnd('/'); val n = name.trim().ifBlank { if (api) apiHost.trim() else h }
+        return profile.copy(name = n, backend = if (api) Backend.API else Backend.SSH, apiUrl = if (api) apiUrl.orEmpty() else profile.apiUrl, pinnedCertSha256 = pin, sshHost = h, sshPort = port.toIntOrNull() ?: 22, sshUser = user.trim(), sshKeyId = if (useKey) keyId else "", homeUrl = homeUrl.trim(), fileRoots = roots.trim()) }
+
+    suspend fun save(p: ServerProfile) {
+        if (pw.isNotEmpty() && !useKey) hub.secrets.put(SecretStore.sshPassword(p.id), pw); if (token.isNotBlank()) hub.secrets.put(SecretStore.hubToken(p.id), token.trim())
+        hub.store.profiles.update { l -> if (l.any { it.id == p.id }) l.map { if (it.id == p.id) p else it } else l + p }
+        hub.store.settings.update { it.copy(activeProfileId = if (old == null || it.activeProfileId.isBlank()) p.id else it.activeProfileId, onboardingDone = true) }
+        hub.clients.invalidate(); hub.appScope.launch { hub.monitor.refreshNow(); if (old == null || old.sshHost != p.sshHost) hub.scan.start(p) }
+        if (wizard) nav.navigate(Routes.HOME) { popUpTo(Routes.WIZARD) { inclusive = true } } else nav.popBackStack()
+    }
+
+    /** Eerst echt inloggen, dan pas bewaren: een tikfout merk je zo meteen en niet later. */
+    fun connect(accept: String? = null) {
+        tried = true; error = null; tls = false; skipTest = false; if (busy) return
+        if (api) { if (apiUrl == null || (token.isBlank() && old == null)) return } else if (address.isBlank() || user.isBlank() || !portOk || !haveLogin) return
+        busy = true
         scope.launch {
-            val exec = nl.serverhub.app.ssh.SshExec({ target }, { hub.store.knownHosts.get() }, { kh -> hub.store.knownHosts.update { l -> l.filterNot { it.hostPort == kh.hostPort && it.type == kh.type } + kh } })
-            test = try {
-                when (val st = exec.connect(trust)) {
-                    is nl.serverhub.app.ssh.SshState.Connected -> {
-                        val b = nl.serverhub.app.ssh.SshBackend(tmp, exec, pw, null)
-                        val sys = b.system(); val d = runCatching { b.docker() }.getOrNull()
-                        TestState.Ok("Logged in! ${sys.hostname} · ${sys.os} · ${sys.cpuCount} cores · RAM ${Fmt.bytes(sys.mem.total)} · " + (if (d?.available == true) "Docker: ${d.containers.size} containers (${d.containers.count { it.state == "running" }} running)" else "Docker: ${d?.error ?: "niet beschikbaar"}"))
-                    }
-                    is nl.serverhub.app.ssh.SshState.UnknownHost -> { sshFingerprint = st; TestState.Idle }
-                    is nl.serverhub.app.ssh.SshState.HostKeyChanged -> TestState.Fail("WARNING: this server's host key has changed (expected ${st.expected}, received ${st.actual}). Connection blocked.")
-                    is nl.serverhub.app.ssh.SshState.Failed -> TestState.Fail(st.message)
-                    else -> TestState.Fail("Unknown status")
-                }
-            } catch (e: Exception) { TestState.Fail(e.message ?: "Scan failed") }
-            exec.close()
+            val p = built()
+            try {
+                if (api) { HubApi(p.apiUrl, token.ifBlank { hub.secrets.get(SecretStore.hubToken(p.id)).orEmpty() }, Tls.client(pin, 10)).let { it.health(); it.system() }; save(p); return@launch }
+                val secret = if (useKey) null else pw.ifEmpty { hub.secrets.get(SecretStore.sshPassword(p.id)) }; val hp = "${p.sshHost}:${p.sshPort}"
+                if (trusted.isNotEmpty()) { val l = trusted.mapNotNull { k -> k.split(' ').takeIf { it.size == 2 }?.let { KnownHost(hp, it[0], it[1]) } }; hub.store.knownHosts.update { o -> if (o.any { it.hostPort == hp }) o else o + l } }   // uit de QR-code
+                val target = SshTarget(p.sshHost, p.sshPort, p.sshUser, secret, if (useKey) hub.secrets.get(SecretStore.sshPrivateKey(keyId)) else null, if (useKey) hub.secrets.get(SecretStore.sshPassphrase(keyId)) else null, "test")
+                val exec = SshExec({ target }, { hub.store.knownHosts.get() }, { kh -> hub.store.knownHosts.update { l -> l.filterNot { it.hostPort == kh.hostPort && it.type == kh.type } + kh } })
+                try { when (val st = exec.connect(accept)) { is SshState.Connected -> save(p); is SshState.UnknownHost -> trust = st; is SshState.HostKeyChanged -> changed = st; is SshState.Failed -> { error = st.message; skipTest = true }; else -> error = "The connection could not be made." } } finally { withContext(Dispatchers.IO) { exec.close() } }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = friendly(e); tls = e is ApiException && e.message?.startsWith("TLS error") == true; skipTest = true } finally { busy = false }
         }
     }
 
-    fun runTest() {
-        if (backend == Backend.SSH) { runSshTest(); return }
-        val url = apiUrl; val tk = token.ifBlank { existing?.let { hub.secrets.get(SecretStore.hubToken(it.id)) } ?: "" }
-        if (url == null) { test = TestState.Fail("Enter a valid server address."); return }
-        if (tk.isBlank()) { test = TestState.Fail("Enter the API token."); return }
-        test = TestState.Running
-        scope.launch {
-            val api = HubApi(url, tk, Tls.client(pin, 10))
-            test = try {
-                val h = api.health()
-                val s = api.system()
-                TestState.Ok("Connected to ${s.hostname.ifBlank { "server" }} (server API ${h.version}). ${s.os}")
-            } catch (e: ApiException) {
-                val tls = e.message?.startsWith("TLS error") == true
-                TestState.Fail(e.message ?: "Unknown error", tls)
+    BackHandler(busy) {}
+    Page(if (old == null) (if (wizard) "Connect your server" else "Add a server") else "Edit ${old.name}", if (old == null) "Nothing is installed on it" else null, { if (wizard) GhostButton("Later") { scope.launch { hub.store.settings.update { it.copy(onboardingDone = true) }; nav.navigate(Routes.HOME) { popUpTo(Routes.WIZARD) { inclusive = true } } } } else if (old == null) IconBtn(Icons.Rounded.QrCodeScanner, "Scan QR code", tint = deck.accent) { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Point at the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) } }) {
+        error?.let { item("error") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { ErrorBox(it); if (tls && apiUrl != null) GhostButton("Look at the certificate of this server") { scope.launch { offer = withContext(Dispatchers.IO) { Tls.fetchLeafFingerprint(apiUrl) }.orEmpty() } }; if (skipTest) GhostButton("Save anyway") { busy = true; scope.launch { save(built()) } } } } }
+        if (wizard) item("scan") { Panel(Modifier.fillMaxWidth(), onClick = { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Point at the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(26.dp), tint = deck.accent); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Title("Already use ServerDeck on your computer?"); Small("Scan the QR code from the menu of your server.") } } } }
+        item("form") { Panel(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (api) ApiFields(apiHost, { apiHost = it }, apiPort, { apiPort = it }, https, { https = it }, token, { token = it }, apiUrl, tried, old != null, pin) { pin = null }
+            else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Field("Address", address, { address = it }, Modifier.weight(1f), "100.x.y.z or 192.168.x.y", error = if (tried && address.isBlank()) "Enter the address" else null, keyboard = KeyboardType.Uri); Field("SSH port", port, { port = it.filter(Char::isDigit).take(5) }, Modifier.width(92.dp), error = if (!portOk) "1–65535" else null, keyboard = KeyboardType.Number) }
+                Small("The Tailscale address (100.x.y.z or name.ts.net) works everywhere, as long as Tailscale is on. A home address (192.168.x.y) only works on your own Wi-Fi.")
+                GhostButton(if (finding) "Searching your network…" else "Find servers on my Wi-Fi", Icons.Rounded.Radar, busy = finding) { finding = true; found = null; scope.launch { found = runCatching { LanSearch.findSsh(withContext(Dispatchers.IO) { LanSearch.localCandidates() }) }.getOrDefault(emptyList()); finding = false } }
+                found?.let { l -> if (l.isEmpty()) Small("No server found. A Tailscale server is not on your Wi-Fi: enter its address yourself.") else Column { l.forEach { f -> RowItem(onClick = { address = f.address; port = "22"; found = null }) { Icon(Icons.Rounded.Dns, null, Modifier.size(18.dp), tint = deck.accent); Spacer(Modifier.width(11.dp)); Text(f.address, Modifier.weight(1f)); Small(f.banner, maxLines = 1) } } } }
+                Field("User name", user, { user = it }, placeholder = "The name you log in with on the server", error = if (tried && user.isBlank()) "Enter your user name" else null, keyboard = KeyboardType.Ascii)
+                Segments(listOf("Password", "SSH key"), if (useKey) 1 else 0) { useKey = it == 1; if (useKey && keys.none { k -> k.id == keyId }) keyId = keys.firstOrNull()?.id.orEmpty() }
+                if (useKey) Column { keys.forEach { k -> CheckRow(k.name, keyId == k.id) { keyId = k.id } }; if (tried && !haveLogin) Small("Choose or make a key", color = deck.bad); GhostButton(if (keys.isEmpty()) "Make or add a key" else "Manage keys", Icons.Rounded.Key) { keysOpen = true } }
+                else Field("Password", pw, { pw = it }, secret = true, error = if (tried && !haveLogin) "Enter your password" else null, hint = if (savedPw) "Leave empty to keep the saved password." else "Stored encrypted on this phone. Also used for actions that need administrator rights.", onEnter = { connect() })
             }
-        }
+            Field("Name (optional)", name, { name = it }, placeholder = "For example Home server")
+        } } }
+        item("go") { PrimaryButton(if (busy) "Connecting…" else if (old == null) "Connect" else "Save", Icons.Rounded.Login, busy = busy, modifier = Modifier.fillMaxWidth()) { connect() } }
+        item("more") { GhostButton(if (more) "Fewer options" else "More options", if (more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore) { more = !more } }
+        if (more) item("extra") { Panel(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Field("Start page of your server", homeUrl, { homeUrl = it }, placeholder = "https://", hint = "Filled in for you when you open a new tab.", keyboard = KeyboardType.Uri)
+            if (!api) Field("Extra folders in Files", roots, { roots = it }, placeholder = "/srv/data, /mnt/media", hint = "Separate them with a comma. Your home folder and disks are always there.", mono = true)
+            else { Text("Terminal", style = MaterialTheme.typography.titleSmall); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Field("SSH address", address, { address = it }, Modifier.weight(1f), keyboard = KeyboardType.Uri); Field("Port", port, { port = it.filter(Char::isDigit).take(5) }, Modifier.width(92.dp), keyboard = KeyboardType.Number) }; Field("User name", user, { user = it }); Field("Password", pw, { pw = it }, secret = true, hint = if (savedPw) "Leave empty to keep the saved password." else null) }
+        } } }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        if (wizard) Column(Modifier.padding(16.dp, 24.dp, 16.dp, 0.dp)) {
-            Text("Welcome to ServerDeck", style = MaterialTheme.typography.headlineLarge)
-            Text("Connect your Debian server. You need its address and login details.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else TopAppBar(title = { Text(if (existing == null) "Add server" else "Edit server") }, navigationIcon = { IconButton({ nav.popBackStack() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (backend == Backend.SSH) InfoBanner("Enter your Tailscale address (100.x.x.x or name.ts.net) and your SSH login. The app then scans everything automatically: system, containers and websites/apps, and adds them. Nothing is installed on the server. Tailscale must be on on this phone.")
-            if (backend == Backend.API) OutlinedButton({ scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the pairing QR of your server").setBeepEnabled(false).setOrientationLocked(false)) }, Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("QR-code scannen")
-            }
-            HubTextField(name, { name = it }, "Server name", placeholder = "E.g. Home server")
-            Dropdown("Connection type", type.label, ConnectionType.values().map { it.label }) { type = ConnectionType.values()[it] }
-            if (backend == Backend.SSH) {
-                HubTextField(sshHost, { sshHost = it }, "Tailscale IP or name of the server", placeholder = "100.x.x.x or server.tailnet.ts.net", keyboard = KeyboardType.Uri)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(0.35f)) { HubTextField(sshPort, { sshPort = it.filter(Char::isDigit) }, "SSH port", keyboard = KeyboardType.Number) }
-                    Box(Modifier.weight(0.65f)) { HubTextField(sshUser, { sshUser = it }, "Username") }
-                }
-                if (keys.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { PillChip("Password", sshKeyId.isBlank()) { sshKeyId = "" }; Spacer(Modifier.width(8.dp)); keys.forEach { k -> PillChip("Key: ${k.name}", sshKeyId == k.id) { sshKeyId = k.id }; Spacer(Modifier.width(6.dp)) } }
-                if (sshKeyId.isBlank()) HubTextField(sshPw, { sshPw = it }, "Password", password = true, supporting = if (existing != null) "Leave empty to keep the existing password. Also used for sudo (reboot, services, Docker)." else "Stored encrypted in the Android Keystore and also used for sudo.")
-            }
-            if (backend == Backend.API) HubTextField(host, { host = it }, "Server address", placeholder = when (type) { ConnectionType.LAN -> "local IP or hostname"; ConnectionType.TAILSCALE -> "Tailscale IP or MagicDNS name"; ConnectionType.DOMAIN -> "your.domain.com" }, keyboard = KeyboardType.Uri)
-            if (backend == Backend.API) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { HubTextField(port, { port = it.filter(Char::isDigit) }, "API port", keyboard = KeyboardType.Number, placeholder = "e.g. 8443") }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("HTTPS", style = MaterialTheme.typography.labelSmall); Switch(https, { https = it }) }
-            }
-            if (backend == Backend.API && apiUrl != null) Text("API address: $apiUrl", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (backend == Backend.API && apiUrl != null && ProfileUtil.isCleartext(apiUrl) && type == ConnectionType.DOMAIN) ErrorBanner("A public domain without HTTPS sends your token unencrypted over the internet. Use HTTPS.")
-            else if (backend == Backend.API && apiUrl != null && ProfileUtil.isCleartext(apiUrl)) InfoBanner("Unencrypted (http): only safe on your own LAN or via Tailscale (which encrypts itself).")
-            if (backend == Backend.API) HubTextField(token, { token = it }, "API-token", password = true, supporting = if (existing != null) "Leave empty to keep the existing token" else "Printed in the output of install.sh / `serverhub-pair`")
-            if (backend == Backend.API) pin?.let { InfoBanner("Trusted certificate (SHA-256): ${it.take(23)}…"); TextButton({ pin = null }) { Text("Revoke fingerprint trust") } }
+    if (keysOpen) KeysDialog { keysOpen = false; if (keys.none { it.id == keyId }) keyId = keys.lastOrNull()?.id.orEmpty() }
+    trust?.let { t -> DeckDialog("Is this your server?", { trust = null }, buttons = { OutlineButton("Cancel") { trust = null }; PrimaryButton("Yes, connect") { trust = null; connect(t.fingerprint) } }) {
+        Muted("You connect to ${t.hostPort} for the first time. ServerDeck remembers this key and warns you if the server ever shows another one."); Code("${t.type.removePrefix("ssh-").uppercase()}  ${t.fingerprint}", maxLines = 3); Small("To be completely sure, run this on the server and compare: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub (or the file for the kind of key above)") } }
+    changed?.let { c -> DeckDialog("Stop: this server looks different", { changed = null }, buttons = { OutlineButton("I reinstalled the server") { changed = null; scope.launch { hub.ssh.forgetHost("${address.trim()}:$port"); connect() } }; PrimaryButton("Do not connect") { changed = null } }) {
+        ErrorBox("The key of this server is not the one ServerDeck remembers."); Muted("That happens after reinstalling the server, but also when somebody pretends to be your server. If you did not reinstall it, do not continue."); Small("Remembered: ${c.expected}"); Small("Now: ${c.actual}") } }
+    offer?.let { fp -> DeckDialog("Trust this certificate?", { offer = null }, buttons = { OutlineButton("Cancel") { offer = null }; if (fp.isNotEmpty()) PrimaryButton("It is the same: trust it") { pin = fp; offer = null; connect() } }) { if (fp.isEmpty()) ErrorBox("The certificate cannot be read.") else { Muted("This server signed its own certificate. Compare this fingerprint with the one shown on your server. Only trust it if they are exactly the same."); Code(fp, maxLines = 4) } } }
+}
 
-            Button(::runTest, Modifier.fillMaxWidth(), enabled = test !is TestState.Running) {
-                if (test is TestState.Running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.NetworkCheck, null)
-                Spacer(Modifier.width(8.dp)); Text(if (backend == Backend.SSH) "Log in and scan server" else "Test connection")
-            }
-            when (val t = test) {
-                is TestState.Ok -> InfoBanner(t.text)
-                is TestState.Fail -> {
-                    ErrorBanner(t.text)
-                    if (t.tls && apiUrl != null) OutlinedButton({
-                        scope.launch { fingerprintOffer = withContext(Dispatchers.IO) { Tls.fetchLeafFingerprint(apiUrl) } ?: "" }
-                    }, Modifier.fillMaxWidth()) { Text("Self-signed certificate? View fingerprint") }
-                }
-                else -> {}
-            }
-
-            TextButton({ advanced = !advanced }) { Text(if (advanced) "Fewer options" else "More options: homepage, backups, folders") }
-            if (advanced) {
-                SectionHeader("Server homepage")
-                HubTextField(homeUrl, { homeUrl = it }, "Start page URL (optional)", keyboard = KeyboardType.Uri)
-                if (backend == Backend.API) { SectionHeader("SSH (for the terminal)")
-                HubTextField(sshHost, { sshHost = it }, "SSH host (empty = same as server address)")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(0.4f)) { HubTextField(sshPort, { sshPort = it.filter(Char::isDigit) }, "Port", keyboard = KeyboardType.Number) }
-                    Box(Modifier.weight(0.6f)) { HubTextField(sshUser, { sshUser = it }, "User") }
-                } }
-                SectionHeader("Files & backups (SSH mode)")
-                HubTextField(fileRoots, { fileRoots = it }, "Extra folders for file management", placeholder = "/srv/data, /mnt/media", supporting = "By default only your home folder. Comma-separated absolute paths.")
-                HubTextField(backupDir, { backupDir = it }, "Backup folder (to browse)", placeholder = "/mnt/backups")
-                HubTextField(backupCmd, { backupCmd = it }, "Backup command (optional)", placeholder = "path to your own backup script", supporting = "Only runs when you press 'Start backup'.")
-            }
-            error?.let { ErrorBanner(it) }
-            val ok = test is TestState.Ok
-            Button({
-                val url = apiUrl
-                when {
-                    name.isBlank() -> error = "Give the server a name."
-                    backend == Backend.SSH && (sshHost.isBlank() || sshUser.isBlank()) -> error = "Enter IP/host and username."
-                    backend == Backend.SSH && existing == null && sshKeyId.isBlank() && sshPw.isBlank() -> error = "Enter the password or choose an SSH key."
-                    backend == Backend.API && url == null -> error = "Invalid server address or port."
-                    backend == Backend.API && existing == null && token.isBlank() -> error = "Enter the API token."
-                    else -> scope.launch {
-                        val p = (existing ?: ServerProfile(name = name)).copy(
-                            name = name.trim(), backend = backend, sshKeyId = sshKeyId, fileRoots = fileRoots.trim(), backupDir = backupDir.trim(), backupCommand = backupCmd.trim(), apiUrl = if (backend == Backend.API) (url ?: "") else "", connectionType = type, homeUrl = homeUrl.trim(), pinnedCertSha256 = pin,
-                            sshHost = sshHost.trim(), sshPort = sshPort.toIntOrNull() ?: 22, sshUser = sshUser.trim(),
-                            )
-                        if (sshPw.isNotEmpty()) hub.secrets.put(SecretStore.sshPassword(p.id), sshPw)
-                        if (token.isNotBlank()) hub.secrets.put(SecretStore.hubToken(p.id), token.trim())
-                        hub.store.profiles.update { l -> if (l.any { it.id == p.id }) l.map { if (it.id == p.id) p else it } else l + p }
-                        hub.store.settings.update { it.copy(activeProfileId = if (it.activeProfileId.isBlank() || existing == null) p.id else it.activeProfileId, onboardingDone = true) }
-                        hub.clients.invalidate()
-                        hub.monitor.refreshNow()
-                        if (p.backend == Backend.SSH) hub.appScope.launch { runCatching { nl.serverhub.app.appmanager.AutoDiscovery.run(hub, p) } }
-                        if (wizard) nav.navigate(Routes.HOME) { popUpTo(Routes.WIZARD) { inclusive = true } } else nav.popBackStack()
-                    }
-                }
-            }, Modifier.fillMaxWidth()) { Text(if (ok) "Save and start" else "Save (without successful test)") }
-            if (wizard) TextButton({ scope.launch { hub.store.settings.update { it.copy(onboardingDone = true) }; nav.navigate(Routes.HOME) { popUpTo(Routes.WIZARD) { inclusive = true } } } }) { Text("Set up later") }
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-
-    fingerprintOffer?.let { fp ->
-        AlertDialog(onDismissRequest = { fingerprintOffer = null }, title = { Text("Trust certificate?") }, text = {
-            if (fp.isEmpty()) Text("Could not fetch the certificate.") else Column {
-                Text("The server presents a certificate that is not signed by a known authority. Compare this SHA-256 fingerprint with the output on your server. Only if they match exactly do you trust this specific certificate.")
-                Spacer(Modifier.height(8.dp)); Text(fp, style = MonoStyle)
-            }
-        }, confirmButton = { if (fp.isNotEmpty()) TextButton({ pin = fp; fingerprintOffer = null; runTest() }) { Text("Matches — trust") } },
-            dismissButton = { TextButton({ fingerprintOffer = null }) { Text("Cancel") } })
-    }
-
-    sshFingerprint?.let { u ->
-        AlertDialog(onDismissRequest = { sshFingerprint = null }, title = { Text("First connection: trust this server?") }, text = {
-            Column { Text("This is the first time you connect to ${u.hostPort}. Check the server's fingerprint (on the server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`). Only trust on an exact match."); Spacer(Modifier.height(8.dp)); Text("${u.type}\n${u.fingerprint}", style = MonoStyle) }
-        }, confirmButton = { TextButton({ val fp = u.fingerprint; sshFingerprint = null; runSshTest(fp) }) { Text("Matches — trust") } },
-            dismissButton = { TextButton({ sshFingerprint = null }) { Text("Cancel") } })
-    }
+@Composable
+private fun ApiFields(host: String, onHost: (String) -> Unit, port: String, onPort: (String) -> Unit, https: Boolean, onHttps: (Boolean) -> Unit, token: String, onToken: (String) -> Unit, url: String?, tried: Boolean, edit: Boolean, pin: String?, onUnpin: () -> Unit) {
+    InfoBox("This server uses the ServerDeck API service.")
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Field("Address", host, onHost, Modifier.weight(1f), error = if (tried && url == null) "Enter a valid address" else null, keyboard = KeyboardType.Uri); Field("Port", port, { onPort(it.filter(Char::isDigit).take(5)) }, Modifier.width(92.dp), "8443", keyboard = KeyboardType.Number) }
+    SwitchRow("Encrypted (https)", https, onChange = onHttps)
+    if (url != null && ProfileUtil.isCleartext(url)) WarnBox("Without encryption anybody on the same network can read along. Only use this at home or through Tailscale.")
+    Field("API token", token, onToken, secret = true, error = if (tried && !edit && token.isBlank()) "Enter the token" else null, hint = if (edit) "Leave empty to keep the saved token." else null)
+    if (pin != null) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.VerifiedUser, null, Modifier.size(18.dp), tint = deck.ok); Spacer(Modifier.width(10.dp)); Small("Trusted certificate ${pin.take(17)}…", Modifier.weight(1f)); GhostButton("Forget", danger = true, onClick = onUnpin) }
 }

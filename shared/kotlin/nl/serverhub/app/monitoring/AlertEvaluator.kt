@@ -21,10 +21,10 @@ object AlertEvaluator {
         val serverKey = "server"
         val wasDown = prev[serverKey] == "down"
         if (!snap.serverReachable) {
-            if (!wasDown) {
-                emit(NotifCategory.SERVER, "Server offline", snap.error ?: "The server is unreachable.")
-            }
-            state[serverKey] = "down"
+            // één gemiste meting is nog geen storing (kort geen bereik, wisselen van netwerk)
+            val suspect = prev[serverKey] == "suspect"
+            if (!wasDown && suspect) emit(NotifCategory.SERVER, "Server offline", snap.error ?: "The server cannot be reached.")
+            state[serverKey] = if (wasDown || suspect) "down" else "suspect"
             return EvalResult(alerts, state) // zonder verbinding kunnen we de rest niet beoordelen
         } else {
             if (wasDown) emit(NotifCategory.SERVER, "Server back online", "The connection is restored.")

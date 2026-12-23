@@ -185,6 +185,8 @@ class SshExec(
             forwards[key] = local; local
         }
     }
+    /** Waar een lokale poort op de server naartoe gaat ("127.0.0.1:8006"); null als die poort niet van ons is. */
+    fun remoteOf(local: Int): String? = forwards.entries.firstOrNull { it.value == local }?.key
     /** Zet tunnels terug na een verbroken verbinding, zodat een open browsertabblad gewoon verder kan. */
     private fun restoreForwards(s: Session) = forwards.forEach { (key, local) -> runCatching { s.setPortForwardingL("127.0.0.1", local, key.substringBeforeLast(':'), key.substringAfterLast(':').toInt()) } }
 }
