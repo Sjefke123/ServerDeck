@@ -14,10 +14,13 @@ def _(): scroll_to("Continue", exact=True); tap("Continue", exact=True); wait("L
 @step("Inloggen en server vertrouwen")
 def _():
     field("Server name", "Thuisserver"); field("Tailscale IP or name", "10.0.2.2"); field("SSH port", "2223", clear=6); field("Username", "sjef"); field("Password", PW)
-    scroll_to("Log in and scan server"); tap("Log in and scan server"); shot("wizard-ingevuld")
-    tap("Matches", 40); wait("Logged in", 40); shot("wizard-klaar")
+    scroll_to("Log in and scan server"); time.sleep(1); shot("wizard-ingevuld")
+    tap_until("Log in and scan server", ["Matches", "Login failed", "refused"]); shot("wizard-vertrouwen")
+    tap_until("Matches", ["Logged in", "failed"], secs=25); wait("Logged in", 25); shot("wizard-klaar")
 @step("Opslaan en Home")
-def _(): scroll_to("Save and start"); tap("Save and start"); wait("Home", 20, True); time.sleep(12); shot("home"); swipe(); shot("home-2"); swipe(); shot("home-3"); swipe(); shot("home-4")
+def _(): scroll_to("Save and start"); tap_until("Save and start", ["Good", "Apps"]); time.sleep(12); shot("home"); swipe(); shot("home-2"); swipe(); shot("home-3"); swipe(); shot("home-4")
+if any(r[1] != "OK" for r in results): print("Inloggen lukte niet; stop."); sys.exit(1)
+
 @step("Apps gevonden")
 def _():
     main_tab("Apps"); time.sleep(6); shot("apps"); swipe(); shot("apps-2")
@@ -72,5 +75,6 @@ crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "ANR in " + PK
 i = log.find("FATAL EXCEPTION")
 if crash: results.append(("Geen crashes", "FOUT", log[i:i+2500]))
 else: results.append(("Geen crashes", "OK", ""))
+# De eerste stappen moeten lukken, anders heeft de rest geen zin
 print("\n===== OVERZICHT ====="); [print(f"{r[1]:5} {r[0]}  {r[2][:300]}") for r in results]
 sys.exit(1 if any(r[1] != "OK" for r in results) else 0)

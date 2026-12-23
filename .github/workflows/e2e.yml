@@ -36,6 +36,9 @@ jobs:
         run: adb install -r "$(python3 -c 'import json;print(json.load(open("output/update.json"))["apk"])')"
       - name: Alle schermen doorlopen
         run: cd e2e && E2E_OUT="$GITHUB_WORKSPACE/shots" python3 android_flow.py
+      - name: Foto's in het log
+        if: always()
+        run: bash e2e/print_shots.sh shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-schermen, path: shots, retention-days: 7 }

@@ -62,7 +62,18 @@ def scroll_to(want, tries=12, exact=False):
 def type_text(s):
     sh("input text '" + s.replace(" ", "%s").replace("'", "") + "'"); time.sleep(0.4)
 def hide_keyboard():
-    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(0.5)
+    if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 111"); time.sleep(1.2)
+def tap_until(want, expect, tries=4, secs=12, exact=False):
+    """Tikt opnieuw als er niets gebeurt (het scherm kan net verschuiven, bv. door het toetsenbord)."""
+    for _ in range(tries):
+        f = find(want, exact)
+        if f: sh(f"input tap {f['x']} {f['y']}")
+        t = time.time()
+        while time.time() - t < secs:
+            time.sleep(0.8); vis = nodes()
+            for e in expect:
+                if any(match(x, e, False) for x in vis): return e
+    raise AssertionError(f"{want!r} aangetikt, maar geen van {expect} verscheen; zichtbaar: {[(x['text'] or x['desc'])[:60] for x in nodes() if x['text'] or x['desc']][:30]}")
 def field(label, value, clear=0):
     f = scroll_to(label); sh(f"input tap {f['x']} {f['y']+8}"); time.sleep(0.5)
     if clear: sh("input keyevent 123; " + "; ".join(["input keyevent 67"]*clear))
