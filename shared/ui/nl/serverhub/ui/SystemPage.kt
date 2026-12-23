@@ -24,7 +24,7 @@ fun SystemPage(conn: ServerLink) {
 @Composable
 private fun Processes(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
     val app = LocalHost.current; val phone = isPhone; val scope = rememberCoroutineScope(); val l = rememberLoader(conn) { conn.backend.processes(5000) }; var sort by remember { mutableStateOf(0) }; var query by remember { mutableStateOf("") }; var kill by remember { mutableStateOf<ProcInfo?>(null) }; val cores = conn.system?.cpuCount?.coerceAtLeast(1) ?: 1
-    LaunchedEffect(conn) { while (true) { delay(4000); if (app.visible) l.reload(true) } }
+    LaunchedEffect(conn) { while (true) { delay(4000); if (app.visible) l.poll() } }
     Page("System", "Programs that are running now", {
         val kinds = listOf("Processor", "Memory", "Name")
         if (phone) MenuBtn(Icons.Rounded.Sort, "Sort") { close -> kinds.forEachIndexed { i, k -> MenuRow(k, checked = sort == i) { close(); sort = i } } } else Segments(kinds, sort) { sort = it }
@@ -57,7 +57,7 @@ private fun Ports(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun Connections(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
-    val app = LocalHost.current; val phone = isPhone; val l = rememberLoader(conn) { conn.backend.connections() }; LaunchedEffect(conn) { while (true) { delay(5000); if (app.visible) l.reload(true) } }
+    val app = LocalHost.current; val phone = isPhone; val l = rememberLoader(conn) { conn.backend.connections() }; LaunchedEffect(conn) { while (true) { delay(5000); if (app.visible) l.poll() } }
     Page("System", l.state.orNull?.let { if (it.size == 1) "1 active connection" else "${it.size} active connections" }, header = tabs, gap = 0.dp) { show(l) { list -> if (list.isEmpty()) item { Empty(Icons.Rounded.Hub, "No connections", "Nobody is connected right now.") }
         items(list.size) { i -> val c = list[i]; if (phone) RowItem { Column { Code(c.peer); Small("to ${c.local}" + if (c.process.isBlank()) "" else " · ${c.process}", maxLines = 1) } } else RowItem { Code(c.peer, Modifier.weight(1f)); Icon(Icons.Rounded.ArrowForward, null, Modifier.size(16.dp), tint = deck.faint); Spacer(Modifier.width(14.dp)); Code(c.local, Modifier.weight(1f), deck.muted); Small(c.process.ifBlank { "–" }, Modifier.width(150.dp)) } } } }
 }

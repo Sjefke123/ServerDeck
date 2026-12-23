@@ -18,7 +18,11 @@ class RestorePoints(private val app: HubApp, private val cipher: SecretCipher = 
 
     fun list(): List<Point> = dir.listFiles().orEmpty().mapNotNull { f -> val n = f.name.removeSuffix(".bin"); n.substringBefore('-').toLongOrNull()?.let { Point(f, it, n.substringAfter('-')) } }.sortedByDescending { it.time }
 
+    /** Voor een app die leeg begint: het nieuwste punt waar echt een server in staat. */
+    suspend fun latestWithServers(): Point? = list().firstOrNull { p -> runCatching { read(p).profiles.isNotEmpty() }.getOrDefault(false) }
+
     suspend fun create(reason: String) = withContext(Dispatchers.IO) {
+        if (reason != "manual" && app.store.profiles.get().isEmpty()) return@withContext   // niets om te bewaren
         val text = HubJson.encodeToString(ConfigSnapshot.serializer(), HubConfigBackup.collect(app.store, app.secrets, includeSecrets = true))
         val out = File(dir, "${System.currentTimeMillis()}-$reason.bin"); val tmp = File(dir, "new.tmp"); tmp.writeBytes(cipher.encrypt(text.toByteArray())); tmp.renameTo(out)
         list().filter { it.reason == reason }.drop(KEEP).forEach { it.file.delete() }

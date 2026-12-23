@@ -29,7 +29,7 @@ import nl.serverhub.ui.*
 @Composable
 fun WelcomeScreen(nav: NavHostController) {
     val hub = rememberHub(); val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val s by hub.store.settings.flow.collectAsState(initial = AppSettings())
-    val host = LocalHost.current; val earlier = remember { hub.restorePoints.list().firstOrNull() }; var busy by remember { mutableStateOf(false) }
+    val host = LocalHost.current; val earlier by produceState<nl.serverhub.app.backup.RestorePoints.Point?>(null) { value = hub.restorePoints.latestWithServers() }; var busy by remember { mutableStateOf(false) }
     fun home() = nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } }
     val icon = remember { runCatching { ctx.packageManager.getApplicationIcon(ctx.packageName).toBitmap(192, 192).asImageBitmap() }.getOrNull() }
     Column(Modifier.fillMaxSize()) {

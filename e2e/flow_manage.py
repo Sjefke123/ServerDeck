@@ -17,7 +17,7 @@ def _():
 def _():
     press(wait(SONARR, 10, True)); wait("Compose project", 20); shot("docker-details"); tap("Everything (JSON)", exact=True); time.sleep(2); shot("docker-json"); tap("Close", exact=True)
     press(beside(SONARR, "More")); shot("docker-menu"); tap("Show log", exact=True); wait("lines", 20); time.sleep(3); shot("docker-log"); assert SONARR in " ".join(texts()); back()
-    page("Docker"); wait("containers running", 40); edit("Search containers", "sonarr"); time.sleep(1); press(beside(SONARR, "More")); tap("Open a console inside", exact=True); wait("Terminal keyboard input", 20); time.sleep(4); type_text("cat /etc/os-release > /tmp/binnen; hostname > /tmp/naam"); key(66)
+    page("Docker"); wait("containers running", 40); edit("Search containers", "sonarr"); time.sleep(1); press(beside(SONARR, "More")); tap("Open a console inside", exact=True); wait("Terminal keyboard input", 20); wait("password for", 30); type_text(PW); key(66); time.sleep(4); type_text("cat /etc/os-release > /tmp/binnen; hostname > /tmp/naam"); key(66)
     until("opdracht in de container", 20, lambda: server(f"docker exec {SONARR} cat /tmp/naam 2>/dev/null")); hide_keyboard(); shot("docker-console"); tap("Close this terminal", exact=True); tap("Back", exact=True)
 @step("Docker: images, volumes en netwerken")
 def _():
@@ -69,7 +69,7 @@ FILES = "/home/sjef/documenten"
 @step("Bestanden: grote map en tekst bewerken")
 def _():
     page("Files"); f = content("Home", 30); shot("bestanden-plaatsen"); press(f); tap("documenten", exact=True); t = time.time(); wait("bestand 0.txt", 30, True); print(f"map met 1500 bestanden: {time.time()-t:.1f}s"); shot("bestanden"); swipe(); swipe(); shot("bestanden-2"); top(); top()
-    tap("Search in this folder", exact=True); edit("File name in this folder and below", "notitie"); key(66); f = wait("notitie.txt", 30, True); shot("bestanden-zoeken"); press(f); wait("hallo wereld", 30); shot("editor"); e = next(x for x in nodes() if x["cls"].endswith("EditText")); press(e); key(123); type_text(" en meer"); hide_keyboard(); shot("editor-gewijzigd"); tap("Save", exact=True); until("bestand gewijzigd", 30, lambda: "en meer" in server(f"cat {FILES}/notitie.txt"))
+    tap("Search in this folder", exact=True); edit("File name in this folder and below", "notitie"); key(66); f = wait("notitie.txt", 30, True); shot("bestanden-zoeken"); press(f); wait("hallo wereld", 30); shot("editor"); press(find("hallo wereld")); key(123); type_text(" en meer"); hide_keyboard(); shot("editor-gewijzigd"); tap("Save", exact=True); until("bestand gewijzigd", 30, lambda: "en meer" in server(f"cat {FILES}/notitie.txt"))
     back(); time.sleep(1)
     if seen("without saving"): raise AssertionError("vraagt om opslaan na het opslaan")
 @step("Bestanden: map maken, hernoemen, verwijderen")
@@ -84,7 +84,7 @@ def _():
 def _():
     sh("echo 'van de telefoon' > /sdcard/Download/aaa-upload.txt; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/aaa-upload.txt >/dev/null"); tap("Upload files", exact=True); time.sleep(3); shot("kiezen")
     if not seen("aaa-upload.txt"): tap("Show roots"); tap("Downloads", exact=True, last=True)
-    tap("aaa-upload.txt", 20); time.sleep(1)
+    tap("aaa-upload.txt", 20, True); time.sleep(1)   # precies de naam: het vergrootglas ernaast opent een voorbeeld
     if seen("Select", True): tap("Select", exact=True)
     until("bestand op de server", 40, lambda: server(f"cat {FILES}/aaa-upload.txt 2>/dev/null") == "van de telefoon"); wait("aaa-upload.txt", 20, True); server(f"cp {FILES}/notitie.txt {FILES}/aab-download.txt"); press(find("More", True)); tap("Refresh", exact=True); wait("aab-download.txt", 20, True); press(beside("aab-download.txt", "More", True)); tap("Download", exact=True); wait("aab-download.txt", 20); time.sleep(1); press(pick(nodes(), "Save", True, True) or find("SAVE", True)); until("bestand op de telefoon", 40, lambda: "en meer" in download("aab-download.txt")); shot("bestanden-klaar")
     for _ in range(4): back()
@@ -128,7 +128,11 @@ def _():
     sh("locksettings set-pin 1234"); start(); wait("Online", 60, True)
     try:
         more("Settings"); press(scroll_to("Lock ServerDeck", exact=True)); time.sleep(3); shot("slot-aanzetten"); type_text("1234"); key(66); time.sleep(3); key(3); time.sleep(34); start(); time.sleep(3); l = texts(); shot("slot"); assert "Trusted servers" not in " ".join(l) and "Online" not in l, l[:30]
-        type_text("1234"); key(66); time.sleep(3); shot("slot-open"); assert seen("Lock ServerDeck") or seen("Appearance") or seen("Trusted servers"), texts()[:30]; press(scroll_to("Lock ServerDeck", exact=True)); time.sleep(1)
+        for _ in range(3):   # het pinscherm van Android heeft soms even nodig voor je kunt typen
+            if not seen("Unlock ServerDeck") and not seen("Unlock", True): break
+            if seen("Unlock", True) and not seen("Unlock ServerDeck"): tap("Unlock", exact=True)
+            wait("Unlock ServerDeck", 15); time.sleep(2); type_text("1234"); key(66); time.sleep(4)
+        shot("slot-open"); assert seen("Lock ServerDeck") or seen("Appearance") or seen("Trusted servers"), texts()[:30]; press(scroll_to("Lock ServerDeck", exact=True)); time.sleep(1)
     finally: sh("locksettings clear --old 1234")
 @step("Tweede server zonder beheerdersrechten; niets loopt door elkaar")
 def _():

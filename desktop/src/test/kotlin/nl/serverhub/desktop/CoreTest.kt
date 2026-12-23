@@ -150,4 +150,13 @@ class OriginCheckTest {
         assertTrue(Updates.builtByGitHub("goed", api)); assertFalse(Updates.builtByGitHub("leeg", api)); assertFalse(Updates.builtByGitHub("weg", api)); assertFails { Updates.builtByGitHub("druk", api) }; s.stop(0)
     }
     @Test fun releaseNotesAreReadable() = assertEquals("Nieuw\n• Sneller\n• Logo's", plainNotes("## Nieuw\n- **Sneller**\n- Logo's\n`curl -fsSL https://x/install.sh | bash`\n"))
+
+    /** Een nieuwe map verscheen niet als de lijst op dat moment al aan het verversen was. */
+    @Test fun aChangeDuringARefreshIsShownAfterwards() = kotlinx.coroutines.runBlocking {
+        var server = "oud"; var reads = 0
+        val l = nl.serverhub.ui.Loader(this) { reads++; val v = server; kotlinx.coroutines.delay(50); v }
+        l.reload(); kotlinx.coroutines.delay(10); server = "nieuw"; l.reload(true); l.reload(true); kotlinx.coroutines.delay(200)
+        assertEquals("nieuw", l.state.orNull); assertEquals(2, reads); l.reload(true); kotlinx.coroutines.delay(10); l.poll(); kotlinx.coroutines.delay(150); assertEquals(3, reads)
+    }
+    @Test fun consoleUsesSudoOnlyWhenNeededAndQuotesTheName() { val c = nl.serverhub.ui.consoleCommand("a b"); assertTrue("sudo docker" in c && "'a b'" in c, c) }
 }

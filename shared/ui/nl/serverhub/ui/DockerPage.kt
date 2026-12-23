@@ -38,7 +38,7 @@ private fun Containers(conn: ServerLink, version: Int, busy: Map<String, Boolean
     val l = rememberLoader(conn) { b.docker() }; val stats = rememberLoader(conn) { b.dockerStats().associateBy { it.name } }
     var query by remember { mutableStateOf("") }; var details by remember { mutableStateOf<ContainerInfo?>(null) }; var fresh by remember { mutableStateOf<Map<String, Boolean?>?>(null) }; var checking by remember { mutableStateOf(false) }
     LaunchedEffect(version) { if (version > 0) l.reload(true) }
-    LaunchedEffect(conn) { while (true) { delay(if (b.dockerViaSudo) 25_000 else 8_000); if (app.visible) { l.reload(true); stats.reload(true) } } }
+    LaunchedEffect(conn) { while (true) { delay(if (b.dockerViaSudo) 25_000 else 8_000); if (app.visible) { l.poll(); stats.poll() } } }
     LaunchedEffect(app.intent) { (app.intent as? PageIntent.FindContainer)?.let { query = it.name; app.intent = null } }
     fun check() { checking = true; scope.launch { try { fresh = ImageUpdates.check(b.imageDigests()); val n = fresh!!.values.count { it == true }; app.toasts.show(if (n == 0) "All apps that can be checked are up to date." else "$n ${if (n == 1) "app has" else "apps have"} a newer version.") } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { app.toasts.error(e) }; checking = false } }
     val d = l.state.orNull
@@ -86,7 +86,7 @@ private fun ContainerRow(conn: ServerLink, c: ContainerInfo, s: ContainerStats?,
             MenuBtn { close ->
                 MenuRow("Restart", Icons.Rounded.RestartAlt, enabled = c.running) { close(); perform(c.id, Ask("", "", "", done = "${c.name} restarted") { b.dockerAction(c.id, "restart").message }) }
                 MenuRow("Show log", Icons.Rounded.ReceiptLong) { close(); app.go(PageId.LOGS, PageIntent.ShowLog(LogSource.Container(c.id, c.name))) }
-                MenuRow("Open a console inside", Icons.Rounded.Terminal, enabled = c.running) { close(); conn.openTerminal(c.name, "docker exec -it ${c.name} sh -c 'command -v bash >/dev/null && exec bash || exec sh'"); app.go(PageId.TERMINAL) }
+                MenuRow("Open a console inside", Icons.Rounded.Terminal, enabled = c.running) { close(); conn.openTerminal(c.name, consoleCommand(c.name)); app.go(PageId.TERMINAL) }
                 MenuRow("Details", Icons.Rounded.Info) { close(); onDetails() }
                 MenuRow("Update", Icons.Rounded.SystemUpdateAlt) { close(); confirm(Ask("Update ${c.name}?", "The newest image is downloaded and the container is made again. Your data in volumes is kept.", "Update", false) { b.updateContainer(c.id).message }) }
                 if (!c.running) MenuRow("Remove container", Icons.Rounded.DeleteOutline, danger = true) { close(); confirm(Ask("Remove ${c.name}?", "The container is removed from your server. Its volumes (your data) are kept, but settings that are not in a Compose file are lost.", "Remove", true) { b.dockerRemove(c.id).message }) }
@@ -141,3 +141,6 @@ private fun Networks(conn: ServerLink, version: Int, tabs: @Composable RowScope.
         items(list.size, { list[it].id + list[it].name }) { i -> val n = list[i]; RowItem { Icon(Icons.Rounded.Hub, null, Modifier.size(20.dp), tint = deck.accent); Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Text(n.name, fontWeight = FontWeight.Medium); Small("${n.driver} · ${n.scope}") }; if (n.name in setOf("bridge", "host", "none")) Chip("Built in") else GhostButton("Remove", danger = true) { ask(Ask("Remove network ${n.name}?", "Docker refuses if a container still uses it.", "Remove", true) { b.dockerRemoveNetwork(n.name).message }) } } } } }
     if (add) { fun go() { val n = name.trim(); if (n.isNotEmpty()) { add = false; name = ""; perform("net", Ask("", "", "", done = "Network $n made") { b.dockerCreateNetwork(n).message }) } }; DeckDialog("New network", { add = false }, buttons = { OutlineButton("Cancel") { add = false }; PrimaryButton("Create", enabled = name.isNotBlank(), onClick = ::go) }) { Field("Name", name, { name = it }, placeholder = "for example proxy", onEnter = ::go) } }
 }
+
+/** Zonder toegang tot Docker via `sudo`; die vraagt dan in de terminal zelf om het wachtwoord. */
+fun consoleCommand(container: String) = "D=docker; docker ps >/dev/null 2>&1 || D='sudo docker'; \$D exec -it ${SshParsers.shq(container)} sh -c 'command -v bash >/dev/null && exec bash || exec sh'"

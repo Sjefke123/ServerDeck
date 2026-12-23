@@ -23,7 +23,7 @@ fun DashboardPage(conn: Conn) {
     val hidden = app.prefs.dashHidden.split(',').toSet(); fun shows(c: Card) = c.name !in hidden
     fun toggle(c: Card) { app.prefs.dashHidden = (if (shows(c)) hidden + c.name else hidden - c.name).filter { it.isNotBlank() }.joinToString(",") }
     val procs = rememberLoader(conn) { conn.backend.processes(8) }; val conns = rememberLoader(conn) { conn.backend.connections().size }; val details = rememberLoader(conn) { conn.backend.systemDetails() }
-    LaunchedEffect(conn) { while (true) { delay(6000); if (app.windowVisible) { procs.reload(true); conns.reload(true) } } }
+    LaunchedEffect(conn) { while (true) { delay(6000); if (app.windowVisible) { procs.poll(); conns.poll() } } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth - 56.dp; val wide = w > 860.dp
         Page(conn.profile.name, s?.let { listOf(it.os, it.hostname, "up ${Fmt.uptime(it.uptimeS)}").filter { x -> x.isNotBlank() }.joinToString("  ·  ") }, {

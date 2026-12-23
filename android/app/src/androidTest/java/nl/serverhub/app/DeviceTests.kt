@@ -29,6 +29,13 @@ class DeviceTests {
     private val server = ServerProfile(id = "p1", name = "Test", sshHost = "192.0.2.7", sshUser = "ik")
 
     @Before fun leeg() = runBlocking { hub.restorePoints.clear(); hub.store.clear(); hub.secrets.clearAll() }
+
+    /** Alles kwijt: een herstelpunt van een lege app mag niet voor het laatste echte punt gaan. */
+    @Test fun leegHerstelpuntWordtNietAangeboden() = runBlocking {
+        hub.store.profiles.set(listOf(server)); hub.restorePoints.create("manual"); Thread.sleep(3); val good = hub.restorePoints.list().single()
+        hub.store.profiles.set(emptyList()); hub.restorePoints.create("daily"); assertEquals(1, hub.restorePoints.list().size)
+        hub.restorePoints.create("manual"); assertEquals(2, hub.restorePoints.list().size); assertEquals(good.time, hub.restorePoints.latestWithServers()?.time)
+    }
     @After fun opruimen() = leeg()
 
     @Test fun wachtwoordStaatNooitLeesbaarOpslag() {
@@ -45,7 +52,7 @@ class DeviceTests {
         hub.store.profiles.set(listOf(server)); hub.store.apps.set(listOf(AppEntry(id = "a1", name = "Foto's", url = "http://192.0.2.7:2283", profileId = "p1"))); hub.store.settings.update { it.copy(themeMode = ThemeMode.PAPER, activeProfileId = "p1") }; hub.secrets.put(SecretStore.sshPassword("p1"), "geheim-1")
         hub.restorePoints.create("manual"); val p = hub.restorePoints.list().single()
         assertFalse("een herstelpunt is versleuteld", listOf("geheim-1", "192.0.2.7", "Foto").any { it in p.file.readText(Charsets.ISO_8859_1) })
-        hub.store.profiles.set(emptyList()); hub.store.apps.set(emptyList()); hub.store.settings.update { it.copy(themeMode = ThemeMode.AMOLED) }; hub.secrets.clearAll()
+        hub.store.profiles.set(listOf(server.copy(id = "p2", name = "Ander"))); hub.store.apps.set(emptyList()); hub.store.settings.update { it.copy(themeMode = ThemeMode.AMOLED) }; hub.secrets.clearAll()
         hub.restorePoints.restore(p)
         assertEquals("Test", hub.store.profiles.get().single().name); assertEquals("Foto's", hub.store.apps.get().single().name); assertEquals(ThemeMode.PAPER, hub.store.settings.get().themeMode); assertEquals("geheim-1", hub.secrets.get(SecretStore.sshPassword("p1")))
         assertTrue("de situatie van vóór het terugzetten is ook bewaard", hub.restorePoints.list().any { it.reason == "before-restore" })

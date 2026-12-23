@@ -67,9 +67,12 @@ val <T> Load<T>.orNull: T? get() = (this as? Load.Ok)?.value
 class Loader<T>(private val scope: CoroutineScope, private val block: suspend () -> T) {
     var state by mutableStateOf<Load<T>>(Load.Loading); private set
     var refreshing by mutableStateOf(false); private set
-    /** [silent]: de oude gegevens blijven staan tot de nieuwe er zijn. */
+    private var again = false
+    /** Vanzelf verversen: overslaan als de vorige keer nog bezig is, zodat een trage server niet volloopt. */
+    fun poll() { if (!refreshing) reload(true) }
+    /** [silent]: de oude gegevens blijven staan tot de nieuwe er zijn. Is er al een verversing bezig, dan volgt er daarna nog één: die kan van vóór jouw wijziging zijn. */
     fun reload(silent: Boolean = state is Load.Ok) {
-        if (refreshing) return
+        if (refreshing) { again = true; return }
         if (!silent) state = Load.Loading
         refreshing = true
         scope.launch {
@@ -77,6 +80,7 @@ class Loader<T>(private val scope: CoroutineScope, private val block: suspend ()
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { ErrorSink.log("load", e.message); if (!silent || state !is Load.Ok) state = Load.Err(friendly(e)) }
             finally { refreshing = false }
+            if (again) { again = false; reload(true) }
         }
     }
 }

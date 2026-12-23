@@ -18,7 +18,7 @@ fun ServicesPage(conn: ServerLink) {
     val app = LocalHost.current; val phone = isPhone; val scope = rememberCoroutineScope(); val b = conn.backend; val l = rememberLoader(conn) { b.services() }
     var filter by remember { mutableStateOf(0) }; var query by remember { mutableStateOf("") }; var stop by remember { mutableStateOf<ServiceInfo?>(null) }; val busy = remember { mutableStateMapOf<String, Boolean>() }
     LaunchedEffect(app.intent) { (app.intent as? PageIntent.FindService)?.let { query = it.name; filter = 3; app.intent = null } }
-    LaunchedEffect(conn) { while (true) { delay(15_000); if (app.visible) l.reload(true) } }
+    LaunchedEffect(conn) { while (true) { delay(15_000); if (app.visible) l.poll() } }
     fun act(s: ServiceInfo, a: String, done: String) { busy[s.name] = true; scope.act(app.toasts, done, { busy.remove(s.name); l.reload(true); conn.refresh(true) }) { if (a == "enable" || a == "disable") b.serviceEnable(s.name, a == "enable").message else b.serviceAction(s.name, a).message } }
     val all = l.state.orNull.orEmpty(); val failed = all.count { it.active == "failed" }
     fun inTab(s: ServiceInfo, t: Int) = when (t) { 0 -> s.active == "active" || s.active == "activating" || s.active == "failed"; 1 -> s.active == "failed"; 2 -> s.active == "inactive"; else -> true }

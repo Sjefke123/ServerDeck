@@ -22,7 +22,7 @@ fun BackupsPage(conn: ServerLink) {
     val l = rememberLoader(conn, conn.backend) { var err: String? = null; val h = try { b.backupSchedule() } catch (e: ApiException) { err = e.message; null }; BackupState(b.backupPlan(), b.backups(), h, err) }
     var edit by remember { mutableStateOf(false) }; var own by remember { mutableStateOf(false) }; var restore by remember { mutableStateOf<BackupItem?>(null) }; var off by remember { mutableStateOf(false) }; val busy = remember { mutableStateMapOf<String, String>() }
     val st = l.state.orNull; val running = st?.overview?.status?.state == "running"
-    LaunchedEffect(running) { while (running) { delay(4000); l.reload(true) } }
+    LaunchedEffect(running) { while (running) { delay(4000); l.poll() } }
     fun work(key: String, what: String, done: String? = null, block: suspend () -> String?) { busy[key] = what; scope.act(app.toasts, done, { busy.remove(key); l.reload(true); conn.refresh(true) }, block) }
     Page("Backups", "Copies of your server, so nothing is lost when something breaks", { IconBtn(Icons.Rounded.Refresh, "Refresh") { l.reload() } }) { show(l) { s ->
         val p = s.plan; val custom = conn.profile.backupCommand.isNotBlank() || conn.profile.backupDir.isNotBlank()
