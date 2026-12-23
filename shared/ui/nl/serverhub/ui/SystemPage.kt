@@ -23,7 +23,7 @@ fun SystemPage(conn: ServerLink) {
 
 @Composable
 private fun Processes(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit) {
-    val app = LocalHost.current; val phone = isPhone; val scope = rememberCoroutineScope(); val l = rememberLoader(conn) { conn.backend.processes(150) }; var sort by remember { mutableStateOf(0) }; var query by remember { mutableStateOf("") }; var kill by remember { mutableStateOf<ProcInfo?>(null) }; val cores = conn.system?.cpuCount?.coerceAtLeast(1) ?: 1
+    val app = LocalHost.current; val phone = isPhone; val scope = rememberCoroutineScope(); val l = rememberLoader(conn) { conn.backend.processes(5000) }; var sort by remember { mutableStateOf(0) }; var query by remember { mutableStateOf("") }; var kill by remember { mutableStateOf<ProcInfo?>(null) }; val cores = conn.system?.cpuCount?.coerceAtLeast(1) ?: 1
     LaunchedEffect(conn) { while (true) { delay(4000); if (app.visible) l.reload(true) } }
     Page("System", "Programs that are running now", {
         val kinds = listOf("Processor", "Memory", "Name")

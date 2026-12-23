@@ -69,7 +69,7 @@ F=$([ $KIND = deb ] && echo ServerDeck-linux-$CPU.deb || echo ServerDeck-linux-$
 mkdir -p /tmp/kapot; head -c 3000000 "$DIST/$F" > "/tmp/kapot/$F"; cp "$DIST/SHA256SUMS" /tmp/kapot/
 inst file:///tmp/kapot > /tmp/out; R=$?; [ $R != 0 ] && grep -q "download is damaged" /tmp/out && [ "$(version)" = "$WANT" ] && ok "kapotte download geweigerd, oude versie werkt nog" || { cat /tmp/out; bad "kapotte download (code $R)"; }
 if [ $KIND = home ]; then
-  mkdir -p /tmp/stuk/ServerDeck/bin; printf '#!/bin/sh\necho "kan niet starten"; exit 3\n' > /tmp/stuk/ServerDeck/bin/ServerDeck; chmod 755 /tmp/stuk/ServerDeck/bin/ServerDeck; tar -czf "/tmp/stuk/$F" -C /tmp/stuk ServerDeck
+  mkdir -p /tmp/stuk/ServerDeck/bin; printf '#!/bin/sh\necho "kan niet starten"; exit 3\n' > /tmp/stuk/ServerDeck/bin/ServerDeck; chmod 755 /tmp/stuk/ServerDeck/bin/ServerDeck; tar -czf "/tmp/stuk/$F" -C /tmp/stuk ServerDeck; (cd /tmp/stuk && sha256sum "$F" > SHA256SUMS)
   inst file:///tmp/stuk > /tmp/out; R=$?; [ $R != 0 ] && grep -q "nothing was changed" /tmp/out && [ "$(version)" = "$WANT" ] && ok "versie die niet start geweigerd, oude versie werkt nog" || { cat /tmp/out; bad "versie die niet start (code $R)"; }
 fi
 jan 'mkdir -p .serverdeck; touch .serverdeck/blijft'; inst "" --uninstall > /tmp/out; R=$?; [ $R = 0 ] && [ ! -e "$(app)" ] && [ ! -e /opt/serverdeck ] && [ ! -e /home/jan/.local/share/serverdeck ] && [ -e /home/jan/.serverdeck/blijft ] && ok "verwijderen, instellingen blijven" || { cat /tmp/out; bad "verwijderen (code $R)"; }

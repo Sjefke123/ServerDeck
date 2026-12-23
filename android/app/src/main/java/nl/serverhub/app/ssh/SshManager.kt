@@ -27,6 +27,9 @@ class SshManager(private val store: HubStore, private val secrets: SecretStore, 
 
     fun close(id: String) { sessions.value.firstOrNull { it.id == id }?.disconnect(); sessions.value = sessions.value.filterNot { it.id == id }; titles.remove(id) }
 
+    /** Terminals van een server die je weghaalt mogen niet verbonden blijven. */
+    fun closeFor(host: String, port: Int, user: String) { sessions.value.filter { it.target.host == host && it.target.port == port && it.target.user == user }.forEach { close(it.id) } }
+
     fun closeAll() { sessions.value.map { it.id }.forEach(::close) }
 
     suspend fun forgetHost(hostPort: String) { store.knownHosts.update { l -> l.filterNot { it.hostPort == hostPort } } }

@@ -25,7 +25,7 @@ starts mac && ok "starten, venster open" || bad "het venster gaat niet open"; qu
 inst "file://$DIST" > "$T/out"; R=$?; [ $R = 0 ] && [ "$(version)" = "$WANT" ] && ok "nog een keer installeren" || { cat "$T/out"; bad "nog een keer installeren (code $R)"; }
 mkdir "$T/kapot"; head -c 3000000 "$DIST/$DMG" > "$T/kapot/$DMG"; cp "$DIST/SHA256SUMS" "$T/kapot"
 inst "file://$T/kapot" > "$T/out"; R=$?; [ $R != 0 ] && grep -q "download is damaged" "$T/out" && [ "$(version)" = "$WANT" ] && ok "kapotte download geweigerd, oude versie werkt nog" || { cat "$T/out"; bad "kapotte download (code $R)"; }
-mkdir -p "$T/app/ServerDeck.app/Contents/MacOS" "$T/stuk"; printf '#!/bin/sh\nexit 3\n' > "$T/app/ServerDeck.app/Contents/MacOS/ServerDeck"; chmod 755 "$T/app/ServerDeck.app/Contents/MacOS/ServerDeck"; hdiutil create -quiet -srcfolder "$T/app" "$T/stuk/$DMG"
+mkdir -p "$T/app/ServerDeck.app/Contents/MacOS" "$T/stuk"; printf '#!/bin/sh\nexit 3\n' > "$T/app/ServerDeck.app/Contents/MacOS/ServerDeck"; chmod 755 "$T/app/ServerDeck.app/Contents/MacOS/ServerDeck"; hdiutil create -quiet -srcfolder "$T/app" "$T/stuk/$DMG"; (cd "$T/stuk" && shasum -a 256 "$DMG" > SHA256SUMS)
 inst "file://$T/stuk" > "$T/out"; R=$?; [ $R != 0 ] && grep -q "nothing was changed" "$T/out" && [ "$(version)" = "$WANT" ] && ok "versie die niet start geweigerd, oude versie werkt nog" || { cat "$T/out"; bad "versie die niet start (code $R)"; }
 # Doe alsof dit een Apple-chip is waarop de Apple-chip-versie niet wil starten: dan hoort hij zelf de Intel-versie te pakken
 mkdir "$T/bin"; printf '#!/bin/sh\n[ "$1" = -m ] && echo arm64 || exec /usr/bin/uname "$@"\n' > "$T/bin/uname"; chmod 755 "$T/bin/uname"

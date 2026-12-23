@@ -91,8 +91,9 @@ def beside(want, button, exact=False, secs=12):
     """De knop [button] op dezelfde regel als [want]."""
     t = time.time()
     while True:
-        l = nodes(); r = pick(l, want, exact); m = r and [x for x in l if match(x, button, True) and abs(x["y"] - r["y"]) < H*0.045]
-        if m: return min(m, key=lambda x: abs(x["y"] - r["y"]))
+        l = nodes(); r = [x for x in l if match(x, want, exact) and x["b"][3] > x["b"][1]]   # de tekst kan ook in het zoekveld staan
+        m = [(abs(x["y"] - q["y"]), i, x) for q in r for i, x in enumerate(l) if match(x, button, True) and abs(x["y"] - q["y"]) < H*0.045]
+        if m: return min(m)[2]
         if time.time() - t > secs: raise AssertionError((f"geen {button!r} naast {want!r}" if r else f"{want!r} niet gevonden") + f"; zichtbaar: {[s[:46] for s in texts(l)][:45]}")
         time.sleep(0.6)
 def content(want, secs=20):

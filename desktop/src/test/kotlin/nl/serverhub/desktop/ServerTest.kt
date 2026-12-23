@@ -1,5 +1,6 @@
 package nl.serverhub.desktop
 
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import nl.serverhub.ui.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -35,7 +36,7 @@ class ServerTest {
         val st = exec.connect(); if (st is SshState.UnknownHost) assertEquals(SshState.Connected, exec.connect(st.fingerprint)) else assertEquals(SshState.Connected, st)
         return SshBackend(p, exec, password, object : AuditStore { override suspend fun add(e: AuditEntry) { audit += e }; override suspend fun all() = audit.toList() })
     }
-    private fun server(block: suspend CoroutineScope.() -> Unit) { if (port == null) { println("overgeslagen: geen testserver"); return }; try { runBlocking { block() } } finally { opened.forEach { it.close() } } }
+    private fun server(block: suspend CoroutineScope.() -> Unit) { assumeTrue(port != null, "geen testserver (SD_TEST_PORT)"); try { runBlocking { block() } } finally { opened.forEach { it.close() } } }
     private suspend fun fails(part: String, f: suspend () -> Unit) { val e = runCatching { f() }.exceptionOrNull() ?: fail("had moeten mislukken met '$part'"); assertTrue(e.message.orEmpty().contains(part, true), "onverwachte fout: ${e.message}") }
     private fun tmp() = Files.createTempDirectory("sd-server").toFile()
 
@@ -46,6 +47,15 @@ class ServerTest {
         assertTrue(b.ports().any { it.port == port && it.process.startsWith("sshd") }, "met sudo zijn ook programma's van anderen te zien: ${b.ports()}")
         assertTrue(b.connections().any { it.local.endsWith(":$port") }); assertTrue(b.storage().filesystems.isNotEmpty()); assertTrue(b.dirUsage("/etc").size > 1)
         val fw = b.firewall(); assertTrue(fw.tool == "ufw" || fw.note.isNotBlank() || fw.active != null, "$fw"); assertTrue(b.versions().os.isNotBlank()); assertTrue(b.journal(50).lines.isNotEmpty())
+    }
+    @Test fun aDroppedConnectionIsRestoredWithoutAnError() = server {
+        val b = backend(); val f = SshExec::class.java.getDeclaredField("session").apply { isAccessible = true }; assertTrue(b.processes(5000).size > 5)
+        // verbroken door de server, precies op het moment dat er een kanaal opengaat
+        repeat(5) { i ->
+            val s = f.get(b.exec) as com.jcraft.jsch.Session
+            runBlocking { val cut = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { delay(i * 3L); s.disconnect() }; val r = runCatching { b.exec.sftp { it.home } }; cut.join(); val m = r.exceptionOrNull()?.message.orEmpty(); assertFalse(m.contains("session is down"), m) }
+            assertEquals("ok", b.exec.run("echo ok").out.trim())
+        }
     }
     @Test fun aStoppedServiceStaysVisibleAndCanBeStartedAgain() = server {
         val b = backend(); b.serviceAction("demo-app", "stop"); val s = b.services().first { it.name == "demo-app" }; assertEquals("inactive", s.active)

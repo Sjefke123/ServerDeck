@@ -34,4 +34,4 @@ keyPassword=…
 Daarna `scripts/release.sh "korte tekst over wat er nieuw is"`. Een update moet met **dezelfde sleutel** ondertekend zijn als de app die al op je telefoon staat.
 
 ## Testen tegen een echte server
-Zet `SSHTEST_PORT`, `SSHTEST_USER` en `SSHTEST_PASS` en draai dezelfde testopdrachten. Gebruik een testserver, niet je eigen: er worden diensten gestopt en bestanden gemaakt.
+Computer-app: zet `SD_TEST_PORT` en `SD_TEST_PASS`. Android: zet `SSHTEST_PORT`, `SSHTEST_USER` en `SSHTEST_PASS`. Draai daarna dezelfde testopdrachten; zonder deze instellingen tellen de servertests als overgeslagen. Gebruik een testserver (`e2e/server-setup.sh`), niet je eigen: er worden diensten gestopt en bestanden gemaakt.

@@ -100,7 +100,7 @@ def _(): tab("Home"); press(scroll_to("Customize this page")); top(); shot("home
 @step("Herstelpunt: server weg en weer terug")
 def _():
     more("Sync and restore"); shot("herstel"); press(scroll_to("Make one now")); toast("Restore point made"); wait("Made by you"); more("Servers"); press(beside("Thuisserver", "More", True)); tap("Remove", exact=True); wait("Remove Thuisserver?"); shot("server-verwijderen"); tap("Remove", exact=True, last=True); wait("No servers yet", 20); tab("Home"); wait("No server yet", 20); shot("home-leeg")
-    more("Sync and restore"); press(beside("Made by you", "Restore", True)); wait("Go back to"); shot("herstel-vraag"); tap("Restore", exact=True, last=True); toast("Restored", 30); tab("Home"); wait("Online", 60, True); shot("home-hersteld")
+    more("Sync and restore"); press(beside("Made by you", "Restore")); wait("Go back to"); shot("herstel-vraag"); tap("Restore", exact=True, last=True); toast("Restored", 30); tab("Home"); wait("Online", 60, True); shot("home-hersteld")
 @step("Exporteren met wachtwoord")
 def _():
     more("Sync and restore"); press(scroll_to("Export", exact=True)); edit("Choose a password", "geheim-genoeg", secret=True); edit("Repeat it", "geheim-genoeg", secret=True); shot("export"); tap("Save as file", exact=True); wait("serverdeck-", 20); time.sleep(1); press(pick(nodes(), "Save", True, True) or find("SAVE", True)); f = until("export opgeslagen", 30, lambda: sh("ls /sdcard/Download | grep serverdeck-").strip()); t = until("export heeft inhoud", 30, lambda: (lambda x: x if len(x) > 200 else "")(download(f))); assert PW not in t and "sjef" not in t, "de export is niet versleuteld"
@@ -132,7 +132,7 @@ def _():
     finally: sh("locksettings clear --old 1234")
 @step("Tweede server zonder beheerdersrechten; niets loopt door elkaar")
 def _():
-    more("Servers"); tap("Add server", exact=True); connect("Beperkt", "beperkt"); wait("Online", 60, True); tab("Home"); wait("Beperkt", 20); time.sleep(5); shot("tweede-home"); page("Docker"); wait(["not available", "permission", "access", "rights"], 60); shot("tweede-docker"); back(); page("Services"); wait("running", 40); edit("Search services", "demo-app"); time.sleep(1); press(beside("demo-app", "Restart", True)); m = wait(["rights", "sudo"], 40); print("zonder rechten:", m["text"]); shot("tweede-geweigerd"); back()
+    more("Servers"); tap("Add server", exact=True); connect("Beperkt", "beperkt"); wait("beperkt@", 60); tab("Home"); wait("Beperkt", 20); time.sleep(5); shot("tweede-home"); page("Docker"); wait(["not available", "permission", "access", "rights"], 60); shot("tweede-docker"); back(); page("Services"); wait("running", 40); edit("Search services", "demo-app"); time.sleep(1); press(beside("demo-app", "Restart", True)); m = wait(["rights", "sudo"], 40); print("zonder rechten:", m["text"]); shot("tweede-geweigerd"); back()
     tab("Home"); top(); tap("Beperkt", exact=True); time.sleep(1); shot("server-kiezen"); tap("Thuisserver", exact=True); wait("Online", 60, True); page("Docker"); wait("containers running", 40); back()
 @step("Beschadigde opslag: app start en zet alles terug")
 def _():

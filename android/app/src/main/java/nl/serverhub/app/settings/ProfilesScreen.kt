@@ -35,6 +35,7 @@ fun ProfilesScreen(nav: NavHostController, back: () -> Unit) {
         if (history.isNotEmpty()) { item("h") { Section("Connections") }; item("history") { Panel(Modifier.fillMaxWidth(), padding = PaddingValues(8.dp)) { history.takeLast(20).reversed().forEach { e -> RowItem { Dot(if (e.ok) deck.ok else deck.bad); Spacer(Modifier.width(13.dp)); Column(Modifier.weight(1f)) { Text((if (e.ok) "Connected" else "Connection lost") + (list.firstOrNull { it.id == e.profileId }?.takeIf { list.size > 1 }?.let { " · ${it.name}" } ?: "")); if (!e.ok) Small(e.detail, maxLines = 2) }; Spacer(Modifier.width(10.dp)); Small(Fmt.ago(e.time), color = deck.faint) } } } } }
     } }
     remove?.let { p -> ConfirmDialog("Remove ${p.name}?", "The saved login, apps and history of this server are removed from this phone. Nothing changes on the server itself.", "Remove", true, onYes = { hub.appScope.launch {
+        hub.ssh.closeFor(p.sshHost, p.sshPort, p.sshUser)
         val apps = hub.store.apps.get().filter { it.profileId == p.id }.map { it.id }.toSet()
         hub.secrets.remove(SecretStore.hubToken(p.id)); hub.secrets.remove(SecretStore.sshPassword(p.id)); apps.forEach { hub.secrets.remove(SecretStore.appBasicPassword(it)); nl.serverhub.app.appmanager.AppIconStore.remove(hub, it) }
         if (hub.store.profiles.get().none { it.id != p.id && it.sshHost == p.sshHost && it.sshPort == p.sshPort }) hub.ssh.forgetHost("${p.sshHost}:${p.sshPort}")

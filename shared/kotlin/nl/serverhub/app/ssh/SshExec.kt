@@ -104,6 +104,25 @@ class SshExec(
 
     fun close() { runCatching { session?.disconnect() }; session = null }
 
+    /**
+     * Opent een kanaal. Viel de verbinding net weg (wifi gewisseld, app kwam terug van de achtergrond), dan één keer opnieuw verbinden.
+     * JSch meldt "session is down" alleen vóórdat het kanaal open is: er is dan nog geen opdracht verstuurd, dus niets gebeurt dubbel.
+     */
+    private suspend fun <C : Channel> channel(type: String, prepare: (C) -> Unit = {}): C {
+        var again = true
+        while (true) {
+            val s = ready()
+            try {
+                @Suppress("UNCHECKED_CAST") val ch = s.openChannel(type) as C
+                try { prepare(ch); ch.connect(8_000); return ch } catch (e: Throwable) { runCatching { ch.disconnect() }; throw e }
+            } catch (e: JSchException) {
+                if (s.isConnected || e.message?.contains("session is down") != true) throw e
+                if (!again) throw SshFailure(SshState.Failed("Connection lost."), "The connection to the server was lost. Try again.")
+                again = false
+            }
+        }
+    }
+
     /** sshd staat standaard 10 sessies per verbinding toe. Ruim daaronder blijven, anders weigert de server willekeurige commando's. */
     private val slots = Semaphore(6)
     private val streams = Semaphore(3)
@@ -121,14 +140,12 @@ class SshExec(
 
     /** Voert [cmd] uit en schrijft de uitvoer rechtstreeks naar [out] (ook grote of binaire uitvoer). Geeft (exitcode, stderr). */
     suspend fun pipe(cmd: String, stdin: String?, timeoutMs: Long, out: OutputStream): Pair<Int, String> {
-        val s = ready()
         return slots.withPermit { withContext(Dispatchers.IO) {
-            val ch = s.openChannel("exec") as ChannelExec
-            val err = ByteArrayOutputStream()
+            val err = ByteArrayOutputStream(); lateinit var input: java.io.InputStream
+            val ch = channel<ChannelExec>("exec") { c ->
+                c.setCommand(cmd); c.setErrStream(err); c.setInputStream(if (stdin != null) ByteArrayInputStream(stdin.toByteArray()) else null); input = c.inputStream
+            }
             try {
-                ch.setCommand(cmd); ch.setErrStream(err)
-                ch.setInputStream(if (stdin != null) ByteArrayInputStream(stdin.toByteArray()) else null)
-                val input = ch.inputStream; ch.connect(8_000)
                 val buf = ByteArray(32_768); val end = System.nanoTime() + timeoutMs * 1_000_000; var idle = 5L
                 while (true) {
                     var got = false
@@ -165,10 +182,9 @@ class SshExec(
     }.buffer(5000, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
 
     suspend fun <T> sftp(block: (ChannelSftp) -> T): T {
-        val s = ready()
         return slots.withPermit { withContext(Dispatchers.IO) {
-            val ch = s.openChannel("sftp") as ChannelSftp
-            try { ch.connect(8_000); block(ch) } finally { runCatching { ch.disconnect() } }
+            val ch = channel<ChannelSftp>("sftp")
+            try { block(ch) } finally { runCatching { ch.disconnect() } }
         } }
     }
 
