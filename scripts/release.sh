@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 G=android/app/build.gradle.kts
 CODE=$(grep -oP 'versionCode = \K\d+' "$G"); NAME=$(grep -oP 'versionName = "\K[^"]+' "$G")
 [ -f android/keystore.properties ] || { echo "android/keystore.properties ontbreekt (ondertekening) — zie docs/INSTALLATIE.md"; exit 1; }
-(cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease)
+# een uitgave altijd vers compileren, nooit met resten van een eerdere bouw
+(cd android && ./gradlew --no-daemon -Pkotlin.incremental=false :app:testDebugUnitTest :app:compileReleaseKotlin --rerun :app:assembleRelease)
 APK="output/ServerDeck-${NAME}-release.apk"
 cp android/app/build/outputs/apk/release/app-release.apk "$APK"
 SHA=$(sha256sum "$APK" | cut -d' ' -f1)

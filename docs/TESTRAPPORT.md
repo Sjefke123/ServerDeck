@@ -4,7 +4,7 @@ Elke versie wordt automatisch gebouwd en beproefd op GitHub. Mislukt er iets, da
 
 ## Wat elke keer getest wordt
 
-**Onderdelen** (89 tests Android, 87 tests computer-app). Een deel draait tegen een echte testserver met SSH, `sudo`, `systemd` en Docker: apps vinden, containers, diensten, bestanden, back-ups terugzetten, wegvallende verbindingen. Zonder testserver tellen die als *overgeslagen*, niet als geslaagd.
+**Onderdelen** (98 tests Android, 93 tests computer-app). Een deel draait tegen een echte testserver met SSH, `sudo`, `systemd` en Docker: apps vinden, containers, diensten, bestanden, back-ups terugzetten, wegvallende verbindingen. Zonder testserver tellen die als *overgeslagen*, niet als geslaagd.
 
 **De Android-app op een nagebootste telefoon** (Android 14) tegen een echte SSH- en Docker-server, in vier routes:
 1. een nieuwe telefoon: thema, inloggen, apps openen, browser, terminal, tablet en grote letters;
