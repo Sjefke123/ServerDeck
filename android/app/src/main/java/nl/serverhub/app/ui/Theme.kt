@@ -15,7 +15,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import nl.serverhub.app.model.ThemeMode
-import nl.serverhub.ui.PLAIN
 import nl.serverhub.ui.ServerDeckTheme
 import nl.serverhub.ui.ThemeId
 import nl.serverhub.ui.monoFont
@@ -54,4 +53,4 @@ fun ServerHubTheme(mode: ThemeMode, accentHex: String, animations: Boolean, cont
     ServerDeckTheme(id, accentOn(accentHex, id), phone = true) { CompositionLocalProvider(LocalAnimations provides animations, content = content) }
 }
 
-val MonoStyle: TextStyle get() = TextStyle(fontFamily = monoFont, fontSize = 12.sp, lineHeight = 17.sp, fontFeatureSettings = PLAIN)
+val MonoStyle: TextStyle get() = TextStyle(fontFamily = monoFont, fontSize = 12.sp, lineHeight = 17.sp)

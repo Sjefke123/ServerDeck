@@ -102,7 +102,7 @@ fun <T> LazyListScope.show(l: Loader<T>, content: LazyListScope.(T) -> Unit) {
 @Composable fun Muted(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium, maxLines: Int = Int.MAX_VALUE) = Text(text, modifier, color = deck.muted, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 @Composable fun Small(text: String, modifier: Modifier = Modifier, color: Color = deck.muted, maxLines: Int = Int.MAX_VALUE) = Text(text, modifier, color = color, style = MaterialTheme.typography.bodySmall, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 @Composable fun Title(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) = Text(text, modifier, style = MaterialTheme.typography.titleMedium, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
-@Composable fun Code(text: String, modifier: Modifier = Modifier, color: Color = deck.text, maxLines: Int = 1) = Text(text, modifier, color = color, fontFamily = monoFont, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = PLAIN), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+@Composable fun Code(text: String, modifier: Modifier = Modifier, color: Color = deck.text, maxLines: Int = 1) = Text(text, modifier, color = color, fontFamily = monoFont, style = MaterialTheme.typography.bodySmall, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 @Composable fun Section(title: String, modifier: Modifier = Modifier, action: @Composable RowScope.() -> Unit = {}) = Row(modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = deck.muted); action()
 }
@@ -376,6 +376,8 @@ object Fmt {
         while (v >= 1024 && i < u.size - 1) { v /= 1024; i++ }
         return String.format(java.util.Locale.US, if (v >= 100) "%.0f" else "%.1f", v) + " " + u[i]
     }
+    /** "6.066MiB", zoals Docker het schrijft, in dezelfde vorm als de rest: "6.1 MB". */
+    fun docker(size: String): String { val (n, u, i) = Regex("([0-9.]+) ?([kKMGT]?)(i?)B").matchEntire(size.trim())?.destructured ?: return size; val v = n.toDoubleOrNull() ?: return size; return bytes((v * Math.pow(if (i.isEmpty()) 1000.0 else 1024.0, " KMGT".indexOf(u.uppercase().ifEmpty { " " }).toDouble())).toLong()) }
     fun rate(bps: Double) = bytes(bps.toLong()) + "/s"
     fun percent(p: Double) = "${Math.round(p)}%"
     fun uptime(s: Long): String { val d = s / 86400; val h = (s % 86400) / 3600; val m = (s % 3600) / 60; return if (d > 0) "$d days, $h h" else if (h > 0) "$h h, $m min" else "$m min" }

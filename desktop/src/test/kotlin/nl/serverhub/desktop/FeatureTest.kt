@@ -48,6 +48,12 @@ class RestorePointTest {
     }
 }
 
+class SizeTextTest {
+    @Test fun dockerSizesLookLikeAllOtherSizes() {
+        assertEquals("6.1 MB", Fmt.docker("6.066MiB")); assertEquals("1.5 GB", Fmt.docker("1.5GiB")); assertEquals("512 B", Fmt.docker("512B")); assertEquals("954 MB", Fmt.docker("1GB")); assertEquals("12 KB", Fmt.docker("12KiB").replace(".0", "")); assertEquals("--", Fmt.docker("--"))
+    }
+}
+
 class AppLogTest {
     @Test fun rotatesAndKeepsAFewFiles() {
         val dir = tmp(); val log = AppLog(dir, maxBytes = 200, keep = 2)

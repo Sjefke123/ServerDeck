@@ -53,7 +53,7 @@ private fun app(show: State<Int>) = application {
             LaunchedEffect(app.windowVisible, show.value) { if (app.windowVisible) { window.toFront(); app.active?.monitor?.refresh() } }
             DisposableEffect(window) { val l = object : java.awt.event.WindowAdapter() { override fun windowGainedFocus(e: java.awt.event.WindowEvent?) { app.focused = true; app.active?.monitor?.refresh() }; override fun windowLostFocus(e: java.awt.event.WindowEvent?) { app.focused = false } }; window.addWindowFocusListener(l); onDispose { window.removeWindowFocusListener(l) } }
             val d = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(d.density * (if (app.prefs.compact) 0.87f else 1f), d.fontScale)) { ThemeId.of(app.prefs.theme).let { t -> ServerDeckTheme(t, accentColor(app.prefs.accent, t)) { AppRoot(app) } } }
+            CompositionLocalProvider(LocalDensity provides Density(d.density * (if (app.prefs.compact) 0.87f else 1f), d.fontScale)) { ThemeId.of(app.prefs.theme).let { t -> ServerDeckTheme(t, accentColor(app.prefs.accent, t)) { DeckMenus { AppRoot(app) } } } }
         }
     }
 }
@@ -65,7 +65,9 @@ private class SavedWindow(val state: WindowState, private val store: DesktopStor
 @Composable
 private fun rememberSavedWindow(store: DesktopStore): SavedWindow {
     val raw = remember { store.setting("window", "") }; val (w, h) = remember { raw.substringBefore('|').split(',').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 && it[0] in 820..8000 && it[1] in 560..5000 } ?: listOf(1240, 820) }
-    val state = rememberWindowState(if (raw.endsWith("|max")) WindowPlacement.Maximized else WindowPlacement.Floating, position = WindowPosition(androidx.compose.ui.Alignment.Center), size = DpSize(w.dp, h.dp)); return remember { SavedWindow(state, store) }
+    // nooit groter dan het scherm: anders vallen de zijbalk en knoppen buiten beeld (kleine laptop, of een groot scherm dat is losgekoppeld)
+    val room = remember { runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull() }
+    val state = rememberWindowState(if (raw.endsWith("|max")) WindowPlacement.Maximized else WindowPlacement.Floating, position = WindowPosition(androidx.compose.ui.Alignment.Center), size = DpSize(minOf(w, room?.width ?: w).dp, minOf(h, room?.height ?: h).dp)); return remember { SavedWindow(state, store) }
 }
 
 private val DIGITS = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine, Key.Zero)

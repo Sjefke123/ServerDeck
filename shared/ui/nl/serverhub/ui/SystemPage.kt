@@ -27,6 +27,7 @@ private fun Processes(conn: ServerLink, tabs: @Composable ColumnScope.() -> Unit
     LaunchedEffect(conn) { while (true) { delay(4000); if (app.visible) l.reload(true) } }
     Page("System", "Programs that are running now", { SearchBox(query, { query = it }, placeholder = "Search programs"); Segments(listOf("Processor", "Memory", "Name"), sort) { sort = it } }, header = tabs, gap = 0.dp) { show(l) { list ->
         val shown = list.filter { query.isBlank() || "${it.name} ${it.user} ${it.pid}".contains(query.trim(), true) }.let { x -> when (sort) { 0 -> x.sortedByDescending { it.cpu }; 1 -> x.sortedByDescending { it.mem }; else -> x.sortedBy { it.name.lowercase() } } }
+        if (!phone && shown.isNotEmpty()) item(key = "kop") { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) { Small("Program", Modifier.weight(1f), deck.faint); Small("Processor", Modifier.width(168.dp), deck.faint); Spacer(Modifier.width(18.dp)); Small("Memory", Modifier.width(152.dp), deck.faint); Spacer(Modifier.width(46.dp)) } }
         items(shown.size, { shown[it].pid }) { i -> val p = shown[i]; RowItem {
             Column(Modifier.weight(1f)) { Text(p.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Small("${p.user} · number ${p.pid}") }
             if (phone) Column(horizontalAlignment = Alignment.End) { Text(Fmt.percent(p.cpu / cores), fontWeight = FontWeight.Medium); Small("${p.mem}% memory") } else {

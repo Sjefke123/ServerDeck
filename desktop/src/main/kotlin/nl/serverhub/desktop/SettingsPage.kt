@@ -30,7 +30,7 @@ fun SettingsPage(app: AppState) {
         item { AppUpdatePanel(app.updater) }
         item { Section("Appearance") }
         item { Panel(Modifier.fillMaxWidth()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { ThemeId.DESKTOP.forEach { t -> ThemeTile(t, p.theme == t.key, accentColor(p.accent, t)) { p.theme = t.key } } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { ThemeId.entries.forEach { t -> ThemeTile(t, p.theme == t.key, accentColor(p.accent, t)) { p.theme = t.key } } }
             Spacer(Modifier.height(18.dp)); Text("Accent colour", color = deck.muted, style = MaterialTheme.typography.labelMedium); Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { val current = p.accent.ifBlank { ThemeId.of(p.theme).accent }; ACCENTS.forEach { (name, c) -> val color = if (deck.dark) c.first else c.second; Tip(name.replaceFirstChar { it.uppercase() }) { Box(Modifier.size(30.dp).clip(CircleShape).background(color).border(if (name == current) 3.dp else 0.dp, if (name == current) deck.text else Color.Transparent, CircleShape).pointerHoverIcon(PointerIcon.Hand).clickable { p.accent = if (name == ThemeId.of(p.theme).accent) "" else name }, contentAlignment = Alignment.Center) { if (name == current) Icon(Icons.Rounded.Check, name, Modifier.size(16.dp), tint = Color.Black.copy(alpha = 0.75f)) } } } }
             Spacer(Modifier.height(10.dp)); SwitchRow("Compact mode", p.compact, "Everything a bit smaller, so more fits on the screen.") { p.compact = it }; SwitchRow("Narrow sidebar", p.narrow, "Only icons on the left.") { p.narrow = it }
@@ -51,7 +51,7 @@ fun SettingsPage(app: AppState) {
         item { Panel(Modifier.fillMaxWidth()) { Muted("If something does not work, copy this report and send it along. It contains no passwords."); Spacer(Modifier.height(12.dp)); Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlineButton("Copy report", Icons.Rounded.ContentCopy) { copyText(clip, report(app)); app.toasts.show("Report copied") }; OutlineButton("Project page", Icons.Rounded.OpenInNew) { openUrl("https://github.com/Sjefke123/ServerDeck") }
             OutlineButton("Open data folder", Icons.Rounded.FolderOpen) { scope.launch(Dispatchers.IO) { runCatching { if (isMac || System.getProperty("os.name").startsWith("Windows")) java.awt.Desktop.getDesktop().open(app.store.dir) else ProcessBuilder("xdg-open", app.store.dir.path).start() } } } }
-            Spacer(Modifier.height(10.dp)); Small("Fonts: Inter, JetBrains monoFont and Source Serif 4 (Open Font License). App logos: Simple Icons (CC0); the brands belong to their owners.") } }
+            Spacer(Modifier.height(10.dp)); Small("Fonts: Inter, JetBrains Mono and Source Serif 4 (Open Font License). App logos: Simple Icons (CC0); the brands belong to their owners.") } }
     }
 }
 

@@ -90,7 +90,7 @@ fun ConnectPage(app: AppState) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) { GhostButton(if (finding) "Searching your network…" else "Find servers on my network", Icons.Rounded.Radar, busy = finding) { finding = true; found = null; scope.launch { found = runCatching { LanSearch.findSsh(LanSearch.localCandidates()) }.getOrDefault(emptyList()); finding = false } }; if (found?.isEmpty() == true) Small("No SSH server found on this network. A Tailscale server is not on your own network: enter its address yourself.") }
                     found?.forEach { f -> RowItem(onClick = { host = f.address; port = "22"; found = null }) { Icon(Icons.Rounded.Dns, null, Modifier.size(18.dp), tint = deck.accent); Spacer(Modifier.width(10.dp)); Text(f.address, Modifier.weight(1f)); Small(f.banner) } }
-                    Field("Username", user, { user = it }, placeholder = "The name you log in with on the server", error = if (tried && user.isBlank()) "Enter your username" else null, onEnter = ::go)
+                    Field("User name", user, { user = it }, placeholder = "The name you log in with on the server", error = if (tried && user.isBlank()) "Enter your username" else null, onEnter = ::go)
                     Segments(listOf("Password", "SSH key"), if (useKey) 1 else 0) { useKey = it == 1 }
                     if (useKey) {
                         if (synced && keyFile.isBlank()) InfoBox("Uses the SSH key that came from your phone.") { GhostButton("Choose a file") { pickFile("Choose your private key")?.let { keyFile = it.path } } }

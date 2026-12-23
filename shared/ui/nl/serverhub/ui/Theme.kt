@@ -17,9 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-/** Zonder ligaturen: "--" en "//" moeten er precies zo staan als ze zijn. */
-const val PLAIN = "\"calt\" 0, \"liga\" 0"
-
 /** Kleuren die Material niet kent. */
 @Immutable
 data class DeckColors(
@@ -38,9 +35,8 @@ val deck: DeckColors @Composable get() = LocalDeck.current
 
 enum class ThemeId(val key: String, val label: String, val accent: String, val dark: Boolean = true) {
     AMOLED("amoled", "AMOLED black", "emerald"), MIDNIGHT("midnight", "Midnight", "blue"), WARM("warm", "Warm dark", "terracotta"), LIGHT("light", "Light", "emerald", false), PAPER("paper", "Warm light", "terracotta", false),
-    // alleen op Android te kiezen
     DARK("dark", "Dark grey", "emerald"), SUNSET("sunset", "Sunset", "amber"), FOREST("forest", "Forest", "emerald"), ROSE("rose", "Rose night", "pink");
-    companion object { val DESKTOP = listOf(AMOLED, MIDNIGHT, WARM, LIGHT, PAPER); fun of(key: String) = entries.firstOrNull { it.key == key } ?: AMOLED }
+    companion object { fun of(key: String) = entries.firstOrNull { it.key == key } ?: AMOLED }
 }
 /** naam -> (kleur op donker, kleur op licht) */
 val ACCENTS: Map<String, Pair<Color, Color>> = linkedMapOf(
