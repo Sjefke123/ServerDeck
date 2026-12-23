@@ -657,3 +657,26 @@ class DownloadNameTest {
         val long = n("attachment; filename=\"${"a".repeat(300)}.pdf\"")!!; assertTrue(long.length <= 120 && long.endsWith(".pdf"))
     }
 }
+
+class UpdaterNetworkTest {
+    private val json = "{\"versionCode\":99,\"versionName\":\"9.9\",\"apk\":\"a.apk\",\"sha256\":\"x\"}"
+    private fun with(block: suspend (MockWebServer, MockWebServer) -> Unit) = runBlocking {
+        val u = nl.serverhub.app.update.Updater; val a = u.api; val r = u.raw; val one = MockWebServer(); val two = MockWebServer(); one.start(); two.start()
+        try { u.api = one.url("").toString().trimEnd('/'); u.raw = two.url("").toString().trimEnd('/'); block(one, two) } finally { u.api = a; u.raw = r; runCatching { one.shutdown() }; two.shutdown() }
+    }
+    private suspend fun check(token: String? = null) = nl.serverhub.app.update.Updater.check(OkHttpClient(), "Sjefke123/ServerDeck", "main", token)
+    @Test fun secondAddressWhenTheFirstIsBusyOrUnreachable() = with { one, two ->
+        one.enqueue(MockResponse().setResponseCode(403)); two.enqueue(MockResponse().setBody(json)); assertEquals(99, check().versionCode); assertEquals("/Sjefke123/ServerDeck/main/output/update.json", two.takeRequest().path)
+        one.shutdown(); two.enqueue(MockResponse().setBody(json)); assertEquals(99, check().versionCode)
+    }
+    @Test fun aTokenOnlyGoesToTheFirstAddress() = with { one, two ->
+        one.enqueue(MockResponse().setResponseCode(500)); one.enqueue(MockResponse().setBody(json)); assertEquals(99, check("geheim").versionCode); assertEquals(0, two.requestCount)
+    }
+    @Test fun missingInformationIsSaidAtOnce() = with { one, two ->
+        one.enqueue(MockResponse().setResponseCode(404)); val m = runCatching { check() }.exceptionOrNull()?.message.orEmpty(); assertTrue(m, m.startsWith("No update information")); assertEquals(0, two.requestCount)
+    }
+    @Test fun saysWhatIsReallyWrong() {
+        val u = nl.serverhub.app.update.Updater; val dns = java.net.UnknownHostException("api.github.com")
+        assertTrue("no internet" in u.explain(dns, false, false)); assertTrue("Tailscale" in u.explain(dns, true, true)); assertTrue("Private DNS" in u.explain(dns, true, false)); assertFalse("Tailscale" in u.explain(java.io.IOException("x"), true, true))
+    }
+}

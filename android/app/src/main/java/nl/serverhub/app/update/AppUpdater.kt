@@ -35,6 +35,10 @@ class AppUpdater(private val hub: HubApp) {
     fun askLater(version: Int) { later = version; prefs.edit().putInt("later", version).putLong("laterAt", System.currentTimeMillis()).apply() }
     fun asked(version: Int) = later == version
 
+    private fun why(e: java.io.IOException): String {
+        val cm = hub.getSystemService(android.net.ConnectivityManager::class.java); val c = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        return Updater.explain(e, c != null && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET), c?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true)
+    }
     private fun token() = hub.secrets.get(TOKEN)
 
     /** [quiet]: bij het openen van de app; hooguit elke 6 uur, en zonder foutmelding als er geen internet is. */
@@ -42,7 +46,7 @@ class AppUpdater(private val hub: HubApp) {
         if (checking || progress != null || (quiet && System.currentTimeMillis() - checkedAt < 6 * 3600_000L)) return
         val s = hub.store.settings.get(); if (s.updateRepo.isBlank()) return
         checking = true; if (!quiet) { error = null; hint = null }
-        try { val i = Updater.check(hub.clients.plainHttp(), s.updateRepo, s.updateBranch, token()); available = i.takeIf { Updater.isNewer(it, BuildConfig.VERSION_CODE) }; checkedAt = System.currentTimeMillis() }
+        try { val i = Updater.check(hub.clients.plainHttp(), s.updateRepo, s.updateBranch, token(), ::why); available = i.takeIf { Updater.isNewer(it, BuildConfig.VERSION_CODE) }; checkedAt = System.currentTimeMillis() }
         catch (e: CancellationException) { throw e } catch (e: Exception) { if (!quiet) error = friendly(e); ErrorSink.log("app-update", e.message) }
         checking = false
     }
