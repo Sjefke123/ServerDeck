@@ -1,6 +1,8 @@
 package nl.serverhub.desktop
 
 import com.sun.net.httpserver.HttpServer
+import nl.serverhub.app.appmanager.AppCatalog
+import nl.serverhub.app.appmanager.WebProbe
 import kotlinx.coroutines.*
 import java.io.File
 import java.net.*
@@ -26,7 +28,7 @@ class WebProbeTest {
         assertEquals("http://127.0.0.1:${s.address.port}", timed(s.address.port).first?.url); s.stop(0)
     }
     @Test fun theSameAppOnHttpAndHttpsIsNotAddedTwice() {
-        assertTrue(AppsModel.sameAddress("http://h:8006", "https://h:8006/")); assertTrue(AppsModel.sameAddress("http://H", "http://h:80")); assertFalse(AppsModel.sameAddress("http://h:80", "http://h:81")); assertFalse(AppsModel.sameAddress("http://h:80/a", "http://h:80/b"))
+        assertTrue(AppCatalog.sameAddress("http://h:8006", "https://h:8006/")); assertTrue(AppCatalog.sameAddress("http://H", "http://h:80")); assertFalse(AppCatalog.sameAddress("http://h:80", "http://h:81")); assertFalse(AppCatalog.sameAddress("http://h:80/a", "http://h:80/b"))
     }
     @Test fun nonWebServicesAreNotMistakenForAWebsite() { val s = raw("SSH-2.0-OpenSSH\r\n"); assertNull(timed(s.localPort).first); s.close() }
     @Test fun normalSiteIsFoundWithItsTitle() {

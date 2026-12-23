@@ -1,39 +1,20 @@
 package nl.serverhub.desktop
 
-import kotlinx.coroutines.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.net.*
 
-/** Netwerkhulp: waarom is een app onbereikbaar, en welke SSH-servers staan er op dit netwerk. */
+/** Zoekt SSH-servers op het eigen netwerk. */
 object Net {
-    /** Stap voor stap: naam -> verbinding -> antwoord. Geeft gewone taal terug. */
-    suspend fun diagnose(url: String): List<String> = withContext(Dispatchers.IO) {
-        val out = ArrayList<String>()
-        val u = runCatching { URI(url) }.getOrNull()
-        val host = u?.host ?: return@withContext listOf("✗ This is not a valid address: $url")
-        val port = if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80
-        val ip = try { InetAddress.getByName(host).hostAddress } catch (e: UnknownHostException) { return@withContext listOf("✗ The name \"$host\" could not be found. Check the address, or whether Tailscale/VPN is on.") }
-        out += "✓ Address found: $ip"
-        try { Socket().use { it.connect(InetSocketAddress(host, port), 4000) }; out += "✓ Port $port accepts connections" }
-        catch (e: SocketTimeoutException) { return@withContext out + "✗ No answer on port $port. A firewall is blocking it, or the server is off." }
-        catch (e: ConnectException) { return@withContext out + "✗ Port $port refuses the connection. The app or container is probably not running." }
-        catch (e: Exception) { return@withContext out + "✗ Cannot connect: ${e.message}" }
-        val hit = WebProbe.probe(host, port, 8000)
-        out += if (hit == null) "✗ The port is open but no web page answered within 8 seconds. It may be starting, stuck, or not a website."
-        else "✓ A web page answers at ${hit.url}" + if (!url.startsWith(hit.url.substringBefore(':'))) " (note: it uses ${hit.url.substringBefore(':')}, your app is set to ${u.scheme})" else ""
-        out
-    }
-
-    suspend fun reachable(url: String, timeoutMs: Int = 3000): Boolean = withContext(Dispatchers.IO) {
-        runCatching { val u = URI(url); Socket().use { it.connect(InetSocketAddress(u.host, if (u.port > 0) u.port else if (u.scheme == "https") 443 else 80), timeoutMs) } }.isSuccess
-    }
-
     data class Found(val address: String, val banner: String)
     /** IPv4-adressen van de eigen /24-netwerken (alleen privéreeksen). */
-    fun localCandidates(): List<String> = NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback }
+    fun localCandidates(): List<String> = NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp && !it.isLoopback && !it.name.startsWith("docker") && !it.name.startsWith("br-") && !it.name.startsWith("veth") }
         .flatMap { it.interfaceAddresses.asSequence() }.mapNotNull { it.address as? Inet4Address }.filter { it.isSiteLocalAddress }
-        .flatMap { a -> val base = a.hostAddress.substringBeforeLast('.'); (1..254).asSequence().map { "$base.$it" }.filter { it != a.hostAddress } }.distinct().take(1016).toList()
+        .flatMap { a -> val base = a.hostAddress.substringBeforeLast('.'); (1..254).asSequence().map { "$base.$it" } }.distinct().take(1016).toList()
 
-    /** Zoekt naar een SSH-groet op [port]. Alleen verbinden en lezen; er wordt niets geprobeerd in te loggen. */
+    /** Alleen verbinden en de SSH-groet lezen; er wordt niets geprobeerd in te loggen. */
     suspend fun findSsh(candidates: List<String>, port: Int = 22): List<Found> = coroutineScope {
         val io = Dispatchers.IO.limitedParallelism(64)
         candidates.map { ip -> async(io) {

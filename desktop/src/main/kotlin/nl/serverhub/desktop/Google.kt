@@ -2,11 +2,11 @@ package nl.serverhub.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.*
@@ -95,40 +95,38 @@ class GoogleAuth(private val store: DesktopStore, private val tokenUrl: String =
 }
 
 @Composable
-fun GooglePanel(store: DesktopStore, onRestored: () -> Unit) {
-    val auth = remember { GoogleAuth(store) }; val engine = remember { SyncEngine(DesktopSyncDevice(store)) }; val scope = rememberCoroutineScope()
-    var on by remember { mutableStateOf(auth.signedIn) }; var ask by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<String?>(null) }; var conflict by remember { mutableStateOf(false) }
+fun GooglePanel(app: AppState, onRestored: () -> Unit) {
+    val store = app.store; val auth = remember { GoogleAuth(store) }; val engine = remember { SyncEngine(DesktopSyncDevice(store)) }; val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf(auth.signedIn) }; var ask by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<String?>(null) }; var bad by remember { mutableStateOf(false) }; var conflict by remember { mutableStateOf(false) }
     fun run(choice: SyncChoice, login: Boolean = false) {
-        busy = true
+        busy = true; bad = false
         scope.launch {
             try {
                 if (login) auth.signIn()
                 val r = engine.sync(auth.token(), choice); on = true
                 conflict = r == SyncResult.CONFLICT; if (r == SyncResult.RESTORED) onRestored()
-                msg = when (r) { SyncResult.RESTORED -> "Restored from Google."; SyncResult.UPLOADED -> "Saved to Google."; SyncResult.UP_TO_DATE -> "Up to date."; else -> null }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = e.message; on = auth.signedIn }
+                msg = when (r) { SyncResult.RESTORED -> "Your servers and apps were restored from Google."; SyncResult.UPLOADED -> "Saved to your Google account."; SyncResult.UP_TO_DATE -> "Everything is up to date."; else -> null }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { msg = friendly(e); bad = true; on = auth.signedIn }
             busy = false
         }
     }
-    LaunchedEffect(Unit) { if (on) run(SyncChoice.AUTO) }   // bij openen en na loskoppelen van een server
+    LaunchedEffect(Unit) { if (on) run(SyncChoice.AUTO) }
     Panel(Modifier.fillMaxWidth()) {
-        Row { Icon(Icons.Rounded.CloudSync, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text("Google account", style = MaterialTheme.typography.titleMedium) }
-        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        if (busy) { Text(if (on) "Syncing…" else "Finish signing in in your browser…", style = MaterialTheme.typography.bodySmall) }
-        else if (!on) TextButton({ ask = true }) { Text("Sign in with Google") }
-        else Row { TextButton({ run(SyncChoice.AUTO) }) { Text("Sync now") }; TextButton({ engine.forget(); store.secretPut(GoogleAuth.REFRESH, null); on = false; msg = "Signed out on this computer." }) { Text("Sign out") } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudSync, null, Modifier.size(26.dp), tint = deck.accent); Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) { Title("Google account"); Small(if (busy) (if (on) "Syncing…" else "Finish signing in in your browser…") else msg ?: if (on) "Your servers, apps and passwords are kept in sync, encrypted with your own sync password." else "Sign in to use the same servers and apps on your phone and computer.", color = if (bad && !busy) deck.bad else deck.muted) }
+            Spacer(Modifier.width(12.dp))
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else if (!on) OutlineButton("Sign in", Icons.Rounded.Login) { ask = true }
+            else { OutlineButton("Sync now", Icons.Rounded.Sync) { run(SyncChoice.AUTO) }; Spacer(Modifier.width(8.dp)); GhostButton("Sign out") { engine.forget(); store.secretPut(GoogleAuth.REFRESH, null); on = false; msg = "Signed out on this computer." } }
+        }
     }
     if (ask) {
-        var id by remember { mutableStateOf(store.secretGet(GoogleAuth.ID).orEmpty()) }; var sec by remember { mutableStateOf(store.secretGet(GoogleAuth.SECRET).orEmpty()) }; var p by remember { mutableStateOf("") }
-        val setup = remember { store.secretGet(GoogleAuth.ID) == null }
-        AlertDialog(onDismissRequest = { ask = false }, title = { Text("Sign in with Google") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (setup) { Text("One-time setup: paste the client ID and secret from docs/GOOGLE.md."); OutlinedTextField(id, { id = it }, label = { Text("Client ID") }, singleLine = true); OutlinedTextField(sec, { sec = it }, label = { Text("Client secret") }, singleLine = true, visualTransformation = PasswordVisualTransformation()) }
-                Text("Sync password: choose one (at least 8 characters), or enter the one you use on your phone. It cannot be recovered.")
-                OutlinedTextField(p, { p = it }, label = { Text("Sync password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
-            }
-        }, confirmButton = { TextButton({ store.secretPut(GoogleAuth.ID, id.trim()); store.secretPut(GoogleAuth.SECRET, sec.trim()); store.secretPut(SyncEngine.PASSWORD, p); ask = false; run(SyncChoice.AUTO, login = true) }, enabled = p.length >= 8 && id.isNotBlank()) { Text("Continue") } }, dismissButton = { TextButton({ ask = false }) { Text("Cancel") } })
+        var id by remember { mutableStateOf(store.secretGet(GoogleAuth.ID).orEmpty()) }; var sec by remember { mutableStateOf(store.secretGet(GoogleAuth.SECRET).orEmpty()) }; var p by remember { mutableStateOf("") }; val setup = remember { store.secretGet(GoogleAuth.ID) == null }
+        DeckDialog("Sign in with Google", { ask = false }, buttons = { OutlineButton("Cancel") { ask = false }; PrimaryButton("Continue", enabled = p.length >= 8 && id.isNotBlank()) { store.secretPut(GoogleAuth.ID, id.trim()); store.secretPut(GoogleAuth.SECRET, sec.trim()); store.secretPut(SyncEngine.PASSWORD, p); ask = false; run(SyncChoice.AUTO, login = true) } }) {
+            if (setup) { Muted("Google requires a one-time setup of your own (free) client ID. The guide shows every step."); GhostButton("Open the guide", Icons.Rounded.OpenInNew) { openUrl("https://github.com/Sjefke123/ServerDeck/blob/main/docs/GOOGLE.md") }; Field("Client ID", id, { id = it }); Field("Client secret", sec, { sec = it }, secret = true) }
+            Field("Sync password", p, { p = it }, secret = true, hint = "At least 8 characters. Use the same one on your phone. It cannot be recovered.")
+        }
     }
-    if (conflict) AlertDialog(onDismissRequest = {}, title = { Text("Which data do you want to keep?") }, text = { Text("This computer and your Google account contain different data. The one you do not choose is replaced.") },
-        confirmButton = { TextButton({ conflict = false; run(SyncChoice.USE_GOOGLE) }) { Text("Use Google") } }, dismissButton = { TextButton({ conflict = false; run(SyncChoice.USE_DEVICE) }) { Text("Use this computer") } })
+    if (conflict) DeckDialog("Which data do you want to keep?", {}, buttons = { OutlineButton("Use this computer") { conflict = false; run(SyncChoice.USE_DEVICE) }; PrimaryButton("Use Google") { conflict = false; run(SyncChoice.USE_GOOGLE) } }) { Muted("This computer and your Google account contain different data. The one you do not choose is replaced.") }
 }

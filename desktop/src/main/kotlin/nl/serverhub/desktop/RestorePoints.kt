@@ -63,5 +63,5 @@ class RestorePoints(private val data: File, private val keep: Int = 10) {
     /** Eén automatisch herstelpunt per dag. */
     fun daily(now: Long = System.currentTimeMillis()) { if (list().none { it.reason == "daily" && now - it.time < 20 * 3600_000L }) create("daily") }
 
-    companion object { private const val MANIFEST = "manifest.sha256"; private val FIXED = setOf("profiles.json", "known_hosts.json", "settings.json", "secrets.json", "master.key") }
+    companion object { private const val MANIFEST = "manifest.sha256"; private val FIXED = setOf("profiles.json", "known_hosts.json", "settings.json", "secrets.json", "master.key", "master.keyring") }
 }

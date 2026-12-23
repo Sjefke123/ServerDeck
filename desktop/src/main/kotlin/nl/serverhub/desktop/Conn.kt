@@ -10,31 +10,39 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import nl.serverhub.app.diagnostics.ErrorSink
 import nl.serverhub.app.model.ServerProfile
+import nl.serverhub.app.serverapi.HubBackend
 import nl.serverhub.app.ssh.*
 import java.io.File
 
-/** Eén verbinding met een server: gedeelde SSH-sessie voor commando's/SFTP plus losse terminal-sessies. */
-class Conn(profile: ServerProfile, private val password: String?, val store: DesktopStore) {
-    var profile = profile; private set
-    var backupVersion by mutableStateOf(0); private set
-    /** Bij sleutel-login staat het pad van het sleutelbestand in profile.sshKeyId (op desktop); het wachtwoord is dan de passphrase. */
+/** Eén verbonden server: gedeelde SSH-verbinding, bewaking, apps en open terminals. Er kunnen er meerdere tegelijk open zijn. */
+class Conn(profile: ServerProfile, private val password: String?, val store: DesktopStore, speed: () -> ServerMonitor.Speed = { ServerMonitor.Speed.NORMAL }, onAlert: (ServerProfile, nl.serverhub.app.monitoring.Alert) -> Unit = { _, _ -> }, fake: HubBackend? = null) {
+    var profile by mutableStateOf(profile); private set
+
+    /** Sleutel: bestand op deze computer, of via Google-sync meegekomen van de telefoon. Bij een sleutelbestand is het wachtwoord de passphrase. */
     private fun target(): SshTarget? {
-        if (profile.sshHost.isBlank() || profile.sshUser.isBlank()) return null
-        // sleutel: bestand op deze computer, of via Google-sync meegekomen van de telefoon
-        val synced = profile.sshKeyId.takeIf { it.isNotBlank() }?.let { store.secretGet("ssh_key:$it") }
-        val key = synced ?: profile.sshKeyId.takeIf { it.isNotBlank() }?.let { runCatching { File(it).readText() }.getOrNull() }
-        if (synced != null) return SshTarget(profile.sshHost.trim(), profile.sshPort, profile.sshUser.trim(), password, synced, store.secretGet("ssh_kp:${profile.sshKeyId}"), "${profile.sshUser}@${profile.sshHost}")
-        return SshTarget(profile.sshHost.trim(), profile.sshPort, profile.sshUser.trim(), if (key == null) password else null, key, if (key != null) password else null, "${profile.sshUser}@${profile.sshHost}")
+        val p = profile; if (p.sshHost.isBlank() || p.sshUser.isBlank()) return null
+        val label = "${p.sshUser}@${p.sshHost}"; val synced = p.sshKeyId.takeIf { it.isNotBlank() }?.let { store.secretGet("ssh_key:$it") }
+        if (synced != null) return SshTarget(p.sshHost.trim(), p.sshPort, p.sshUser.trim(), password, synced, store.secretGet("ssh_kp:${p.sshKeyId}"), label)
+        val key = p.sshKeyId.takeIf { it.isNotBlank() }?.let { runCatching { File(it).readText() }.getOrNull() }
+        return SshTarget(p.sshHost.trim(), p.sshPort, p.sshUser.trim(), if (key == null) password else null, key, if (key != null) password else null, label)
     }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val exec = SshExec({ target() }, { store.knownHosts() }, { store.addKnownHost(it) }, { ErrorSink.log("ssh", it) })
-    var backend = SshBackend(profile, exec, password, store.audit); private set
-    /** Alleen instellingen die de verbinding niet veranderen (back-upmap en -opdracht). */
-    fun updateProfile(p: ServerProfile) { profile = p; store.saveProfile(p); backend = SshBackend(p, exec, password, store.audit); backupVersion++ }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var n = 0
-    /** Open terminals: blijven lopen als je naar een ander tabblad gaat. */
-    val terminals = mutableStateListOf<SshSession>()
-    val apps by lazy { AppsModel(this, scope) }
-    fun newTerminal() { val t = target() ?: return; terminals.add(SshSession("t${++n}", t, { store.knownHosts() }, { store.addKnownHost(it) }, scope).also { it.connect() }) }
-    fun close() { terminals.forEach { it.disconnect() }; terminals.clear(); scope.cancel(); exec.close() }
+    var backend: HubBackend by mutableStateOf(fake ?: SshBackend(profile, exec, password, store.audit)); private set
+
+    /** Wijzigingen die de verbinding zelf niet raken (naam, extra mappen, eigen back-upopdracht). */
+    fun updateProfile(p: ServerProfile) { profile = p; store.saveProfile(p); if (backend is SshBackend) backend = SshBackend(p, exec, password, store.audit) }
+
+    val monitor = ServerMonitor(this, speed, onAlert)
+    val apps by lazy { AppsModel(this) }
+
+    class Term(val session: SshSession, title: String, val firstCommand: String?) { var title by mutableStateOf(title); var sent = false }
+    /** Open terminals: blijven lopen als je naar een andere pagina of server gaat. */
+    val terminals = mutableStateListOf<Term>(); var activeTerminal by mutableStateOf(0); private var n = 0
+    fun openTerminal(title: String? = null, command: String? = null) {
+        val t = target() ?: return; val id = ++n
+        terminals.add(Term(SshSession("t$id", t, { store.knownHosts() }, { store.addKnownHost(it) }, scope).also { it.connect() }, title ?: "Terminal $id", command)); activeTerminal = terminals.size - 1
+    }
+    fun closeTerminal(t: Term) { t.session.disconnect(); val i = terminals.indexOf(t); terminals.remove(t); if (i <= activeTerminal) activeTerminal = (activeTerminal - 1).coerceAtLeast(0) }
+    fun close() { terminals.toList().forEach { it.session.disconnect() }; terminals.clear(); monitor.save(); scope.cancel(); exec.close() }
 }

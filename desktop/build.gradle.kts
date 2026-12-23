@@ -25,25 +25,15 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.github.mwiede:jsch:0.2.20")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    implementation("com.google.zxing:core:3.5.3")   // QR-code om een server op de telefoon te openen
     testImplementation(kotlin("test"))
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 
-// Gedeelde kern (SSH, terminal-emulator, serverdata, parsers) komt uit het Android-project: één bron, geen kopieën.
-val sharedFiles = listOf(
-    "model/Models.kt", "storage/HubJson.kt", "serverapi/ApiModels.kt", "serverapi/HubBackend.kt", "serverapi/AuditStore.kt",
-    "ssh/Vt.kt", "ssh/Cron.kt", "ssh/SshParsers.kt", "ssh/SshExec.kt", "ssh/SshBackend.kt", "ssh/SshSession.kt", "ssh/Keys.kt",
-    "appmanager/KnownApps.kt", "appmanager/AppCatalog.kt", "monitoring/AlertEvaluator.kt", "monitoring/Snapshot.kt", "monitoring/MetricsHistory.kt",
-    "diagnostics/ErrorSink.kt", "security/ConfigBackupCodec.kt", "backup/ConfigSnapshot.kt", "backup/DriveSync.kt",
-)
-val syncShared by tasks.registering(Sync::class) {
-    from("../android/app/src/main/java/nl/serverhub/app") { include(sharedFiles) }
-    into(layout.buildDirectory.dir("shared/nl/serverhub/app"))
-}
-sourceSets.main { kotlin.srcDir(layout.buildDirectory.dir("shared")) }
-tasks.named("compileKotlin") { dependsOn(syncShared) }
+// Gedeeld met de Android-app: SSH, terminal, herkenning van apps, back-ups (één bron, geen kopieën)
+sourceSets.main { kotlin.srcDir("../shared/kotlin"); resources.srcDir("../shared/resources") }
 
 compose.desktop {
     application {

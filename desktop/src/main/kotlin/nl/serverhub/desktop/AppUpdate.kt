@@ -2,9 +2,12 @@ package nl.serverhub.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -68,6 +71,19 @@ object Updates {
         if (c.responseCode != 200) error("GitHub did not answer (code ${c.responseCode}). Try again later.")
         parse(c.inputStream.use { String(it.readBytes()) }, assetNames(kind()))
     }
+    /**
+     * Extra controle naast het controlegetal: GitHub bewaart een ondertekende verklaring van elk bestand dat de officiële build van
+     * deze repository maakte. Wie alleen een bestand bij de Release weet te vervangen, heeft zo'n verklaring niet.
+     */
+    suspend fun builtByGitHub(sha256: String, api: String = "https://api.github.com/repos/Sjefke123/ServerDeck/attestations/sha256:"): Boolean = withContext(Dispatchers.IO) {
+        val c = open(api + sha256); c.setRequestProperty("Accept", "application/vnd.github+json"); System.getenv("SERVERDECK_GH_TOKEN")?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+        when (val code = c.responseCode) {
+            200 -> HubJson.parseToJsonElement(c.inputStream.use { String(it.readBytes()) }).jsonObject["attestations"]?.jsonArray.orEmpty().isNotEmpty()
+            404 -> false
+            else -> error("GitHub could not confirm where this file comes from (code $code). Try again later.")
+        }
+    }
+
     /** Downloadt naar een .part-bestand en gaat verder waar een afgebroken download stopte. */
     suspend fun download(r: AppRelease, dir: File, progress: (Float) -> Unit = {}): File = withContext(Dispatchers.IO) {
         dir.mkdirs(); val target = File(dir, r.asset); val part = File(dir, "${r.asset}.${r.sha256.take(12)}.part")
@@ -137,6 +153,7 @@ class AppUpdater(private val store: DesktopStore, private val scope: CoroutineSc
     var busy by mutableStateOf(false); private set
     var progress by mutableStateOf<Float?>(null); private set
     var msg by mutableStateOf<String?>(null); private set
+    var checkedAt by mutableStateOf(0L); private set
     var auto by mutableStateOf(store.setting("autoUpdate", "false") == "true"); private set
     fun setAutoUpdate(on: Boolean) { auto = on; store.setSetting("autoUpdate", on.toString()) }
     fun history(): List<String> = File(store.dir, "update-history.log").takeIf { it.exists() }?.readLines()?.takeLast(20)?.reversed().orEmpty()
@@ -157,7 +174,7 @@ class AppUpdater(private val store: DesktopStore, private val scope: CoroutineSc
         scope.launch {
             var install = false
             try {
-                val r = Updates.latest(); available = r?.takeIf { Updates.isNewer(it.version, Updates.version) }
+                val r = Updates.latest(); available = r?.takeIf { Updates.isNewer(it.version, Updates.version) }; checkedAt = System.currentTimeMillis()
                 if (available != null) msg = null else if (!silent) msg = "You have the latest version."
                 // automatisch: niet bij deb (vraagt een wachtwoord) en niet opnieuw na een mislukte poging
                 install = mayAutoInstall && auto && available != null && Updates.kind().let { it == InstallKind.PORTABLE || it == InstallKind.WINDOWS || it == InstallKind.MAC } && store.setting("autoTried", "") != available!!.version
@@ -173,6 +190,7 @@ class AppUpdater(private val store: DesktopStore, private val scope: CoroutineSc
         busy = true; progress = 0f; msg = null
         scope.launch {
             try {
+                check(Updates.builtByGitHub(r.sha256)) { "This file was not made by the official ServerDeck build, so it was not installed." }
                 val f = Updates.download(r, File(store.dir, "update")) { progress = it }
                 withContext(Dispatchers.IO) { RestorePoints(store.dir).create("before-update") }
                 Updates.installAndRestart(f, store, r.version)
@@ -184,22 +202,24 @@ class AppUpdater(private val store: DesktopStore, private val scope: CoroutineSc
 }
 
 @Composable
-fun AppUpdatePanel(u: AppUpdater, details: Boolean = false) {
-    var notes by remember { mutableStateOf(false) }; var history by remember { mutableStateOf(false) }
-    Panel(Modifier.fillMaxWidth(), accent = u.available != null) {
-        Text("ServerDeck ${Updates.version}", style = MaterialTheme.typography.titleMedium)
-        u.msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        val p = u.progress; val r = u.available
-        when {
-            p != null -> { Text("Downloading… ${(p * 100).toInt()}%. ServerDeck restarts by itself.", style = MaterialTheme.typography.bodySmall); LinearProgressIndicator(progress = { p }, Modifier.fillMaxWidth().padding(top = 6.dp)) }
-            r != null -> { Button({ u.install() }, enabled = !u.busy) { Icon(Icons.Rounded.SystemUpdateAlt, null); Spacer(Modifier.width(8.dp)); Text("Update to ${r.version}") }; TextButton({ notes = true }) { Text("What's new") } }
-            else -> TextButton({ u.check() }, enabled = !u.busy) { Text(if (u.busy) "Checking…" else "Check for updates") }
+fun AppUpdatePanel(u: AppUpdater) {
+    var notes by remember { mutableStateOf(false) }; var history by remember { mutableStateOf(false) }; val p = u.progress; val r = u.available
+    Panel(Modifier.fillMaxWidth(), accent = r != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (r != null) Icons.Rounded.NewReleases else Icons.Rounded.Verified, null, Modifier.size(30.dp), tint = deck.accent); Spacer(Modifier.width(15.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (r != null) "Version ${r.version} is ready" else "ServerDeck ${Updates.version}", style = MaterialTheme.typography.titleLarge)
+                Muted(if (p != null) "Downloading… ${(p * 100).toInt()}%. ServerDeck restarts by itself." else u.msg ?: if (r != null) "You have ${Updates.version}. Your servers and settings are kept." else if (u.checkedAt > 0) "You have the latest version. Checked ${Fmt.ago(u.checkedAt)}." else "ServerDeck looks for updates by itself.")
+            }
+            Spacer(Modifier.width(12.dp))
+            if (r != null) { if (p == null) { GhostButton("What is new") { notes = true }; Spacer(Modifier.width(8.dp)) }; PrimaryButton(if (p != null) "Updating…" else if (Updates.kind() == InstallKind.MANUAL) "Open download page" else "Update now", Icons.Rounded.SystemUpdateAlt, busy = u.busy) { u.install() } } else OutlineButton(if (u.busy) "Checking…" else "Check for updates", Icons.Rounded.Refresh, busy = u.busy) { u.check() }
         }
-        if (details) {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Switch(u.auto, { u.setAutoUpdate(it) }); Spacer(Modifier.width(8.dp)); Text("Install updates automatically when ServerDeck starts", style = MaterialTheme.typography.bodySmall) }
-            TextButton({ history = true }) { Text("Update history") }
-        }
+        if (p != null) { Spacer(Modifier.height(12.dp)); Bar(p * 100.0, color = deck.accent) }
+        Spacer(Modifier.height(8.dp)); SwitchRow("Install updates by itself", u.auto, "When ServerDeck starts. A version that does not work is undone automatically.") { u.setAutoUpdate(it) }
+        GhostButton("Update history") { history = true }
     }
-    if (notes) AlertDialog(onDismissRequest = { notes = false }, title = { Text("New in ${u.available?.version}") }, text = { Text(u.available?.notes?.ifBlank { "No release notes." } ?: "") }, confirmButton = { TextButton({ notes = false }) { Text("Close") } })
-    if (history) AlertDialog(onDismissRequest = { history = false }, title = { Text("Update history") }, text = { Column { val h = u.history(); if (h.isEmpty()) Text("No updates yet.") else h.forEach { Text(it) } } }, confirmButton = { TextButton({ history = false }) { Text("Close") } })
+    if (notes) DeckDialog("New in ${r?.version}", { notes = false }, 600.dp, buttons = { PrimaryButton("Close") { notes = false } }) { Box(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) { Text(plainNotes(r?.notes.orEmpty()).ifBlank { "No description." }) } }
+    if (history) DeckDialog("Update history", { history = false }, buttons = { PrimaryButton("Close") { history = false } }) { val h = remember { u.history() }; if (h.isEmpty()) Muted("No updates yet.") else h.forEach { Small(it, color = deck.text) } }
 }
+/** Release-tekst zonder Markdown-tekens en zonder de installatieopdrachten. */
+fun plainNotes(md: String): String = md.lines().filterNot { it.contains("install.sh") || it.contains("install.ps1") || it.contains("ServerDeck-android.apk") }.joinToString("\n") { it.replace(Regex("[*`]"), "").replace(Regex("^#+\\s*"), "").replace(Regex("^- "), "• ") }.replace(Regex("\n{3,}"), "\n\n").trim()

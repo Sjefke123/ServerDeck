@@ -2,6 +2,7 @@ package nl.serverhub.desktop
 
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
+import nl.serverhub.app.appmanager.WebProbe
 import nl.serverhub.app.model.ServerProfile
 import nl.serverhub.app.serverapi.SystemInfo
 import nl.serverhub.app.serverapi.MemInfo
@@ -63,11 +64,11 @@ class AppLogTest {
 class NetTest {
     @Test fun diagnosisExplainsWhatIsWrong() = runBlocking<Unit> {
         val closed = ServerSocket(0).use { it.localPort }
-        assertTrue(Net.diagnose("http://127.0.0.1:$closed").last().contains("refuses"))
-        assertTrue(Net.diagnose("http://does-not-exist.invalid").single().contains("could not be found"))
-        assertTrue(Net.diagnose("not a url").single().startsWith("✗"))
+        assertTrue(WebProbe.diagnose("http://127.0.0.1:$closed").last().contains("refuses"))
+        assertTrue(WebProbe.diagnose("http://does-not-exist.invalid").single().contains("could not be found"))
+        assertTrue(WebProbe.diagnose("not a url").single().startsWith("✗"))
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0); s.createContext("/") { x -> x.responseHeaders.add("Content-Type", "text/html"); x.sendResponseHeaders(200, 0); x.responseBody.use { it.write("<html>".toByteArray()) } }; s.start()
-        assertTrue(Net.diagnose("http://127.0.0.1:${s.address.port}").last().startsWith("✓ A web page")); assertTrue(Net.reachable("http://127.0.0.1:${s.address.port}")); assertFalse(Net.reachable("http://127.0.0.1:$closed")); s.stop(0)
+        assertTrue(WebProbe.diagnose("http://127.0.0.1:${s.address.port}").last().startsWith("✓ A web page")); assertTrue(WebProbe.reachable("127.0.0.1", s.address.port)); assertFalse(WebProbe.reachable("127.0.0.1", closed)); s.stop(0)
     }
     @Test fun findsOnlySshServers() = runBlocking<Unit> {
         fun server(greeting: String) = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).also { s -> Thread { runCatching { while (true) s.accept().use { c -> c.getOutputStream().write(greeting.toByteArray()); c.getOutputStream().flush(); Thread.sleep(100) } } }.apply { isDaemon = true }.start() }
