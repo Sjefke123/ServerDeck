@@ -23,17 +23,24 @@ Hetzelfde commando werkt ook om bij te werken. Liever zelf downloaden? Alles sta
 
 ## Wat kan het
 
-- **Home** met live status (CPU, RAM, opslag, netwerk, uptime, Docker), widgets per app/container, snelknoppen
-- **Apps** automatisch ontdekt (containers + websites), in de ingebouwde browser met tabs, sessies, autofill (Proton Pass e.d.)
-- **Server**: monitoring, historie (up/down + afspelen), opslag, versies & updates, services, Docker, herstarten
-- **System**: processen, poorten, verbindingen, firewall (alleen lezen); **Logs** en **herstelpunten** (computer-app)
-- **Bestanden** (SFTP) met fotogalerij, **SSH-terminal**, back-ups, meldingen, auditlog
-- **Updaten**: server (`apt`), containers, en de app zelf (knop in Instellingen)
-- 9 thema's, biometrische vergrendeling, geheimen in de Android Keystore
+Telefoon en computer kunnen hetzelfde:
+
+- **Overzicht** met live processor, geheugen, opslag, netwerk en waarschuwingen
+- **Apps:** vindt zelf je containers en websites, met logo en online/offline; ook apps die alleen op de server zelf luisteren gaan open, via SSH
+- **Docker:** starten, stoppen, logs, console, images, volumes, netwerken en nieuwe versies
+- **Diensten, processen, poorten en firewall** (de firewall alleen bekijken)
+- **Bestanden**, **terminal** (ook voor `htop`, `vim` en Claude Code) en **logs** die live meelopen
+- **Back-ups** van je server: volgens schema, controleren en terugzetten
+- **Updaten:** de server, je containers en ServerDeck zelf
+- **Meldingen** als een schijf volloopt, een dienst of container stopt of een back-up mislukt
+- 9 thema's; op de telefoon ook widgets, een ingebouwde browser met tabbladen en een slot met vingerafdruk
+- Wachtwoorden staan altijd versleuteld, en ServerDeck vraagt het eerst als je iets stopt, verwijdert of overschrijft
 
 ## Documentatie
 - [Installeren en bouwen](docs/INSTALLATIE.md) · [Computer-app](docs/DESKTOP.md) · [Google-login instellen](docs/GOOGLE.md) · [Architectuur](docs/ARCHITECTUUR.md) · [Testrapport](docs/TESTRAPPORT.md) · [Versies](output/VERSIES.md)
 
-## Status & eerlijkheid
-Getest: 78 Android-tests en 33 tests van de computer-app (parsers, alerts, catalogus, back-ups, updater, SSH tegen een echte lokale sshd). Niet automatisch getest: de Android-UI op een echt toestel.
-Bugs? Meer → Diagnostiek → Exporteren.
+## Wat is getest
+
+Elke versie wordt pas uitgebracht als de tests slagen, ook op een nagebootste telefoon en op schone Linux-, Windows- en Mac-systemen. Wat precies wel en niet getest is, staat in het [testrapport](docs/TESTRAPPORT.md).
+
+Werkt er iets niet? Telefoon: *More → Help and diagnostics*. Computer: *Settings*. Daar kun je een verslag zonder wachtwoorden kopiëren.

@@ -52,6 +52,7 @@ sourceSets.main { kotlin.srcDirs("../shared/kotlin", "../shared/ui"); resources.
 compose.desktop {
     application {
         mainClass = "nl.serverhub.desktop.MainKt"
+        jvmArgs("-XX:G1PeriodicGCInterval=20000", "-XX:MaxHeapFreeRatio=30", "-XX:MinHeapFreeRatio=10")   // geheugen dat niet meer nodig is teruggeven aan de computer
         // Sneller opstarten, zie FastStart.kt. Niet op de Mac: daar mag een app zijn eigen map niet zomaar veranderen.
         if (!System.getProperty("os.name").startsWith("Mac")) "\$APPDIR/faststart-$appVersion.jsa".let { jvmArgs("-XX:SharedArchiveFile=$it", "-Dserverdeck.faststart=$it", "-Xlog:cds*=off") }
         nativeDistributions {

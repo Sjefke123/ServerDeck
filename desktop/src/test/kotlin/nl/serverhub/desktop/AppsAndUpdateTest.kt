@@ -73,4 +73,11 @@ class AppUpdateTest {
         go(broken); assertTrue(log.readText().contains("update-failed")); assertEquals("oud", File(base.parentFile, "started").readText().trim())
         go(tgz); assertTrue(log.readText().contains("update-ok")); assertEquals("nieuw", File(base.parentFile, "started").readText().trim()); assertFalse(File(base, "ServerDeck.old").exists())
     }
+
+    /** Met deze resten van onze eigen starter kwam ServerDeck op Linux na een update niet terug. */
+    @Test fun startsOtherProgramsWithoutLeftoversOfOurLauncher() {
+        val e = mutableMapOf("_JPACKAGE_LAUNCHER" to "0", "LD_LIBRARY_PATH" to ":/home/jan/app/lib/app", "HOME" to "/home/jan"); cleanEnvironment(e, "/home/jan/app/lib/app"); assertEquals(mapOf("HOME" to "/home/jan"), e)
+        val own = mutableMapOf("_JPACKAGE_LAUNCHER" to "0", "LD_LIBRARY_PATH" to "/opt/cuda/lib:/app"); cleanEnvironment(own, "/app"); assertEquals(mapOf("LD_LIBRARY_PATH" to "/opt/cuda/lib"), own)
+        val plain = mutableMapOf("LD_LIBRARY_PATH" to "/opt/cuda/lib"); cleanEnvironment(plain, "/app"); assertEquals("/opt/cuda/lib", plain["LD_LIBRARY_PATH"])
+    }
 }

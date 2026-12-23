@@ -21,10 +21,10 @@ android {
         applicationId = "nl.serverhub.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 25
+        versionCode = 26
         // alleen voor de emulatortest: doet zich voor als een oudere versie, zodat de app een update ziet
         (findProperty("testCode") as String?)?.let { versionCode = it.toInt() }
-        versionName = "1.11.1"
+        versionName = "1.12.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

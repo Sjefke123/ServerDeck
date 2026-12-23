@@ -107,9 +107,10 @@ object SingleInstance {
 }
 
 /** Een ander programma starten, zonder wat onze eigen starter op Linux aan ons meegaf. Met die resten start ServerDeck zelf niet (na een update). */
-fun program(cmd: List<String>): ProcessBuilder = ProcessBuilder(cmd).apply {
-    val e = environment(); if (e.remove("_JPACKAGE_LAUNCHER") == null) return@apply
-    val own = System.getProperty("skiko.library.path"); val rest = e["LD_LIBRARY_PATH"].orEmpty().split(':').filter { it.isNotBlank() && it != own }
+fun program(cmd: List<String>): ProcessBuilder = ProcessBuilder(cmd).apply { cleanEnvironment(environment(), System.getProperty("skiko.library.path")) }
+fun cleanEnvironment(e: MutableMap<String, String>, own: String?) {
+    if (e.remove("_JPACKAGE_LAUNCHER") == null) return
+    val rest = e["LD_LIBRARY_PATH"].orEmpty().split(':').filter { it.isNotBlank() && it != own }
     if (rest.isEmpty()) e.remove("LD_LIBRARY_PATH") else e["LD_LIBRARY_PATH"] = rest.joinToString(":")
 }
 

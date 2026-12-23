@@ -103,12 +103,13 @@ def content(want, secs=20):
         if m: return m[0]
         if time.time() - t > secs: raise AssertionError(f"niet op de pagina: {want!r}; zichtbaar: {[s[:46] for s in texts(l)][:45]}")
         time.sleep(0.5)
-def slide_to(want, near, tries=6):
+def slide_to(want, near, tries=10):
     """Schuift de rij waar [near] in staat zijwaarts tot [want] goed in beeld is."""
-    for _ in range(tries):
+    for i in range(tries):
         l = nodes(); f = pick(l, want, True)
         if f and W*0.08 < f["x"] < W*0.9: return f
-        r = pick(l, near, True) or pick(l, near); y = r["y"] if r else y; left = f is not None and f["x"] <= W*0.08; a, b = (0.25, 0.8) if left else (0.8, 0.25)
+        r = pick(l, near, True) or pick(l, near); y = r["y"] if r else y; left = f["x"] <= W*0.08 if f else i >= tries // 2;   # eerst naar het einde zoeken, dan terug
+        a, b = (0.25, 0.8) if left else (0.8, 0.25)
         sh(f"input swipe {int(W*a)} {y} {int(W*b)} {y} 350"); time.sleep(0.7)
     raise AssertionError(f"{want!r} niet gevonden naast {near!r}; zichtbaar: {[s[:46] for s in texts()][:45]}")
 def type_text(s): sh("input text '" + s.replace("'", "").replace(" ", "%s") + "'"); time.sleep(0.4)
@@ -182,8 +183,9 @@ def login(name="Thuisserver", user="sjef"):
 def connect(name, user, port="2223", pw=None):
     """Vult het inlogscherm in en drukt op Connect; vertrouwt de sleutel als daarom gevraagd wordt."""
     edit("Address", HOST); edit("SSH port", port); edit("User name", user); edit("Password", pw or PW, secret=True); edit("Name (optional)", name)
-    if tap_until("Connect", ["Is this your server?", "Online", "Connecting to", "failed", "not accept"], exact=True)["want"] == "Is this your server?":
-        assert "ssh_host_" in " ".join(texts()), texts()[:20]; shot("sleutel"); tap("Yes, connect", exact=True)
+    done = ["Is this your server?", "Online", "failed", "not accept"]; r = tap_until("Connect", [*done, "Connecting to"], exact=True)
+    if r["want"] == "Connecting to": r = wait(done, 40)
+    if r["want"] == done[0]: assert "ssh_host_" in " ".join(texts()), texts()[:20]; shot("sleutel"); tap("Yes, connect", exact=True)
 
 def finish():
     log = adb("logcat", "-d", "-v", "time", timeout=180); open(f"{OUT}/logcat.txt", "w").write(log)
