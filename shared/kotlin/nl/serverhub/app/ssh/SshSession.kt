@@ -112,7 +112,7 @@ class SshSession(val id: String, val target: SshTarget, private val known: suspe
                 bb.put(buf, 0, n); bb.flip(); dec.decode(bb, cb, false); cb.flip(); vt.feed(cb.toString()); cb.clear(); bb.compact(); tick.value = vt.version
             }
         } catch (e: Exception) { vt.feed("\r\n[read error: ${e.message}]\r\n"); tick.value = vt.version }
-        if (state.value is SshState.Connected) { state.value = SshState.Failed("Connection lost."); vt.feed("\r\n[connection lost]\r\n"); tick.value = vt.version }
+        if (state.value is SshState.Connected) { vt.release(); state.value = SshState.Failed("Connection lost."); vt.feed("\r\n[connection lost]\r\n"); tick.value = vt.version }
         close()
     }
 

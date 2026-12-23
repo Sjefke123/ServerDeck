@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Share
@@ -52,7 +53,7 @@ object PhotoCache {
     private val mem = LruCache<String, Bitmap>(60)
 
     private fun key(root: String, e: FileEntry): String =
-        MessageDigest.getInstance("SHA-1").digest("$root|${e.path}|${e.mtime}|${e.size}".toByteArray()).joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-1").digest("v2|$root|${e.path}|${e.mtime}|${e.size}".toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** @param maxSide langste zijde in pixels (256 = miniatuur, 2048 = volledig scherm) */
     suspend fun load(ctx: Context, api: HubBackend, root: String, e: FileEntry, maxSide: Int): Bitmap? = withContext(Dispatchers.IO) {
@@ -60,21 +61,37 @@ object PhotoCache {
         mem.get(k)?.let { return@withContext it }
         val disk = File(ctx.cacheDir, "photos").apply { mkdirs() }
         val cached = File(disk, "$k.jpg")
-        if (cached.exists()) return@withContext BitmapFactory.decodeFile(cached.path)?.also { mem.put(k, it) }
+        if (cached.exists()) { BitmapFactory.decodeFile(cached.path)?.let { mem.put(k, it); return@withContext it }; cached.delete() }   // beschadigd: opnieuw ophalen
         if (e.size > 60_000_000) return@withContext null
         gate.withPermit {
             val tmp = File(disk, "$k.src")
             try {
                 api.download(root, e.path, tmp)
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(tmp.path, it) }
-                var sample = 1; while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
-                val bmp = BitmapFactory.decodeFile(tmp.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@withContext null
-                val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
-                val out = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
-                cached.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                val out = show(tmp, e.name, maxSide) ?: return@withContext null
+                val half = File(disk, "$k.new"); half.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 85, it) }; half.renameTo(cached)
                 mem.put(k, out); out
-            } catch (_: Exception) { null } finally { tmp.delete() }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } finally { tmp.delete() }
         }
+    }
+
+    /** Een fotobestand, rechtop en niet groter dan [maxSide]; null als het geen (leesbare) foto is. */
+    fun show(f: File, name: String, maxSide: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(f.path, it) }
+        var sample = 1; while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        val bmp = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })?.let { upright(it, f, name) } ?: return null
+        val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+        return if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true) else bmp
+    }
+
+    /** Telefoons slaan een staande foto liggend op met een aantekening erbij; die wordt hier toegepast. (HEIC doet dat zelf al.) */
+    private fun upright(b: Bitmap, f: File, name: String): Bitmap {
+        if (name.substringAfterLast('.').lowercase() in setOf("heic", "heif")) return b
+        val m = android.graphics.Matrix()
+        when (runCatching { android.media.ExifInterface(f.path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)) {
+            2 -> m.postScale(-1f, 1f); 3 -> m.postRotate(180f); 4 -> m.postScale(1f, -1f); 5 -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+            6 -> m.postRotate(90f); 7 -> { m.postRotate(-90f); m.postScale(-1f, 1f) }; 8 -> m.postRotate(-90f); else -> return b
+        }
+        return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
     }
 }
 
@@ -85,9 +102,10 @@ fun GalleryView(api: HubBackend, root: String, images: List<FileEntry>) {
     if (images.isEmpty()) { nl.serverhub.ui.Empty(Icons.Rounded.PhotoLibrary, "No photos here", "This folder has no photos to show."); return }
     LazyVerticalGrid(GridCells.Adaptive(104.dp), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(images, key = { _, e -> e.path }) { i, e ->
-            val bmp by produceState<Bitmap?>(null, e.path) { value = PhotoCache.load(ctx, api, root, e, 256) }
+            var failed by remember(e.path) { mutableStateOf(false) }
+            val bmp by produceState<Bitmap?>(null, e.path) { value = PhotoCache.load(ctx, api, root, e, 256); failed = value == null }
             Box(Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { open = i }, contentAlignment = Alignment.Center) {
-                bmp?.let { Image(it.asImageBitmap(), e.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                bmp?.let { Image(it.asImageBitmap(), e.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: if (failed) Icon(Icons.Rounded.BrokenImage, "${e.name} cannot be shown", tint = nl.serverhub.ui.deck.faint) else CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
         }
     }
@@ -98,22 +116,23 @@ fun GalleryView(api: HubBackend, root: String, images: List<FileEntry>) {
 @Composable
 fun PhotoViewer(api: HubBackend, root: String, images: List<FileEntry>, start: Int, onShare: ((FileEntry) -> Unit)? = null, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val pager = rememberPagerState(start) { images.size }
+    if (images.isEmpty()) { LaunchedEffect(Unit) { onClose() }; return }   // de laatste foto is intussen weg
+    val pager = rememberPagerState(start.coerceIn(images.indices)) { images.size }; val current = images[pager.currentPage.coerceIn(images.indices)]
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
-                val e = images[page]
-                val bmp by produceState<Bitmap?>(null, e.path) { value = PhotoCache.load(ctx, api, root, e, 2048) ?: PhotoCache.load(ctx, api, root, e, 256) }
+                val e = images.getOrNull(page) ?: return@HorizontalPager; var failed by remember(e.path) { mutableStateOf(false) }
+                val bmp by produceState<Bitmap?>(null, e.path) { value = PhotoCache.load(ctx, api, root, e, 2048) ?: PhotoCache.load(ctx, api, root, e, 256); failed = value == null }
                 var scale by remember { mutableFloatStateOf(1f) }; var offX by remember { mutableFloatStateOf(0f) }; var offY by remember { mutableFloatStateOf(0f) }
                 val state = rememberTransformableState { zoom, pan, _ -> scale = (scale * zoom).coerceIn(1f, 6f); if (scale > 1f) { offX += pan.x; offY += pan.y } else { offX = 0f; offY = 0f } }
                 Box(Modifier.fillMaxSize().transformable(state, canPan = { scale > 1f }).pointerInput(Unit) { detectTapGestures(onDoubleTap = { if (scale > 1f) { scale = 1f; offX = 0f; offY = 0f } else scale = 2.5f }) }, contentAlignment = Alignment.Center) {
                     bmp?.let { Image(it.asImageBitmap(), e.name, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offX; translationY = offY }, contentScale = ContentScale.Fit) }
-                        ?: CircularProgressIndicator(color = Color.White)
+                        ?: if (failed) Text("This photo cannot be shown here. Open it in another app.", color = Color.White, modifier = Modifier.padding(32.dp)) else CircularProgressIndicator(color = Color.White)
                 }
             }
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${pager.currentPage + 1}/${images.size}  ${images[pager.currentPage].name}", color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
-                if (onShare != null) IconButton({ onShare(images[pager.currentPage]) }) { Icon(Icons.Rounded.Share, "Share", tint = Color.White) }
+                Text("${pager.currentPage + 1}/${images.size}  ${current.name}", color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
+                if (onShare != null) IconButton({ onShare(current) }) { Icon(Icons.Rounded.Share, "Share", tint = Color.White) }
                 IconButton(onClose) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
             }
         }

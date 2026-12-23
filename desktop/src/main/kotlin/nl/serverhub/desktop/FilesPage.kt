@@ -126,12 +126,14 @@ fun FilesPage(conn: Conn) {
     replace?.let { f -> val have = listing.state.orNull?.entries.orEmpty().map { it.name }.toSet(); val same = f.filter { it.name in have }; ConfirmDialog("Replace ${if (same.size == 1) same[0].name else "${same.size} files"}?", "${if (same.size == 1) "This file already exists" else "These files already exist"} in this folder on your server. The old version is overwritten.", "Replace", true, onYes = { upload(f) }, onDismiss = { replace = null }) }
     open?.let { e -> Viewer(conn, root, e, { download(e) }) { open = null; done() } }
 }
+/** Zet een staande telefoonfoto ook rechtop (dat doet Skia zelf). */
+internal fun decodePhoto(b: ByteArray): ImageBitmap = runCatching { org.jetbrains.skia.Image.makeFromEncoded(b).toComposeImageBitmap() }.getOrNull() ?: throw IllegalStateException("This picture cannot be shown here. Download it to open it on your computer.")
 /** Bekijken (afbeeldingen) en bewerken (tekst). */
 @Composable
 private fun Viewer(conn: Conn, root: String, e: FileEntry, onDownload: () -> Unit, onClose: () -> Unit) {
     val app = LocalApp.current; val scope = rememberCoroutineScope()
     if (FileKind.of(e.name) == FileKind.IMAGE && e.size < 60_000_000) {
-        val img = rememberLoader(e.path) { val f = File.createTempFile("serverdeck", ".img"); try { conn.backend.download(root, e.path, f); withContext(Dispatchers.Default) { org.jetbrains.skia.Image.makeFromEncoded(f.readBytes()).toComposeImageBitmap() } } finally { f.delete() } }
+        val img = rememberLoader(e.path) { val f = File.createTempFile("serverdeck", ".img"); try { conn.backend.download(root, e.path, f); withContext(Dispatchers.Default) { decodePhoto(f.readBytes()) } } finally { f.delete() } }
         DeckDialog(e.name, onClose, 1000.dp, buttons = { img.state.orNull?.let { i: ImageBitmap -> Small("${i.width} × ${i.height} · ${Fmt.bytes(e.size)}"); Spacer(Modifier.weight(1f)) }; OutlineButton("Download", Icons.Rounded.Download, onClick = onDownload); PrimaryButton("Close", onClick = onClose) }) { Box(Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 640.dp), contentAlignment = Alignment.Center) { img.Show { Image(it, e.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } } }
         return
     }

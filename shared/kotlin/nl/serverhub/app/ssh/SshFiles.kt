@@ -3,6 +3,8 @@ package nl.serverhub.app.ssh
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.SftpException
 import com.jcraft.jsch.SftpProgressMonitor
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import nl.serverhub.app.serverapi.*
 import nl.serverhub.app.ssh.SshParsers.shq
 import java.io.File
@@ -109,7 +111,10 @@ class SshFiles(private val sh: SshShell) {
         val folder = resolve(root, dir).trimEnd('/'); val tmp = "$folder/.${fileName.take(80)}.serverdeck-part"
         try { exec.sftp { ch -> try { file.inputStream().use { ch.put(it, tmp, Monitor(progress), ChannelSftp.OVERWRITE) } } catch (e: SftpException) { runCatching { ch.rm(tmp) }; throw explain(e, "Cannot upload here") } } }
         catch (e: ApiException) { sh.audit("upload", "$root/$dir/$fileName", false, e.message.orEmpty()); throw e }
-        return sh.result("upload", "$root/$dir/$fileName", exec.run("mv -f -- ${shq(tmp)} ${shq("$folder/$fileName")}"))
+        catch (e: Throwable) { withContext(NonCancellable) { runCatching { exec.run("rm -f -- ${shq(tmp)}", timeoutMs = 10_000) } }; throw e }   // gestopt of verbinding weg: geen half bestand achterlaten
+        // een map met dezelfde naam: `mv` zou het bestand er onzichtbaar ín zetten. Bij vervangen blijven de rechten (bv. uitvoerbaar) gelijk.
+        val dst = shq("$folder/$fileName")
+        return sh.result("upload", "$root/$dir/$fileName", exec.run("if [ -d $dst ]; then rm -f -- ${shq(tmp)}; echo 'There is already a folder with that name.' >&2; exit 1; fi; [ -f $dst ] && chmod --reference=$dst -- ${shq(tmp)} 2>/dev/null; mv -f -- ${shq(tmp)} $dst"))
     }
 
     // ---------- Tekst bekijken en bewerken ----------
@@ -139,7 +144,7 @@ class SshFiles(private val sh: SshShell) {
         val bytes = newText.toByteArray(); if (bytes.size > MAX_TEXT) tooBig()
         try {
             exec.sftp { ch -> ch.put(bytes.inputStream(), tmp, ChannelSftp.OVERWRITE) }
-            val cmd = "LC_ALL=C; [ \"\$(stat -L -c %Y -- ${shq(abs)})\" = ${file.mtime} ] || { echo 'This file was changed on the server in the meantime. Open it again first.' >&2; exit 9; }; cat ${shq(tmp)} > ${shq(abs)} && stat -L -c %Y -- ${shq(abs)}"
+            val cmd = "LC_ALL=C; [ \"\$(stat -L -c %Y -- ${shq(abs)})\" = ${file.mtime} ] || { echo 'This file was changed on the server in the meantime. Open it again first.' >&2; exit 9; }; old=\$(mktemp) || exit 1; cat ${shq(abs)} > \"\$old\" || { rm -f -- \"\$old\"; exit 1; }; if ! cat ${shq(tmp)} > ${shq(abs)}; then cat \"\$old\" > ${shq(abs)}; rm -f -- \"\$old\"; echo 'Saving failed (is the disk full?). The file is unchanged.' >&2; exit 1; fi; rm -f -- \"\$old\"; stat -L -c %Y -- ${shq(abs)}"
             val r = if (file.admin) sh.sudo(cmd) else exec.run(cmd)
             sh.result("edited", abs, r)
             return TextFile(abs, newText, bytes.size.toLong(), r.out.trim().toLongOrNull() ?: file.mtime, file.admin)

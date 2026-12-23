@@ -120,6 +120,19 @@ class ServerTest {
         val dl = File(dir, "terug"); assertEquals(6, b.download("Home", "proef/${f.name}", dl)); fails("no longer exists") { b.download("Home", "proef/weg", File(dir, "weg")) }; assertFalse(File(dir, "weg.part").exists())
         assertTrue(b.search("Home", "", "binair").size >= 2); fails("outside") { b.list("Home", "../../etc") }; b.delete("Home", "proef"); assertFalse(b.list("Home", "").entries.any { it.name == "proef" })
     }
+    @Test fun uploadNeverHidesAFileInAFolderAndKeepsPermissions() = server {
+        val b = backend(); val f = File(tmp(), "doel").apply { writeText("nieuw") }; runCatching { b.delete("Home", "proef2") }; b.mkdir("Home", "proef2"); b.mkdir("Home", "proef2/doel")
+        fails("already a folder") { b.upload("Home", "proef2", "doel", f) }; assertEquals("doel", b.exec.run("find ~/proef2 -mindepth 1 -printf '%P\\n'").out.trim(), "er mag niets achterblijven")
+        b.exec.run("rmdir ~/proef2/doel; printf oud > ~/proef2/doel; chmod 750 ~/proef2/doel"); b.upload("Home", "proef2", "doel", f); assertEquals("750 nieuw", b.exec.run("stat -c %a ~/proef2/doel | tr '\\n' ' '; cat ~/proef2/doel").out.trim()); b.delete("Home", "proef2")
+    }
+    @Test fun aFullDiskLeavesTheFileAsItWas() = server {
+        val b = backend(p = profile("sjef").copy(fileRoots = "/mnt/sd-vol")); val sh = SshShell(profile("sjef"), b.exec, pass, null)
+        val r = sh.sudo("mkdir -p /mnt/sd-vol && mount -t tmpfs -o size=64k,mode=777 tmpfs /mnt/sd-vol"); assumeTrue(r.exit == 0, "kan hier geen kleine schijf maken: ${r.err}")
+        try {
+            b.exec.run("head -c 20000 /dev/zero | tr '\\0' a > /mnt/sd-vol/x.txt"); val t = b.readText("/mnt/sd-vol", "x.txt")
+            fails("disk full") { b.writeText("/mnt/sd-vol", "x.txt", t, "b".repeat(200_000)) }; assertEquals(t.text, b.readText("/mnt/sd-vol", "x.txt").text)
+        } finally { sh.sudo("umount /mnt/sd-vol; rmdir /mnt/sd-vol") }
+    }
     @Test fun systemFilesCanBeEditedWithAdministratorRights() = server {
         val b = backend(p = profile("sjef").copy(fileRoots = "/etc")); b.exec.run("true"); val sh = SshShell(profile("sjef"), b.exec, pass, null); sh.sudo("printf 'geheim=1\\n' > /etc/sd-proef.conf; chmod 600 /etc/sd-proef.conf")
         val t = b.readText("/etc", "sd-proef.conf"); assertTrue(t.admin); assertEquals("geheim=1\n", t.text); b.writeText("/etc", "sd-proef.conf", t, "geheim=2\n")

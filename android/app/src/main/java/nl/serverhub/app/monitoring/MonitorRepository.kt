@@ -47,7 +47,7 @@ class MonitorRepository(
         job = scope.launch { loop() }
     }
 
-    fun stop() { scope.launch { store.activeProfile()?.let { flushMetrics(it.id) } }; job?.cancel(); job = null; ws?.cancel(); ws = null }
+    fun stop() { scope.launch { flushMetrics() }; job?.cancel(); job = null; ws?.cancel(); ws = null }
 
     /** Forceer onmiddellijk verversen (pull-to-refresh / na een actie). */
     suspend fun refreshNow() { runOnce(withSlow = true) }
@@ -69,7 +69,7 @@ class MonitorRepository(
         val profile = store.activeProfile()
         if (profile == null) { _conn.value = ConnState.NO_PROFILE; return false }
         // andere server gekozen: geen gegevens van de vorige laten staan
-        if (shownProfile != profile.id) { shownProfile = profile.id; _snapshot.value = Snapshot(); _history.value = emptyList(); live.value = emptyList(); _conn.value = ConnState.CONNECTING; slowAt = 0; lastUpdatesAt = 0; lastConnOk = null }
+        if (shownProfile != profile.id) { flushMetrics(); cachedAt = 0; shownProfile = profile.id; _snapshot.value = Snapshot(); _history.value = emptyList(); live.value = emptyList(); _conn.value = ConnState.CONNECTING; slowAt = 0; lastUpdatesAt = 0; lastConnOk = null }
         val withSlow = force || System.currentTimeMillis() - slowAt > 60_000
         val apps = store.apps.get()
         val wantUpdates = withSlow && System.currentTimeMillis() - lastUpdatesAt > 30 * 60_000L
@@ -81,6 +81,7 @@ class MonitorRepository(
             if (!withSlow && s.serverReachable) s.copy(docker = prev.docker, services = prev.services, backup = prev.backup, updates = prev.updates, reboot = prev.reboot, appHealth = prev.appHealth, appNames = prev.appNames)
             else if (s.serverReachable && s.updates == null) s.copy(updates = prev.updates) else s
         }
+        if (store.activeProfile()?.id != profile.id) return measure(true)   // tijdens het meten is een andere server gekozen
         _snapshot.value = snap
         _conn.value = if (snap.serverReachable) ConnState.ONLINE else ConnState.OFFLINE
         snap.system?.let { pushHistory(it) }
@@ -94,17 +95,18 @@ class MonitorRepository(
         return snap.serverReachable
     }
 
-    private val pending = ArrayList<nl.serverhub.app.serverapi.MetricSample>()
+    /** Per server: na wisselen mogen metingen van de vorige niet bij de nieuwe terechtkomen. */
+    private val pending = ArrayList<Pair<String, nl.serverhub.app.serverapi.MetricSample>>()
     private var lastFlush = 0L
-    private suspend fun recordMetric(profileId: String, s: nl.serverhub.app.serverapi.MetricSample) {
-        pending += s
-        if (pending.size >= 6 || System.currentTimeMillis() - lastFlush > 120_000) flushMetrics(profileId)
+    internal suspend fun recordMetric(profileId: String, s: nl.serverhub.app.serverapi.MetricSample) {
+        val n = synchronized(pending) { pending += profileId to s; pending.size }
+        if (n >= 6 || System.currentTimeMillis() - lastFlush > 120_000) flushMetrics()
     }
-    suspend fun flushMetrics(profileId: String) {
-        if (pending.isEmpty()) return
-        val add = pending.toList(); pending.clear(); lastFlush = System.currentTimeMillis()
+    suspend fun flushMetrics() {
+        val add = synchronized(pending) { pending.toList().also { pending.clear() } }; if (add.isEmpty()) return
+        lastFlush = System.currentTimeMillis()
         val cutoff = lastFlush - 24 * 3600_000L
-        store.metrics.update { m -> m + (profileId to ((m[profileId].orEmpty() + add).filter { it.t >= cutoff }.takeLast(3000))) }
+        store.metrics.update { m -> m + add.groupBy({ it.first }, { it.second }).mapValues { (id, l) -> (m[id].orEmpty() + l).filter { it.t >= cutoff }.takeLast(3000) } }
     }
 
     private fun pushHistory(s: SystemInfo) { _history.value = (_history.value + s).takeLast(90) }

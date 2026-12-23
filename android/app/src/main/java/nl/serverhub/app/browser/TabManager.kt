@@ -41,6 +41,8 @@ class BrowserTab(val id: String, title: String, url: String, val appId: String?)
     var webView: WebView? = null
     /** true zodra een pagina daadwerkelijk geladen is (voor sessieherstel: lazy laden) */
     var started = false
+    /** Android heeft de pagina gestopt (vastgelopen of geheugen op). Pas opnieuw openen als de gebruiker dat vraagt. */
+    var gone by mutableStateOf(false)
     /** Uitleg bij een geweigerd certificaat; Chromium meldt daarna zelf ook nog een (minder duidelijke) fout. */
     internal var refused = false
 }
@@ -111,7 +113,8 @@ class TabManager(private val hub: HubApp, private val store: HubStore, private v
 
     /** Laadt de pagina opnieuw. Een app die via SSH loopt krijgt zo nodig eerst een nieuwe tunnel. */
     fun retry(t: BrowserTab) {
-        t.error = null; val app = t.appId
+        t.error = null; if (t.gone) { t.gone = false; return }   // het scherm maakt een nieuwe weergave en laadt de pagina
+        val app = t.appId
         if (app == null || ".localhost" !in t.url) { t.webView?.let { if (it.url.isNullOrBlank()) it.loadUrl(t.url) else it.reload() }; return }
         t.loading = true
         scope.launch(Dispatchers.Main) {
@@ -219,6 +222,13 @@ class TabManager(private val hub: HubApp, private val store: HubStore, private v
                     is Certificates.Verdict.Refused -> { handler.cancel(); ErrorSink.log("certificate", v.why); if (tab.webView?.url.let { it == null || sameSite(it, error.url) }) { tab.refused = true; tab.error = v.why; tab.loading = false } }
                 }
             }
+        }
+
+        /** Zonder dit sluit Android de hele app af als één pagina vastloopt of het geheugen op is. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            tab.login = null; destroy(tab); tab.started = false; tab.loading = false; ErrorSink.log("browser", if (detail.didCrash()) "The page crashed" else "Android stopped the page to free memory")
+            if (tab.id == activeId) { tab.gone = true; tab.error = if (detail.didCrash()) "This page stopped working. Open it again." else "Your phone ran low on memory, so this page was closed. Open it again." }
+            return true
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {

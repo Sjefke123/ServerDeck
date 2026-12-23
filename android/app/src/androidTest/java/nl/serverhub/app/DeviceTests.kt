@@ -97,4 +97,28 @@ class DeviceTests {
         hub.store.profiles.set(listOf(server)); hub.secrets.put(SecretStore.sshPassword("p1"), "weg-ermee"); hub.restorePoints.create("manual"); hub.eraseAll()
         assertTrue(hub.store.profiles.get().isEmpty()); assertNull(hub.secrets.get(SecretStore.sshPassword("p1"))); assertTrue(hub.restorePoints.list().isEmpty())
     }
+
+    /** Een pagina die vastloopt mag de app niet meenemen. */
+    @Test fun vastgelopenPaginaLaatDeAppHeel() {
+        val main = InstrumentationRegistry.getInstrumentation(); lateinit var tab: nl.serverhub.app.browser.BrowserTab
+        main.runOnMainSync { tab = hub.tabs.openUrl("about:blank"); hub.tabs.webViewFor(tab, ctx).loadUrl("chrome://crash") }
+        val until = System.currentTimeMillis() + 30_000; while (!tab.gone && System.currentTimeMillis() < until) Thread.sleep(200)
+        assertTrue("de tab hoort te melden dat de pagina gestopt is", tab.gone); assertNull(tab.webView); assertTrue(tab.error!!.contains("Open it again"))
+        main.runOnMainSync { hub.tabs.retry(tab); assertFalse(tab.gone); assertNotNull(hub.tabs.webViewFor(tab, ctx)); hub.tabs.closeAll() }
+    }
+
+    /** Telefoons slaan een staande foto liggend op, met een aantekening. */
+    @Test fun staandeFotoStaatRechtop() = runBlocking {
+        val f = File(ctx.cacheDir, "proef.jpg"); f.outputStream().use { android.graphics.Bitmap.createBitmap(80, 40, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        android.media.ExifInterface(f.path).apply { setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6"); saveAttributes() }
+        val b = nl.serverhub.app.files.PhotoCache.show(f, f.name, 256)!!; assertEquals(40 to 80, b.width to b.height)
+        f.writeText("geen foto"); assertNull(nl.serverhub.app.files.PhotoCache.show(f, f.name, 256))
+    }
+
+    /** Metingen van de vorige server horen niet in de grafiek van de volgende. */
+    @Test fun metingenBlijvenBijHunEigenServer() = runBlocking {
+        val now = System.currentTimeMillis(); hub.store.metrics.set(emptyMap()); val s = { t: Long -> nl.serverhub.app.serverapi.MetricSample(t, true, 1.0, 1.0) }
+        hub.monitor.recordMetric("p1", s(now)); hub.monitor.recordMetric("p2", s(now + 1)); hub.monitor.flushMetrics()
+        val m = hub.store.metrics.get(); assertEquals(listOf(now), m["p1"]!!.map { it.t }); assertEquals(listOf(now + 1), m["p2"]!!.map { it.t })
+    }
 }

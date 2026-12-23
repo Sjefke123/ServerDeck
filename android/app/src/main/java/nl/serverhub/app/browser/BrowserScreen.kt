@@ -93,7 +93,7 @@ fun BrowserScreen(nav: NavHostController) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tab == null) Empty(Icons.Rounded.Public, "No open tabs", "Open one of your apps, or enter an address yourself.") { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { OutlineButton("Enter an address") { address = true }; PrimaryButton("Go to apps", Icons.Rounded.Apps) { host.go(PageId.APPS) } } }
             else {
-                key(tab.id) {
+                if (!tab.gone) key(tab.id) {
                     val box = remember { FrameLayout(ctx).apply { importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES } }
                     AndroidView({ box }, Modifier.fillMaxSize(), update = { c ->
                         val wv = mgr.webViewFor(tab, ctx); (wv.context as? android.content.MutableContextWrapper)?.baseContext = ctx

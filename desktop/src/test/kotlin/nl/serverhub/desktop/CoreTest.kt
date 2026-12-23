@@ -159,4 +159,14 @@ class OriginCheckTest {
         assertEquals("nieuw", l.state.orNull); assertEquals(2, reads); l.reload(true); kotlinx.coroutines.delay(10); l.poll(); kotlinx.coroutines.delay(150); assertEquals(3, reads)
     }
     @Test fun consoleUsesSudoOnlyWhenNeededAndQuotesTheName() { val c = nl.serverhub.ui.consoleCommand("a b"); assertTrue("sudo docker" in c && "'a b'" in c, c) }
+
+    /** Telefoons slaan een staande foto liggend op, met een aantekening (EXIF) erbij. */
+    @Test fun uprightPhoto() {
+        val pic = java.awt.image.BufferedImage(80, 40, java.awt.image.BufferedImage.TYPE_INT_RGB); for (y in 0 until 40) for (x in 0 until 40) pic.setRGB(x, y, 0xFF0000)   // links rood
+        val jpg = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(pic, "jpg", it) }.toByteArray()
+        val exif = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), 0, 34) + "Exif\u0000\u0000MM\u0000*".toByteArray() + byteArrayOf(0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0)
+        val img = decodePhoto(jpg.copyOfRange(0, 2) + exif + jpg.copyOfRange(2, jpg.size)); assertEquals(40 to 80, img.width to img.height)
+        val px = IntArray(40 * 80).also { img.readPixels(it) }; fun red(x: Int, y: Int) = (px[y * 40 + x] shr 16) and 255
+        assertTrue(red(20, 10) > 200 && red(20, 70) < 50, "wat links was hoort nu boven te staan"); assertTrue("cannot be shown" in assertFailsWith<IllegalStateException> { decodePhoto("geen foto".toByteArray()) }.message!!)
+    }
 }

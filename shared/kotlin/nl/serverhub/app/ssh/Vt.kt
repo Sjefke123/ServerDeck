@@ -37,6 +37,8 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
     var appCursorKeys = false; private set
     var bracketedPaste = false; private set
     private var autowrap = true
+    private var insert = false
+    private var lastCp = 32
     var title: String = ""; private set
     @Volatile var version = 0L; private set
 
@@ -61,27 +63,32 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
     @Synchronized fun resize(newCols: Int, newRows: Int) {
         val nc = newCols.coerceAtLeast(2); val nr = newRows.coerceAtLeast(2)
         if (nc == cols && nr == rows) return
-        main = reshape(main, nc, nr, keepBottom = true); alt = reshape(alt, nc, nr, keepBottom = false)
+        // de cursor van het hoofdscherm: tijdens vim of htop is dat de bewaarde
+        val cy = if (altActive) savedY else y
+        // Kleiner (toetsenbord open): eerst de lege regels ónder de cursor weg, pas dan schuift de bovenkant naar de geschiedenis. Groter: haal die terug.
+        val up = (cy + 1 - nr).coerceAtLeast(0); val back = if (nr > rows && cy == rows - 1) minOf(nr - rows, scrollback.size) else 0
+        repeat(up) { pushScrollback(main.row(it)) }
+        val history = List(back) { scrollback.removeLast() }.reversed()
+        main = reshape(main, nc, nr, up, history); alt = reshape(alt, nc, nr, 0, emptyList())
+        savedY += back - up; if (!altActive) y += back - up
         scr = if (altActive) alt else main
         cols = nc; rows = nr; top = 0; bottom = nr - 1
         x = x.coerceIn(0, nc - 1); y = y.coerceIn(0, nr - 1); pendingWrap = false; version++
     }
 
-    private fun reshape(old: Screen, nc: Int, nr: Int, keepBottom: Boolean): Screen {
-        val n = Screen(nc, nr)
-        var shiftRows = 0
-        if (keepBottom && old.rows > nr) { // te weinig regels: bovenste regels naar scrollback, cursor volgt
-            shiftRows = old.rows - nr
-            if (old === main) for (i in 0 until shiftRows) pushScrollback(old.row(i))
-            y = (y - shiftRows).coerceAtLeast(0)
-        }
-        val cc = minOf(old.cols, nc)
-        for (r in 0 until minOf(old.rows - shiftRows, nr)) {
-            val src = (r + shiftRows) * old.cols; val dst = r * nc
+    /** [up]: zoveel regels vallen bovenaan weg; [history]: deze komen er bovenaan juist bij. */
+    private fun reshape(old: Screen, nc: Int, nr: Int, up: Int, history: List<Row>): Screen {
+        val n = Screen(nc, nr); val cc = minOf(old.cols, nc)
+        history.forEachIndexed { r, h -> val k = minOf(h.cp.size, nc); h.cp.copyInto(n.cp, r * nc, 0, k); h.fg.copyInto(n.fg, r * nc, 0, k); h.bg.copyInto(n.bg, r * nc, 0, k); h.at.copyInto(n.at, r * nc, 0, k) }
+        for (r in 0 until minOf(old.rows - up, nr - history.size)) {
+            val src = (r + up) * old.cols; val dst = (r + history.size) * nc
             System.arraycopy(old.cp, src, n.cp, dst, cc); System.arraycopy(old.fg, src, n.fg, dst, cc); System.arraycopy(old.bg, src, n.bg, dst, cc); System.arraycopy(old.at, src, n.at, dst, cc)
         }
         return n
     }
+
+    /** De verbinding is weg: een programma als vim kan het scherm niet meer zelf netjes achterlaten. */
+    @Synchronized fun release() { if (altActive) { useAlt(false, clear = false); restoreCursor() }; pfg = -1; pbg = -1; pat = 0; top = 0; bottom = rows - 1; g0 = 'B'; g1 = 'B'; shift = false; insert = false; autowrap = true; cursorVisible = true; appCursorKeys = false; bracketedPaste = false; st = St.GROUND; version++ }
 
     // ---------- parser ----------
     private fun step(cp: Int) {
@@ -146,8 +153,9 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
         if (p.isNotEmpty() && p[0] in "?>=<") { prefix = p[0]; p = p.substring(1) }
         val inter = p.takeLastWhile { it in " !\"#$%&'" }
         p = p.dropLast(inter.length)
-        val a = if (p.isEmpty()) emptyList() else p.replace(':', ';').split(';').map { it.toIntOrNull() }
+        val a = if (p.isEmpty()) emptyList() else p.split(';').map { it.substringBefore(':').toIntOrNull() }
         fun n(i: Int, def: Int) = (a.getOrNull(i) ?: def).let { if (it == 0 && def == 1) 1 else it }
+        if (prefix != ' ' && final !in "hlc" || inter.isNotEmpty()) return   // vragen en instellingen van andere terminals (bv. kleurmodus van vim), geen opmaak
         pendingWrap = pendingWrap && final in "mhl"   // de meeste bewegingen heffen een uitgestelde wrap op
         when (final) {
             'A' -> y = maxOf(if (y >= top) top else 0, y - n(0, 1))
@@ -164,7 +172,9 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
             'L' -> insertLines(n(0, 1)); 'M' -> deleteLines(n(0, 1))
             '@' -> insertChars(n(0, 1)); 'P' -> deleteChars(n(0, 1)); 'X' -> eraseChars(n(0, 1))
             'S' -> repeat(n(0, 1)) { scrollUp() }; 'T' -> repeat(n(0, 1)) { scrollDown() }
-            'm' -> sgr(a)
+            'I' -> repeat(minOf(n(0, 1), cols)) { tab() }; 'Z' -> repeat(minOf(n(0, 1), cols)) { x = maxOf(0, (x - 1) / 8 * 8) }
+            'b' -> repeat(minOf(n(0, 1), cols * rows)) { put(lastCp) }   // laatste teken herhalen: htop en ncurses tekenen daar lijnen mee
+            'm' -> if (':' in p) p.split(';').forEach(::sgrParts) else sgr(a)
             'r' -> { val t = n(0, 1) - 1; val b = (a.getOrNull(1) ?: rows).let { if (it == 0) rows else it } - 1; if (t < b && b < rows) { top = t; bottom = b }; x = 0; y = 0 }
             's' -> if (prefix == ' ') saveCursor()
             'u' -> if (prefix == ' ') restoreCursor()
@@ -179,6 +189,7 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
     }
 
     private fun setModes(a: List<Int?>, on: Boolean, prefix: Char) {
+        if (prefix == ' ') { if (4 in a) insert = on; return }
         if (prefix != '?') return
         for (m in a) when (m) {
             1 -> appCursorKeys = on
@@ -197,6 +208,17 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
         altActive = on; scr = if (on) alt else main
         if (on && clear) { for (i in scr.cp.indices) { scr.cp[i] = 32; scr.fg[i] = -1; scr.bg[i] = -1; scr.at[i] = 0 } }
         top = 0; bottom = rows - 1; pendingWrap = false
+    }
+
+    /** Opmaak met dubbele punten: `4:3` is een golflijn, `38:2::r:g:b` een kleur. */
+    private fun sgrParts(part: String) {
+        val v = part.split(':').map { it.toIntOrNull() }
+        when {
+            v.size == 1 -> sgr(v)
+            v[0] == 4 -> sgr(listOf(if (v[1] == 0) 24 else 4))
+            (v[0] == 38 || v[0] == 48) && v[1] == 2 -> sgr(listOf(v[0], 2) + v.drop(2).takeLast(if (v.size >= 6) v.size - 3 else 3).take(3))
+            v[0] == 38 || v[0] == 48 -> sgr(v)
+        }
     }
 
     private fun sgr(a: List<Int?>) {
@@ -230,6 +252,7 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
         val w = charWidth(cp); if (w == 0) return
         if (pendingWrap && autowrap) { x = 0; lineFeed(); pendingWrap = false }
         if (w == 2 && x == cols - 1) { if (autowrap) { clearCell(x, y); x = 0; lineFeed() } else return }
+        lastCp = cp0; if (insert) insertChars(w)
         val i = idx(x, y)
         scr.cp[i] = cp; scr.fg[i] = pfg; scr.bg[i] = pbg; scr.at[i] = pat
         if (w == 2) { scr.cp[i + 1] = -1; scr.fg[i + 1] = pfg; scr.bg[i + 1] = pbg; scr.at[i + 1] = pat }
@@ -301,7 +324,7 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
 
     private fun reset() {
         scr = main; altActive = false; for (i in main.cp.indices) { main.cp[i] = 32; main.fg[i] = -1; main.bg[i] = -1; main.at[i] = 0 }
-        x = 0; y = 0; pfg = -1; pbg = -1; pat = 0; top = 0; bottom = rows - 1; g0 = 'B'; g1 = 'B'; shift = false; cursorVisible = true; appCursorKeys = false; bracketedPaste = false; autowrap = true; pendingWrap = false
+        x = 0; y = 0; pfg = -1; pbg = -1; pat = 0; top = 0; bottom = rows - 1; g0 = 'B'; g1 = 'B'; shift = false; cursorVisible = true; appCursorKeys = false; bracketedPaste = false; autowrap = true; insert = false; pendingWrap = false
     }
 
     companion object {
@@ -310,14 +333,28 @@ class Vt(cols0: Int = 80, rows0: Int = 24, private val maxScrollback: Int = 2000
             0x23BA, 0x23BB, 0x2500, 0x23BC, 0x23BD, 0x251C, 0x2524, 0x2534, 0x252C, 0x2502, 0x2264, 0x2265, 0x03C0, 0x2260, 0x00A3, 0x00B7,
         ) // index 0 = 0x5F
 
+        /** Brede tekens volgens Unicode (begin, eind+1, begin, eind+1, …); zo tellen programma's op de server ze ook. */
+        private val WIDE = intArrayOf(
+            0x1100, 0x1160, 0x231A, 0x231C, 0x2329, 0x232B, 0x23E9, 0x23ED, 0x23F0, 0x23F1, 0x23F3, 0x23F4, 0x25FD, 0x25FF,
+            0x2614, 0x2616, 0x2648, 0x2654, 0x267F, 0x2680, 0x2693, 0x2694, 0x26A1, 0x26A2, 0x26AA, 0x26AC, 0x26BD, 0x26BF,
+            0x26C4, 0x26C6, 0x26CE, 0x26CF, 0x26D4, 0x26D5, 0x26EA, 0x26EB, 0x26F2, 0x26F4, 0x26F5, 0x26F6, 0x26FA, 0x26FB,
+            0x26FD, 0x26FE, 0x2705, 0x2706, 0x270A, 0x270C, 0x2728, 0x2729, 0x274C, 0x274D, 0x274E, 0x274F, 0x2753, 0x2756,
+            0x2757, 0x2758, 0x2795, 0x2798, 0x27B0, 0x27B1, 0x27BF, 0x27C0, 0x2B1B, 0x2B1D, 0x2B50, 0x2B51, 0x2B55, 0x2B56,
+            0x2E80, 0x303F, 0x3041, 0x4DC0, 0x4E00, 0xA4D0, 0xA960, 0xA97D, 0xAC00, 0xD7A4, 0xF900, 0xFB00, 0xFE10, 0xFE1A,
+            0xFE30, 0xFE70, 0xFF01, 0xFF61, 0xFFE0, 0xFFE7, 0x1F004, 0x1F005, 0x1F0CF, 0x1F0D0, 0x1F18E, 0x1F18F, 0x1F191, 0x1F19B,
+            0x1F200, 0x1F321, 0x1F32D, 0x1F336, 0x1F337, 0x1F37D, 0x1F37E, 0x1F394, 0x1F3A0, 0x1F3CB, 0x1F3CF, 0x1F3D4, 0x1F3E0, 0x1F3F1,
+            0x1F3F4, 0x1F3F5, 0x1F3F8, 0x1F43F, 0x1F440, 0x1F441, 0x1F442, 0x1F4FD, 0x1F4FF, 0x1F53E, 0x1F54B, 0x1F54F, 0x1F550, 0x1F568,
+            0x1F57A, 0x1F57B, 0x1F595, 0x1F597, 0x1F5A4, 0x1F5A5, 0x1F5FB, 0x1F650, 0x1F680, 0x1F6C6, 0x1F6CC, 0x1F6CD, 0x1F6D0, 0x1F6D3,
+            0x1F6D5, 0x1F6D8, 0x1F6DC, 0x1F6E0, 0x1F6EB, 0x1F6ED, 0x1F6F4, 0x1F6FD, 0x1F7E0, 0x1F7EC, 0x1F7F0, 0x1F7F1, 0x1F90C, 0x1F93B,
+            0x1F93C, 0x1F946, 0x1F947, 0x1FA00, 0x1FA70, 0x1FB00, 0x20000, 0x3FFFE,
+        )
+
         /** Breedte van een teken in cellen: 0 (combineren), 1 of 2 (CJK/emoji). */
         fun charWidth(cp: Int): Int {
             if (cp == 0x200D || cp in 0xFE00..0xFE0F || cp in 0x0300..0x036F || cp in 0x20D0..0x20FF) return 0
             val t = Character.getType(cp)
             if (t == Character.NON_SPACING_MARK.toInt() || t == Character.ENCLOSING_MARK.toInt() || t == Character.FORMAT.toInt()) return 0
-            if (cp in 0x1100..0x115F || cp in 0x2E80..0xA4CF || cp in 0xAC00..0xD7A3 || cp in 0xF900..0xFAFF || cp in 0xFE30..0xFE6F || cp in 0xFF00..0xFF60 || cp in 0xFFE0..0xFFE6 ||
-                cp in 0x1F300..0x1F64F || cp in 0x1F680..0x1F6FF || cp in 0x1F900..0x1F9FF || cp in 0x1FA70..0x1FAFF || cp in 0x20000..0x3FFFD) return 2
-            return 1
+            return if (WIDE.binarySearch(cp).let { if (it >= 0) it % 2 == 0 else (-it - 1) % 2 == 1 }) 2 else 1
         }
     }
 }

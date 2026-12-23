@@ -434,6 +434,27 @@ class VtTest {
     @Test fun resizeKeepsBottomAndMovesTopToScrollback() {
         val v = nl.serverhub.app.ssh.Vt(10, 4); v.feed("1\r\n2\r\n3\r\n4"); v.resize(10, 2); assertEquals(listOf("3", "4"), lines(v)); assertEquals(listOf("1", "2"), v.snapshot().scrollback.map { it.text() }); assertEquals(1, v.y)
     }
+    /** Toetsenbord open en weer dicht: wat er stond blijft staan, en de cursor blijft bij de prompt. */
+    @Test fun openingTheKeyboardKeepsShortOutputOnScreen() {
+        val v = nl.serverhub.app.ssh.Vt(10, 10); v.feed("een\r\ntwee\r\n$ "); v.resize(10, 5); assertEquals(listOf("een", "twee", "$", "", ""), lines(v)); assertEquals(2, v.y); assertTrue(v.snapshot().scrollback.isEmpty())
+        v.resize(10, 10); assertEquals("een", lines(v)[0]); assertEquals(2, v.y)
+        val w = nl.serverhub.app.ssh.Vt(10, 6); w.feed("1\r\n2\r\n3\r\n4\r\n5\r\n6"); w.resize(10, 3); assertEquals(listOf("4", "5", "6"), lines(w)); w.resize(10, 6); assertEquals(listOf("1", "2", "3", "4", "5", "6"), lines(w)); assertEquals(5, w.y); assertTrue(w.snapshot().scrollback.isEmpty())
+    }
+    @Test fun keyboardDuringVimDoesNotMoveTheShell() {
+        val v = nl.serverhub.app.ssh.Vt(10, 8); v.feed("a\r\nb\r\n$ vim"); v.feed("\u001B[?1049h\u001B[2J\u001B[8;1Hstatus"); v.resize(10, 4); v.resize(10, 8); v.feed("\u001B[?1049l"); assertEquals(listOf("a", "b", "$ vim"), lines(v).take(3)); assertEquals(2, v.y); assertEquals(5, v.x)
+    }
+    @Test fun repeatInsertAndBackTab() {
+        val v = nl.serverhub.app.ssh.Vt(20, 3); v.feed("\u001B(0q\u001B[4b\u001B(B"); assertEquals("─────", lines(v)[0]); v.feed("\r\nabcd\u001B[2;2H\u001B[4hXY\u001B[4lZ"); assertEquals("aXYZcd", lines(v)[1])
+        v.feed("\u001B[3;18H\u001B[Z"); assertEquals(16, v.x); v.feed("\u001B[Z"); assertEquals(8, v.x)
+    }
+    @Test fun settingsOfOtherTerminalsAreNotFormatting() {
+        val v = nl.serverhub.app.ssh.Vt(20, 3); v.feed("x\u001B[>4;2m\u001B[?1;1;0SA"); assertEquals("xA", lines(v)[0]); assertEquals(0, v.snapshot().screen[0].at[1])
+        v.feed("\u001B[4:3mB\u001B[4:0mC\u001B[38:2::1:2:3mD\u001B[38:5:200mE\u001B[38:2:4:5:6mF"); val r = v.snapshot().screen[0]; assertEquals(8, r.at[2]); assertEquals(0, r.at[3]); assertEquals(0x01010203, r.fg[4]); assertEquals(200, r.fg[5]); assertEquals(0x01040506, r.fg[6])
+    }
+    @Test fun lostConnectionLeavesFullScreenPrograms() {
+        val v = nl.serverhub.app.ssh.Vt(20, 3); v.feed("$ htop\u001B[?1049h\u001B[?1h\u001B[?25l\u001B[2Jhtop"); v.release(); assertFalse(v.altActive); assertFalse(v.appCursorKeys); assertTrue(v.cursorVisible); assertEquals("$ htop", lines(v)[0])
+    }
+    @Test fun characterWidthsMatchTheServer() { val w = nl.serverhub.app.ssh.Vt.Companion::charWidth; "✅❌⚡⏳⭐你한🚀🎉".codePoints().forEach { assertEquals(String(Character.toChars(it)), 2, w(it)) }; "a✓✗●│…→⚠☁é█".codePoints().forEach { assertEquals(String(Character.toChars(it)), 1, w(it)) } }
     @Test fun surrogatePairsAndSplitInput() { val v = nl.serverhub.app.ssh.Vt(10, 1); v.feed("\uD83D\uDE00x"); assertEquals(0x1F600, v.snapshot().screen[0].cp[0]) }
     @Test fun modesAndOsc() {
         val v = nl.serverhub.app.ssh.Vt(10, 2); v.feed("\u001B[?25l\u001B[?1h\u001B[?2004h\u001B]0;My Title\u0007x"); assertFalse(v.cursorVisible); assertTrue(v.appCursorKeys); assertTrue(v.bracketedPaste); assertEquals("My Title", v.title); assertEquals("x", lines(v)[0])
