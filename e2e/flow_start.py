@@ -24,14 +24,14 @@ def _():
     t = time.time(); states = []
     while time.time() - t < 45:
         l = texts()
-        if f"ServerDeck {NEW} is ready" in l: POPUP.append(1); shot("update-melding"); tap("Later", exact=True); gone("is ready"); continue   # kan meteen na het inloggen al komen
+        if f"ServerDeck {NEW} is ready" in l: POPUP.append(1); shot("update-melding"); tap("Later", exact=True); gone("Update now"); continue   # kan meteen na het inloggen al komen
         s = [x for x in l if x in ("Offline", "Online") or x.startswith("Connecting to")]; states += s[:1]
         assert "Offline" not in s, f"even 'Offline' te zien: {states}"
         if "Online" in s: break
     print("volgorde:", states, f"na {time.time()-t:.0f}s"); assert "Online" in states, f"geen Online: {l[:40]}"; shot("home")
 @step("Melding dat er een nieuwe versie is, pas na het inloggen")
 def _():
-    if not POPUP: wait(f"ServerDeck {NEW} is ready", 60); shot("update-melding"); tap("Later", exact=True); gone("is ready")
+    if not POPUP: wait(f"ServerDeck {NEW} is ready", 60); shot("update-melding"); tap("Later", exact=True); gone("Update now")
 @step("Er is maar één server")
 def _(): more("Servers"); l = [x for x in texts() if x == f"sjef@{HOST}"]; shot("servers"); assert len(l) == 1, f"{len(l)} servers"
 @step("Home met meters en apps")

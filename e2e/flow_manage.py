@@ -17,7 +17,7 @@ def _():
 def _():
     press(wait(SONARR, 10, True)); wait("Compose project", 20); shot("docker-details"); tap("Everything (JSON)", exact=True); time.sleep(2); shot("docker-json"); tap("Close", exact=True)
     press(beside(SONARR, "More")); shot("docker-menu"); tap("Show log", exact=True); wait("lines", 20); time.sleep(3); shot("docker-log"); assert SONARR in " ".join(texts()); back()
-    page("Docker"); wait("containers running", 40); edit("Search containers", "sonarr"); time.sleep(1); press(beside(SONARR, "More")); tap("Open a console inside", exact=True); wait("Terminal keyboard input", 20); wait("password for", 30); type_text(PW); key(66); time.sleep(4); type_text("cat /etc/os-release > /tmp/binnen; hostname > /tmp/naam"); key(66)
+    page("Docker"); wait("containers running", 40); edit("Search containers", "sonarr"); time.sleep(1); press(beside(SONARR, "More")); tap("Open a console inside", exact=True); wait("Terminal keyboard input", 20); wait(["password for", "Password:"], 30); type_text(PW); key(66); time.sleep(4); type_text("cat /etc/os-release > /tmp/binnen; hostname > /tmp/naam"); key(66)
     until("opdracht in de container", 20, lambda: server(f"docker exec {SONARR} cat /tmp/naam 2>/dev/null")); hide_keyboard(); shot("docker-console"); tap("Close this terminal", exact=True); tap("Back", exact=True)
 @step("Docker: images, volumes en netwerken")
 def _():
@@ -132,7 +132,9 @@ def _():
             if not seen("Unlock ServerDeck") and not seen("Unlock", True): break
             if seen("Unlock", True) and not seen("Unlock ServerDeck"): tap("Unlock", exact=True)
             wait("Unlock ServerDeck", 15); time.sleep(2); type_text("1234"); key(66); time.sleep(4)
-        shot("slot-open"); assert seen("Lock ServerDeck") or seen("Appearance") or seen("Trusted servers"), texts()[:30]; press(scroll_to("Lock ServerDeck", exact=True)); time.sleep(1)
+        shot("slot-open"); assert not seen("Unlock", True) and (seen("Lock ServerDeck") or seen("Online", True)), texts()[:30]
+        if not seen("Lock ServerDeck"): more("Settings")
+        press(scroll_to("Lock ServerDeck", exact=True)); time.sleep(1)
     finally: sh("locksettings clear --old 1234")
 @step("Tweede server zonder beheerdersrechten; niets loopt door elkaar")
 def _():

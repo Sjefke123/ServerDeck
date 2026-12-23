@@ -337,7 +337,7 @@ fun PageHeader(title: String, subtitle: String? = null, search: (@Composable (Mo
         Row(Modifier.padding(start = if (back != null) 4.dp else 16.dp, end = 8.dp).heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) { if (back != null) IconBtn(Icons.Rounded.ArrowBack, "Back", tint = deck.text, onClick = back); PageTitle(title, subtitle) }
         CompositionLocalProvider(LocalSideways provides true) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions) }
     }, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) { m, c ->
-        val w = c.maxWidth; val want = m[1].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity); val inline = want <= 118.dp.roundToPx(); val loose = c.copy(minWidth = 0, minHeight = 0)
+        val w = c.maxWidth; val want = m[1].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity); val inline = want <= 118.dp.roundToPx() || m[0].maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) + want <= w; val loose = c.copy(minWidth = 0, minHeight = 0)
         val act = m[1].measure(loose.copy(maxWidth = if (inline) want else w)); val head = m[0].measure(loose.copy(maxWidth = if (inline) (w - act.width).coerceAtLeast(0) else w))
         val h = if (inline) maxOf(head.height, act.height) else head.height + act.height
         layout(w, h) { head.place(0, if (inline) (h - head.height) / 2 else 0); if (inline) act.place(w - act.width, (h - act.height) / 2) else act.place(0, head.height) }

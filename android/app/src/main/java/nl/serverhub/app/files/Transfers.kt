@@ -21,7 +21,7 @@ class Transfers(private val scope: CoroutineScope) {
     fun start(name: String, total: Long, upload: Boolean, toasts: Toasts, done: String, after: () -> Unit = {}, block: suspend (Item) -> Unit) {
         val item = Item(name, total, upload); items.add(item)
         item.job = scope.launch(Dispatchers.Main) {
-            try { block(item); toasts.show(done) } catch (e: CancellationException) { toasts.show("$name: stopped") } catch (e: Exception) { toasts.show("$name: ${friendly(e)}", true) }
+            try { block(item); toasts.show(done) } catch (e: CancellationException) { toasts.show("$name: stopped") } catch (e: Exception) { nl.serverhub.app.diagnostics.ErrorSink.log("transfer", friendly(e)); toasts.show("$name: ${friendly(e)}", true) }
             finally { items.remove(item); after() }
         }
     }

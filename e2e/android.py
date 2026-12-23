@@ -168,6 +168,8 @@ def step(name, must=False, running=True):
             try:
                 f = re.sub(r"\W+", "-", name)[:40]; shot("FOUT-" + f); open(f"{OUT}/{count:02d}-FOUT-{f}.xml", "w").write(adb("exec-out", "uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml"))
             except Exception: pass
+            log = [x for x in adb("logcat", "-d", "-v", "time", "-t", "3000").splitlines() if ("serverhub" in x.lower() or "ServerDeck" in x or "Exception" in x) and " D/" not in x]
+            print("   logboek:", *[x[:260].replace(PW, "***") for x in log[-12:]], sep="\n   ", flush=True)
             if must: print("Zonder deze stap heeft de rest geen zin."); finish()
         return fn
     return deco

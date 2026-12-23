@@ -48,8 +48,8 @@ fun FilesScreen(conn: HubLink, host: HubHost, leave: () -> Unit) {
     var order by remember { mutableStateOf(Order.entries[prefs.getInt("order", 0).coerceIn(0, 2)]) }; var hidden by remember { mutableStateOf(prefs.getBoolean("hidden", false)) }; var gallery by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }; var query by remember { mutableStateOf("") }; var hits by remember { mutableStateOf<Load<List<FileEntry>>?>(null) }
     var dialog by remember { mutableStateOf<Pair<String, FileEntry?>?>(null) }; var open by remember { mutableStateOf<FileEntry?>(null) }; var photo by remember { mutableStateOf<FileEntry?>(null) }; var replace by remember { mutableStateOf<List<Pair<Uri, Pair<String, Long>>>?>(null) }; var other by remember { mutableStateOf<FileEntry?>(null) }
-    val listing = rememberLoader(conn.profile.id, root, path) { root?.let { b.list(it, path) } }; val list = rememberLazyListState()
-    fun go(r: String?, p: String) { root = r; path = p; sel.clear(); searching = false; query = ""; hits = null }
+    val listing = rememberLoader(conn.profile.id, root, path) { root?.let { b.list(it, path) } }; val list = rememberLazyListState(); var reveal by remember { mutableStateOf<String?>(null) }
+    fun go(r: String?, p: String) { root = r; path = p; sel.clear(); searching = false; query = ""; hits = null; reveal = null }
     fun up() { if (sel.isNotEmpty()) sel.clear() else if (searching) { searching = false; query = ""; hits = null } else if (path.isNotEmpty()) go(root, path.substringBeforeLast('/', "")) else if (root != null) go(null, "") else leave() }
     BackHandler(root != null) { up() }
     LaunchedEffect(root, path) { list.scrollToItem(0) }
@@ -59,17 +59,20 @@ fun FilesScreen(conn: HubLink, host: HubHost, leave: () -> Unit) {
         val by: Comparator<FileEntry> = when (order) { Order.NAME -> compareBy(NaturalOrder) { it.name }; Order.SIZE -> compareByDescending { it.size }; Order.DATE -> compareByDescending { it.mtime } }
         src.sortedWith(compareByDescending<FileEntry> { it.isDir }.then(by))
     }
+    // iets nieuws kan boven of onder het zichtbare deel van de lijst vallen: ga ernaartoe
+    LaunchedEffect(entries, reveal) { val i = entries.indexOfFirst { it.path == reveal }; if (i >= 0) { val seen = list.layoutInfo.visibleItemsInfo.any { it.key == reveal }; reveal = null; if (!seen) list.scrollToItem((i - 2).coerceAtLeast(0)) } }
+    fun inside(name: String) = if (path.isEmpty()) name else "$path/$name"
     fun reload() = listing.reload(true)
     fun act(done: String?, f: suspend () -> String?) = scope.act(host.toasts, done, { reload() }, f)
 
     // --- op- en downloaden
-    fun upload(l: List<Pair<Uri, Pair<String, Long>>>) { val r = root ?: return; val p = path; l.forEach { (u, n) -> hub.transfers.start(n.first, n.second, true, host.toasts, "${n.first} uploaded", ::reload) { t ->
-        val tmp = withContext(Dispatchers.IO) { File.createTempFile("up", null, ctx.cacheDir) }
+    fun upload(l: List<Pair<Uri, Pair<String, Long>>>) { val r = root ?: return; val p = path; reveal = l.firstOrNull()?.let { inside(it.second.first) }; l.forEach { (u, n) -> hub.transfers.start(n.first, n.second, true, host.toasts, "${n.first} uploaded", ::reload) { t ->
+        val tmp = withContext(Dispatchers.IO) { File.createTempFile("upload", null, ctx.cacheDir) }
         try { withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(u)!!.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } } }; b.upload(r, p, n.first, tmp) { x -> t.done = x } } finally { tmp.delete() } } } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> val l = uris.map { it to nameAndSize(ctx, it) }; val have = listing.state.orNull?.entries.orEmpty().map { it.name }.toSet(); if (l.any { it.second.first in have }) replace = l else upload(l) }
     var saving by remember { mutableStateOf<FileEntry?>(null) }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> val e = saving; saving = null; val r = root; if (uri != null && e != null && r != null) hub.transfers.start(e.name, if (e.isDir) -1 else e.size, false, host.toasts, "${e.name} saved") { t ->
-        val tmp = withContext(Dispatchers.IO) { File.createTempFile("down", null, ctx.cacheDir) }
+        val tmp = withContext(Dispatchers.IO) { File.createTempFile("download", null, ctx.cacheDir) }
         try { if (e.isDir) b.downloadFolder(r, e.path, tmp) else b.download(r, e.path, tmp) { x -> t.done = x }; withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)!!.use { o -> tmp.inputStream().use { it.copyTo(o) } } } } finally { tmp.delete() } } }
     fun download(e: FileEntry) { saving = e; saver.launch(if (e.isDir) "${e.name}.tar.gz" else e.name) }
     /** Ophalen en aan een andere app geven. */
@@ -115,9 +118,9 @@ fun FilesScreen(conn: HubLink, host: HubHost, leave: () -> Unit) {
     val d = dialog
     when (d?.first) {
         "delete" -> { val l = d.second?.let { listOf(it) } ?: entries.filter { it.path in sel }; if (l.isEmpty()) dialog = null else ConfirmDialog(if (l.size == 1) "Delete ${l[0].name}?" else "Delete ${l.size} items?", "This is removed from your server for good; there is no recycle bin." + if (l.any { it.isDir }) " Everything inside the folder${if (l.size > 1) "s" else ""} goes too." else "", "Delete", true, onYes = { val r = root!!; sel.clear(); act("Deleted") { l.forEach { b.delete(r, it.path) }; null } }, onDismiss = { dialog = null }) }
-        "mkdir" -> InputDialog("New folder", "Name", "", "Create", { n -> val r = root!!; val p = path; if ('/' in n) host.toasts.show("A name cannot contain “/”.", true) else act("Folder made") { b.mkdir(r, if (p.isEmpty()) n else "$p/$n"); null } }, { dialog = null })
-        "newfile" -> InputDialog("New text file", "Name", "", "Create", { n -> val r = root!!; val p = path; if ('/' in n) host.toasts.show("A name cannot contain “/”.", true) else if (listing.state.orNull?.entries?.any { it.name == n } == true) host.toasts.show("A file with that name already exists.", true) else act(null) { val tmp = File.createTempFile("new", null, ctx.cacheDir); try { b.upload(r, p, n, tmp) } finally { tmp.delete() }; open = FileEntry(n, if (p.isEmpty()) n else "$p/$n"); null } }, { dialog = null })
-        "rename" -> { val e = d.second!!; InputDialog("Rename", "New name", e.name, "Rename", { n -> val r = root!!; if ('/' in n) host.toasts.show("A name cannot contain “/”.", true) else if (n != e.name) act("Renamed") { b.rename(r, e.path, n); null } }, { dialog = null }) }
+        "mkdir" -> InputDialog("New folder", "Name", "", "Create", { n -> val r = root!!; val p = path; if ('/' in n) host.toasts.show("A name cannot contain “/”.", true) else { reveal = inside(n); act("Folder made") { b.mkdir(r, if (p.isEmpty()) n else "$p/$n"); null } } }, { dialog = null })
+        "newfile" -> InputDialog("New text file", "Name", "", "Create", { n -> val r = root!!; val p = path; if ('/' in n) host.toasts.show("A name cannot contain “/”.", true) else if (listing.state.orNull?.entries?.any { it.name == n } == true) host.toasts.show("A file with that name already exists.", true) else { reveal = inside(n); act(null) { val tmp = File.createTempFile("new", null, ctx.cacheDir); try { b.upload(r, p, n, tmp) } finally { tmp.delete() }; open = FileEntry(n, if (p.isEmpty()) n else "$p/$n"); null } } }, { dialog = null })
+        "rename" -> { val e = d.second!!; InputDialog("Rename", "New name", e.name, "Rename", { n -> val r = root!!; if ('/' in n) host.toasts.show("A name cannot contain “/”.", true) else if (n != e.name) { reveal = inside(n); act("Renamed") { b.rename(r, e.path, n); null } } }, { dialog = null }) }
     }
     replace?.let { l -> val have = listing.state.orNull?.entries.orEmpty().map { it.name }.toSet(); val same = l.filter { it.second.first in have }; ConfirmDialog("Replace ${if (same.size == 1) same[0].second.first else "${same.size} files"}?", "${if (same.size == 1) "This file already exists" else "These files already exist"} in this folder on your server. The old version is overwritten.", "Replace", true, onYes = { upload(l) }, onDismiss = { replace = null }) }
     other?.let { e -> DeckDialog(e.name, { other = null }, buttons = { OutlineButton("Download", Icons.Rounded.Download) { other = null; download(e) }; PrimaryButton("Open in another app", Icons.Rounded.OpenInNew) { other = null; hand(e, false) } }) { Muted("${Fmt.bytes(e.size)}. ServerDeck cannot show this kind of file itself.") } }
