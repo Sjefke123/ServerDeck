@@ -45,8 +45,9 @@
         # Windows zet precies dezelfde versie niet over zichzelf heen als het bestand toen anders heette of een andere keer gebouwd is.
         # Alleen in dat geval (het logboek noemt het nummer dat er al staat) eerst weghalen; je servers en instellingen staan in .serverdeck en blijven.
         if ($code -in 1603, 1638) {
-            $id = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck' | Select-Object -First 1 -ExpandProperty PSChildName
-            if ($id -and (Select-String -Path $log -SimpleMatch "ProductCode = $id" -Quiet)) {
+            $id = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck' | Select-Object -First 1 -ExpandProperty PSChildName
+            Write-Host "DIAG id=[$id] code=$code"; Select-String -Path $log -SimpleMatch "$id" | Select-Object -First 25 | ForEach-Object { Write-Host "DIAG $($_.Line)" }; Select-String -Path $log -SimpleMatch 'ProductCode' | ForEach-Object { Write-Host "DIAG2 $($_.Line)" }
+            if ($id -and (Select-String -Path $log -SimpleMatch "ProductCode = $id", "SOURCEDIR product ==> $id" -Quiet)) {
                 Write-Host 'This version is already installed; replacing it ...'
                 if ((& $msiexec "/x $id") -in 0, 3010) { $code = & $msiexec "/i `"$msi`"" }
             }
