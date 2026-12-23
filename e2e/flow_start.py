@@ -16,18 +16,22 @@ def _():
     tap("Continue", exact=True); wait("Connect your server"); shot("inloggen")
     tap("Connect", exact=True); wait("Enter the address"); shot("inloggen-leeg")
     connect("Thuisserver", "sjef", pw="verkeerd123"); time.sleep(1); m = wait(["Login failed", "not accept", "wrong", "incorrect"], 40); print("melding:", m["text"]); shot("inloggen-fout"); assert not seen("Online", True)
+POPUP = []
 @step("Inloggen; nooit even 'Offline' na het inloggen", must=True)
 def _():
     edit("Password", PW, secret=True); f = scroll_to("Connect", exact=True); shot("inloggen-ingevuld")
     sh(f"input tap {f['x']} {f['y']}; input tap {f['x']} {f['y']}")   # twee keer tikken mag geen twee servers maken
     t = time.time(); states = []
     while time.time() - t < 45:
-        l = texts(); s = [x for x in l if x in ("Offline", "Online") or x.startswith("Connecting to")]; states += s[:1]
+        l = texts()
+        if f"ServerDeck {NEW} is ready" in l: POPUP.append(1); shot("update-melding"); tap("Later", exact=True); gone("is ready"); continue   # kan meteen na het inloggen al komen
+        s = [x for x in l if x in ("Offline", "Online") or x.startswith("Connecting to")]; states += s[:1]
         assert "Offline" not in s, f"even 'Offline' te zien: {states}"
         if "Online" in s: break
     print("volgorde:", states, f"na {time.time()-t:.0f}s"); assert "Online" in states, f"geen Online: {l[:40]}"; shot("home")
 @step("Melding dat er een nieuwe versie is, pas na het inloggen")
-def _(): wait(f"ServerDeck {NEW} is ready", 60); shot("update-melding"); tap("Later", exact=True); gone("is ready")
+def _():
+    if not POPUP: wait(f"ServerDeck {NEW} is ready", 60); shot("update-melding"); tap("Later", exact=True); gone("is ready")
 @step("Er is maar één server")
 def _(): more("Servers"); l = [x for x in texts() if x == f"sjef@{HOST}"]; shot("servers"); assert len(l) == 1, f"{len(l)} servers"
 @step("Home met meters en apps")
