@@ -41,22 +41,16 @@
         }
         Write-Host 'Installing ...'
         $msiexec = { param($what) (Start-Process msiexec.exe -ArgumentList "$what /passive /norestart /l*v `"$log`"" -Wait -PassThru).ExitCode }
-        # Staat precies deze versie er al? Windows wil die niet over zichzelf heen zetten als het bestand toen anders heette of een andere keer
-        # gebouwd is (codes 1603 en 1638). Dan eerst weghalen; je servers en instellingen staan in .serverdeck en blijven staan.
-        $id = & {
-            $windows = New-Object -ComObject WindowsInstaller.Installer
-            $call = { param($on, $name, $kind, $with) $on.GetType().InvokeMember($name, $kind, $null, $on, $with) }
-            $db = & $call $windows 'OpenDatabase' 'InvokeMethod' @($msi, 0)
-            $view = & $call $db 'OpenView' 'InvokeMethod' @("SELECT Value FROM Property WHERE Property = 'ProductCode'")
-            [void](& $call $view 'Execute' 'InvokeMethod' $null); $row = & $call $view 'Fetch' 'InvokeMethod' $null
-            & $call $row 'StringData' 'GetProperty' @(1); [void](& $call $view 'Close' 'InvokeMethod' $null)
-            foreach ($o in $row, $view, $db, $windows) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($o) }
-        }
-        if ($id -and (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id")) {
-            $code = & $msiexec "/x $id"
-            if ($code -notin 0, 1605, 3010) { throw "The ServerDeck that is already installed could not be replaced (msiexec code $code). The full log is in $log. Please report this at $page" }
-        }
         $code = & $msiexec "/i `"$msi`""
+        # Windows zet precies dezelfde versie niet over zichzelf heen als het bestand toen anders heette of een andere keer gebouwd is.
+        # Alleen in dat geval (het logboek noemt het nummer dat er al staat) eerst weghalen; je servers en instellingen staan in .serverdeck en blijven.
+        if ($code -in 1603, 1638) {
+            $id = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck' | Select-Object -First 1 -ExpandProperty PSChildName
+            if ($id -and (Select-String -Path $log -SimpleMatch "ProductCode = $id" -Quiet)) {
+                Write-Host 'This version is already installed; replacing it ...'
+                if ((& $msiexec "/x $id") -in 0, 3010) { $code = & $msiexec "/i `"$msi`"" }
+            }
+        }
         if ($code -notin 0, 3010) {
             # de regels vlak voor de eerste mislukte stap vertellen waarom
             Select-String -Path $log -Pattern 'Return value 3' -Context 12, 0 -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Context.PreContext + $_.Line } | Write-Host

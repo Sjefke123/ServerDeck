@@ -1,4 +1,4 @@
-name: Proef Windows
+name: Proef Windows 2
 on: { push: { branches: ["claude/**"], paths: [".github/workflows/proef-windows.yml"] } }
 permissions: { contents: read, actions: read }
 env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
