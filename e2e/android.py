@@ -149,7 +149,7 @@ def alive():
 def tab(name):
     """Naar een hoofdtab. Zit er een scherm of venster overheen, dan eerst terug."""
     for _ in range(6):
-        l = [x for x in nodes() if x["text"] == name and (x["y"] > H*0.86 or x["x"] < W*0.12)]
+        l = [x for x in nodes() if (x["text"] == name and (x["y"] > H*0.86 or x["x"] < W*0.12)) or (x["desc"] == name and W > H and x["x"] < W*0.12)]   # liggend staan er alleen pictogrammen
         if l: press(l[-1], 1.2); return
         if not any(x["pkg"] == PKG for x in nodes()): start()
         else: back()

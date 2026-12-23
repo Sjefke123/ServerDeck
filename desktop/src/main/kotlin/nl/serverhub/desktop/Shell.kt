@@ -71,7 +71,7 @@ private fun Sidebar(app: AppState, narrow: Boolean) {
     val c = app.active
     Column(Modifier.width(if (narrow) 68.dp else 226.dp).fillMaxHeight().background(deck.sidebar).padding(horizontal = 10.dp, vertical = 12.dp)) {
         ServerSwitcher(app, narrow); Spacer(Modifier.height(10.dp))
-        if (!narrow) SearchTrigger { app.palette = true } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { IconBtn(Icons.Rounded.Search, "Search (Ctrl+K)") { app.palette = true } }
+        if (!narrow) SearchTrigger { app.palette = true } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { IconBtn(Icons.Rounded.Search, if (isMac) "Search (⌘K)" else "Search (Ctrl+K)") { app.palette = true } }
         Spacer(Modifier.height(8.dp))
         val scroll = rememberScrollState()
         Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -149,7 +149,7 @@ private fun Palette(app: AppState, onClose: () -> Unit) {
     val c = app.active
     val all = remember(c, app.profiles, c?.apps?.apps, c?.monitor?.docker) { buildList {
         c?.apps?.apps.orEmpty().filter { !it.hidden }.sortedByDescending { it.lastOpened }.forEach { a -> add(Command(a.name, "Open app · ${a.category.label}", { AppIcon(a, c, 30.dp) }, a.url) { c!!.apps.open(a, app.toasts) }) }
-        if (c != null) PageId.entries.forEachIndexed { i, p -> add(Command(p.label, "Go to page" + if (i < 10) " · Ctrl+${(i + 1) % 10}" else "", ic(p.icon)) { app.go(p) }) }
+        if (c != null) PageId.entries.forEachIndexed { i, p -> add(Command(p.label, "Go to page" + if (i < 10) " · ${if (isMac) "⌘" else "Ctrl+"}${(i + 1) % 10}" else "", ic(p.icon)) { app.go(p) }) }
         c?.monitor?.docker?.containers.orEmpty().forEach { x -> add(Command(x.name, "Container · ${x.status}", { ImageIcon(x.image, x.name, 30.dp) }, x.image) { app.go(PageId.DOCKER, PageIntent.FindContainer(x.name)) }) }
         app.profiles.forEach { p -> add(Command(p.name, "Switch to server · ${p.sshHost}", { OsIcon(app.conns[p.id]?.monitor?.system?.os.orEmpty(), 30.dp) }) { app.select(p.id) }) }
         c?.monitor?.services.orEmpty().filter { it.active != "inactive" }.forEach { s -> add(Command(s.name, "Service · ${s.active}", ic(Icons.Rounded.MiscellaneousServices), s.description) { app.go(PageId.SERVICES, PageIntent.FindService(s.name)) }) }

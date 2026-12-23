@@ -67,7 +67,8 @@ def _():
 @step("Invoerveld onderaan verdwijnt niet achter het toetsenbord")
 def _():
     for _ in range(3): swipe()
-    f = wait("Onderste veld", 10); press(f, 2); shot("browser-toetsenbord"); type_text("hallo"); assert seen("hallo"), texts()[:30]; g = find("hallo"); assert g["y"] < H*0.66, f"veld op {g['y']} van {H}"; hide_keyboard()
+    f = next(n for n in nodes() if n["cls"].endswith("EditText")); press(f, 2)   # de naam van een leeg veld staat niet in de schermlijst
+    shot("browser-toetsenbord"); type_text("hallo"); assert seen("hallo"), texts()[:30]; g = find("hallo"); assert g["y"] < H*0.66, f"veld op {g['y']} van {H}"; hide_keyboard()
 @step("Download rechtstreeks (zonder SSH)")
 def _(): tap("Back to ServerDeck", exact=True); sh("rm -f /sdcard/Download/rapport*"); open_app("Testsite buiten"); wait("Bezoek", 40); tap("Rapport downloaden"); until("rapport in Downloads", 60, lambda: "rapport van Testsite buiten" in download("rapport.txt"))
 @step("Eigen certificaat wordt via SSH nagekeken")
@@ -124,7 +125,7 @@ def _():
     try: tour("groot"); page("Services"); time.sleep(3); shot("groot-services"); back()
     finally: sh("settings put system font_scale 1.0"); time.sleep(3)
 @step("Licht thema overal")
-def _(): more("Settings"); press(scroll_to("Light", exact=True)); shot("licht-instellingen"); back(); tour("licht"); page("Docker"); time.sleep(3); shot("licht-docker"); back(); page("Logs"); time.sleep(4); shot("licht-logs"); back()
+def _(): more("Settings"); scroll_to("AMOLED black", exact=True, low=0.8); press(slide_to("Light", "AMOLED black")); shot("licht-instellingen"); back(); tour("licht"); page("Docker"); time.sleep(3); shot("licht-docker"); back(); page("Logs"); time.sleep(4); shot("licht-logs"); back()
 @step("Update van een andere maker wordt geweigerd")
 def _(): more("Settings"); top(); tap("Update now", exact=True); wait("not signed by the maker", 120); shot("update-geweigerd")
 finish()

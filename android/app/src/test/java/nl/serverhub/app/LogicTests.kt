@@ -644,3 +644,16 @@ class AppNameTest {
         assertEquals("Mijn cloud", cat.merge(listOf(app("Mijn cloud", "http://h:8080")), listOf(app("nextcloud", "http://h:8080"))).first[0].name)
     }
 }
+
+class DownloadNameTest {
+    private fun n(d: String?, url: String = "http://x/download?id=3", mime: String? = "application/octet-stream") = nl.serverhub.app.browser.Downloads.nameOf(url, d, mime)
+    @Test fun keepsTheNameTheAppGives() {
+        assertEquals("rapport.txt", n("attachment; filename=\"rapport.txt\"")); assertEquals("a.conf", n("attachment; filename=a.conf; size=3")); assertEquals("caf\u00e9 \u20ac.pdf", n("attachment; filename=\"cafe.pdf\"; filename*=UTF-8''caf%C3%A9%20%E2%82%AC.pdf"))
+        assertEquals("a;b.txt", n("attachment; filename=\"a;b.txt\"")); assertEquals("a+b.txt", n("attachment; filename=\"a+b.txt\""))
+        assertEquals("backup.tar.gz", n(null, "https://nas:5001/files/backup.tar.gz?token=1")); assertNull(n(null)); assertNull(n(null, "http://x/page.php", "application/pdf")); assertNull(n(null, "http://example.com"))
+    }
+    @Test fun neverLeavesTheDownloadsFolder() {
+        assertEquals("passwd", n("attachment; filename=\"../../etc/passwd\"")); assertEquals("x.sh", n("attachment; filename*=UTF-8''..%2F..%2Fx.sh")); assertEquals("download", n("attachment; filename=\"..\"")); assertEquals("a_b.txt", n("attachment; filename=\"a:b.txt\""))
+        val long = n("attachment; filename=\"${"a".repeat(300)}.pdf\"")!!; assertTrue(long.length <= 120 && long.endsWith(".pdf"))
+    }
+}

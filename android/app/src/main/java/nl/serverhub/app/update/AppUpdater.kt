@@ -29,8 +29,11 @@ class AppUpdater(private val hub: HubApp) {
     var error by mutableStateOf<String?>(null); private set
     var hint by mutableStateOf<String?>(null); private set
     var checkedAt by mutableLongStateOf(0L); private set
-    /** Weggeklikt met "Later": tot de volgende start niet nog eens vragen. */
-    var later by mutableIntStateOf(0)
+    /** Weggeklikt met "Later": een dag lang niet nog eens vragen, ook niet na een herstart. Op Home en in Settings blijft de versie staan. */
+    private val prefs = hub.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE)
+    private var later by mutableIntStateOf(if (System.currentTimeMillis() - prefs.getLong("laterAt", 0) in 0 until 24 * 3600_000L) prefs.getInt("later", 0) else 0)
+    fun askLater(version: Int) { later = version; prefs.edit().putInt("later", version).putLong("laterAt", System.currentTimeMillis()).apply() }
+    fun asked(version: Int) = later == version
 
     private fun token() = hub.secrets.get(TOKEN)
 
@@ -62,8 +65,8 @@ class AppUpdater(private val hub: HubApp) {
 /** Vraag zodra er een nieuwere versie is. */
 @Composable
 fun UpdateDialog() {
-    val u = rememberHub().updater; val i = u.available ?: return; if (u.later == i.versionCode) return
-    DeckDialog("ServerDeck ${i.versionName} is ready", { u.later = i.versionCode }, buttons = { OutlineButton("Later") { u.later = i.versionCode }; PrimaryButton(if (u.progress != null) "Downloading…" else "Update now", busy = u.progress != null) { u.install() } }) {
+    val u = rememberHub().updater; val i = u.available ?: return; if (u.asked(i.versionCode)) return
+    DeckDialog("ServerDeck ${i.versionName} is ready", { u.askLater(i.versionCode) }, buttons = { OutlineButton("Later") { u.askLater(i.versionCode) }; PrimaryButton(if (u.progress != null) "Downloading…" else "Update now", busy = u.progress != null) { u.install() } }) {
         Small("You have version ${BuildConfig.VERSION_NAME}. Your servers and settings stay as they are."); Notes(i); Progress(u)
     }
 }
