@@ -40,14 +40,21 @@
             Get-Process ServerDeck -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         }
         Write-Host 'Installing ...'
-        $install = { param($extra) (Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /passive /norestart /l*v `"$log`" $extra" -Wait -PassThru).ExitCode }
-        $code = & $install ''
-        # 1638: dezelfde versie staat er al, maar is een andere keer gebouwd
-        if ($code -eq 1638) { $code = & $install 'REINSTALL=ALL REINSTALLMODE=vomus' }
+        $msiexec = { param($what) (Start-Process msiexec.exe -ArgumentList "$what /passive /norestart /l*v `"$log`"" -Wait -PassThru).ExitCode }
+        $code = & $msiexec "/i `"$msi`""
+        # Windows zet precies dezelfde versie niet over zichzelf heen als het bestand toen anders heette of een andere keer gebouwd is.
+        # Alleen in dat geval (het logboek noemt het nummer dat er al staat) eerst weghalen; je servers en instellingen staan in .serverdeck en blijven.
+        if ($code -in 1603, 1638) {
+            $id = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'ServerDeck' | Select-Object -First 1 -ExpandProperty PSChildName
+            if ($id -and (Select-String -Path $log -SimpleMatch "ProductCode = $id", "SOURCEDIR product ==> $id" -Quiet)) {
+                Write-Host 'This version is already installed; replacing it ...'
+                if ((& $msiexec "/x $id") -in 0, 3010) { $code = & $msiexec "/i `"$msi`"" }
+            }
+        }
         if ($code -notin 0, 3010) {
             # de regels vlak voor de eerste mislukte stap vertellen waarom
             Select-String -Path $log -Pattern 'Return value 3' -Context 12, 0 -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Context.PreContext + $_.Line } | Write-Host
-            throw "Installation failed (msiexec code $code). Nothing was changed. The full log is in $log. Please report this at $page"
+            throw "Installation failed (msiexec code $code). Your servers and settings are safe. The full log is in $log. Please report this at $page"
         }
         Write-Host 'Done. Open ServerDeck from the Start menu.'
     } finally { Remove-Item $msi -Force -ErrorAction SilentlyContinue }
